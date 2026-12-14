@@ -26,7 +26,7 @@ export function serve(
   // browser-default monospace. Subresources keep their raw bytes.
   const reader = !html && dest === "iframe";
   const policy = html
-    ? `sandbox allow-scripts; script-src 'unsafe-inline' ${base}; style-src 'unsafe-inline' ${base}; img-src data: ${base}`
+    ? `sandbox allow-scripts; script-src 'unsafe-inline' ${base}; style-src 'unsafe-inline' ${base}; img-src data: ${base}; media-src ${base}`
     : reader
       ? "sandbox allow-scripts; script-src 'unsafe-inline'; style-src 'unsafe-inline'"
       : "sandbox";
@@ -64,19 +64,19 @@ function document(text: string, ext: string, accent: string) {
           : null;
   const content = formatted ?? `<pre class="raw">${esc(text)}</pre>`;
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>
-:root{--ink:#181715;--muted:#6B675F;--line:#E6E2D8;--soft:#F4F1E9;--accent:${/^#[\da-f]{6}$/i.test(accent) ? accent : "#181715"}}
-html{background:#fff;color:var(--ink);font:17px/1.7 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+:root{--ink:#1c1c1c;--muted:#6e6e6e;--line:#e7e7e5;--soft:#f5f5f4;--accent:${/^#[\da-f]{6}$/i.test(accent) ? accent : "#181715"}}
+html{background:#fff;color:var(--ink);font:17px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
 body{margin:0;padding:clamp(24px,5vw,56px) clamp(20px,5vw,48px)}
 article{max-width:42em;margin:auto;overflow-wrap:anywhere}
-h1,h2,h3,h4,h5,h6{font-family:"Iowan Old Style",Charter,Georgia,serif;font-weight:500;letter-spacing:-.02em;line-height:1.15;margin:1.8em 0 .5em;text-wrap:balance}
+h1,h2,h3,h4,h5,h6{font-weight:600;letter-spacing:-.015em;line-height:1.15;margin:1.8em 0 .5em;text-wrap:balance}
 h1{font-size:2.4em;margin-top:0}h2{font-size:1.65em;padding-top:.6em;border-top:1px solid var(--line)}h3{font-size:1.3em}h4,h5,h6{font-size:1.05em}
 p,ul,ol,blockquote,table,pre{margin:0 0 1.1em}
 ul,ol{padding-left:1.4em}li{margin:.3em 0}li::marker{color:var(--accent)}
 strong{font-weight:650}
-blockquote{margin-inline:0;padding:.2em 0 .2em 1.1em;border-left:3px solid var(--accent);color:var(--muted);font-family:"Iowan Old Style",Charter,Georgia,serif;font-size:1.12em}
+blockquote{margin-inline:0;padding:.2em 0 .2em 1.1em;border-left:3px solid var(--accent);color:var(--muted)}
 blockquote p{margin:0}
 code{font:.86em/1.5 ui-monospace,"SF Mono",Menlo,Consolas,monospace;background:var(--soft);border-radius:5px;padding:.12em .4em}
-pre{font-size:14px;line-height:1.6;background:#FBFBF9;border:1px solid var(--line);border-radius:12px;padding:16px 18px;overflow:auto}
+pre{font-size:14px;line-height:1.6;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:16px 18px;overflow:auto}
 pre code{background:none;padding:0;font-size:14px;line-height:1.6}
 .raw{border:0;background:none;padding:0;margin:0;font:14px/1.65 ui-monospace,"SF Mono",Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 hr{border:0;border-top:1px solid var(--line);margin:2.4em 0}

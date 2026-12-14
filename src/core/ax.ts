@@ -1,5 +1,7 @@
 export const limits = {
   inline_bytes: 30720,
+  version_bytes: 20 * 1024 * 1024,
+  upload_hours: 24,
   files: 100,
   versions: 10,
   hours: 72,

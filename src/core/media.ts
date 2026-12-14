@@ -6,6 +6,8 @@ const types: Record<string, string> = {
   gif: "image/gif",
   avif: "image/avif",
   pdf: "application/pdf",
+  mp4: "video/mp4",
+  webm: "video/webm",
 };
 export function mediaType(path: string) {
   const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
@@ -87,6 +89,64 @@ export function media(
         ...headers,
         "Content-Type": "text/html;charset=utf-8",
         "Content-Security-Policy": `default-src 'none'; sandbox allow-scripts; script-src 'unsafe-inline' ${pdf ? origin + "/pdf.min.mjs " + origin + "/pdf.worker.min.mjs" : ""}; worker-src blob:; style-src 'unsafe-inline'; img-src data:; frame-ancestors ${parent}; base-uri 'none'; form-action 'none'`,
+      },
+    },
+  );
+}
+
+export type Range = { offset: number; length: number };
+
+/** Reads a single "bytes=a-b" range. Returns null for a full response. */
+export function byteRange(header: string | null, size: number): Range | null {
+  const m = header?.match(/^bytes=(\d*)-(\d*)$/);
+  if (!m || (!m[1] && !m[2])) return null;
+  const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+  const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  return start <= end ? { offset: start, length: end - start + 1 } : null;
+}
+
+// Video plays from its own URL so the browser can request byte ranges.
+export function video(
+  body: BodyInit | null,
+  type: string,
+  size: number,
+  range: Range | null,
+  dest: string | null,
+  self: string,
+  parent: string,
+) {
+  const headers = {
+    Vary: "Accept, Sec-Fetch-Dest, Range",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+  };
+  if (dest === "video")
+    return new Response(body, {
+      status: range ? 206 : 200,
+      headers: {
+        ...headers,
+        "Content-Type": type,
+        "Accept-Ranges": "bytes",
+        "Content-Length": String(range ? range.length : size),
+        ...(range && {
+          "Content-Range": `bytes ${range.offset}-${range.offset + range.length - 1}/${size}`,
+        }),
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+      },
+    });
+  if (dest !== "iframe") return new Response(null, { status: 404 });
+  const src = self.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+  return new Response(
+    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+ body{margin:0;background:#111;display:grid;place-items:center;height:100dvh}
+ video{max-width:100%;max-height:100dvh}
+ </style><video controls playsinline preload="metadata" src="${src}"></video>`,
+    {
+      headers: {
+        ...headers,
+        "Content-Type": "text/html;charset=utf-8",
+        "Content-Security-Policy": `default-src 'none'; sandbox; style-src 'unsafe-inline'; media-src ${new URL(self).origin}; frame-ancestors ${parent}; base-uri 'none'; form-action 'none'`,
       },
     },
   );

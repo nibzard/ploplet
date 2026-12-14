@@ -1,0 +1,2773 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Systems thinking: a visual primer</title>
+<meta name="description" content="An interactive primer on systems thinking in 25 animated scenes: stocks, flows, feedback loops, delays, traps, and leverage points. After Donella Meadows, Thinking in Systems.">
+<meta name="theme-color" content="#04090d">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Systems thinking: a visual primer">
+<meta property="og:description" content="25 animated scenes on stocks, flows, feedback loops, delays, traps, and leverage points. Watch them run and play with the pieces.">
+<meta property="og:url" content="https://nibzard.github.io/systems-thinking/">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%2319a4b7' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23eef4f4'/%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: dark;
+  --surface: #0b1a21;
+  --ink: #eef4f4;
+  --ink-2: #b9c8cc;
+  --ink-3: #93a6ab;
+  --hair: rgba(185, 200, 204, 0.14);
+  --hair-strong: rgba(185, 200, 204, 0.3);
+  --stock: #19a4b7;
+  --inflow: #bf8a28;
+  --outflow: #8a6bff;
+  --balance: #0d844c;
+  --reinforce: #de6679;
+  --glint: #e6c983;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", Georgia, "Noto Serif", serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; overflow: hidden; background: #04090d; color: var(--ink);
+  font-family: var(--sans); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+}
+#scene { position: fixed; inset: 0; display: block; touch-action: none; }
+.app { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; pointer-events: none; }
+
+.top {
+  display: flex; justify-content: space-between; align-items: center; padding: 18px clamp(16px, 3vw, 32px) 36px; margin-bottom: -28px;
+  background: linear-gradient(to bottom, rgba(4, 9, 13, 0.62), rgba(4, 9, 13, 0.34) 46%, rgba(4, 9, 13, 0) 74%);
+}
+.brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.mark { width: 15px; height: 15px; border: 1px solid var(--ink-2); border-radius: 50%; position: relative; flex: none; }
+.mark::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: var(--ink); }
+.wordmark { font-size: 12px; letter-spacing: 0.26em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
+.tag { font-size: 12px; color: var(--ink-3); margin-left: 6px; white-space: nowrap; }
+.status { display: flex; align-items: center; gap: 14px; pointer-events: auto; }
+.counter { font-size: 12px; color: var(--ink-3); letter-spacing: 0.08em; font-variant-numeric: tabular-nums; }
+
+.icon-btn {
+  pointer-events: auto; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--hair);
+  background: rgba(11, 26, 33, 0.55); color: var(--ink-2); display: grid; place-items: center;
+  cursor: pointer; padding: 0; transition: border-color 0.25s, color 0.25s, background 0.25s, transform 0.15s;
+}
+.icon-btn:hover, .icon-btn:focus-visible { border-color: var(--hair-strong); color: var(--ink); background: rgba(20, 42, 52, 0.75); }
+.icon-btn:active { transform: scale(0.94); }
+.icon-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.icon-btn[disabled] { opacity: 0.35; cursor: default; }
+.icon-btn svg { width: 16px; height: 16px; display: block; }
+#auto svg { display: none; }
+#auto[data-state="on"] .i-pause, #auto[data-state="off"] .i-play, #auto[data-state="end"] .i-replay { display: block; }
+
+.stage { position: relative; min-height: 0; }
+.hero {
+  position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 0 16px;
+  opacity: 0; transform: scale(1.04); transition: opacity 1.1s ease, transform 1.8s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.hero.on { opacity: 1; transform: none; }
+.eyebrow { margin: 0 0 14px; font-size: 12px; letter-spacing: 0.34em; text-transform: uppercase; color: var(--ink-3); }
+.hero-title {
+  font-family: var(--serif); font-weight: 400; font-size: clamp(44px, 8.4vw, 122px); line-height: 0.94;
+  letter-spacing: -0.015em; text-shadow: 0 0 44px rgba(0, 170, 160, 0.22);
+}
+.rule { width: 56px; height: 1px; background: var(--hair-strong); margin: 22px auto 16px; }
+.sub { margin: 0 auto; max-width: 60ch; font-size: clamp(14px, 1.3vw, 17px); line-height: 1.55; color: var(--ink-2); }
+
+.panel {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px clamp(20px, 4vw, 64px);
+  padding: clamp(26px, 4.5vh, 52px) clamp(16px, 4vw, 48px) 8px;
+  background: linear-gradient(to bottom, rgba(3, 8, 11, 0), rgba(3, 8, 11, 0.66) 36%, rgba(3, 8, 11, 0.88));
+}
+.copy { max-width: 640px; min-height: 228px; }
+.copy > * { transition: opacity 0.5s ease, transform 0.5s ease; }
+.copy > :nth-child(2) { transition-delay: 0.06s; }
+.copy > :nth-child(3) { transition-delay: 0.12s; }
+.copy.is-out > * { opacity: 0; transform: translateY(6px); transition-duration: 0.16s; transition-delay: 0s; }
+.kicker { margin: 0 0 10px; font-size: 12px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--ink-3); }
+.title { margin: 0 0 10px; font-family: var(--serif); font-weight: 400; font-size: clamp(26px, 3vw, 40px); line-height: 1.12; letter-spacing: -0.01em; }
+.body { font-size: clamp(15px, 1.15vw, 17.5px); line-height: 1.6; color: var(--ink-2); }
+.body ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.body li { display: flex; gap: 12px; }
+.body li b { color: var(--ink); font-weight: 600; flex: none; min-width: 9.5em; }
+.hint {
+  margin: 14px 0 0; display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--ink-2);
+  opacity: 0; transition: opacity 0.7s ease 1s;
+}
+.hint.on { opacity: 1; }
+.glyph { width: 6px; height: 6px; border-radius: 50%; background: var(--glint); box-shadow: 0 0 10px var(--glint); flex: none; }
+
+.chart-slot {
+  width: clamp(280px, 31vw, 460px); height: clamp(124px, 19vh, 184px); border-radius: 12px;
+  pointer-events: auto; outline: none;
+}
+.chart-slot canvas { display: block; width: 100%; height: 100%; }
+.chart-slot:not(.on) { display: none; }
+.chart-slot:focus-visible { box-shadow: 0 0 0 2px var(--ink); }
+
+.nav { display: flex; align-items: center; justify-content: center; gap: clamp(8px, 2vw, 14px); padding: 8px 16px calc(14px + env(safe-area-inset-bottom)); }
+.bar { display: flex; gap: 10px; flex: 0 1 760px; min-width: 0; pointer-events: auto; }
+.chap { display: flex; gap: 2px; min-width: 0; }
+.cell, .chap-btn { position: relative; flex: 1 1 0; min-width: 0; height: 28px; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 6px; }
+.cell::before, .chap-btn::before {
+  content: ""; position: absolute; left: 2px; right: 2px; top: 12px; height: 4px; border-radius: 2px; background: var(--ink-3); opacity: 0.26;
+  transition: opacity 0.35s ease, background 0.35s ease;
+}
+.cell:hover::before, .chap-btn:hover::before { opacity: 0.9; background: var(--ink); }
+.cell.done::before, .chap-btn.done::before { opacity: 0.6; }
+.cell[aria-current="step"]::before, .chap-btn[aria-current="step"]::before { opacity: 0.3; }
+.cell[aria-current="step"]::after, .chap-btn[aria-current="step"]::after {
+  content: ""; position: absolute; left: 50%; top: 4px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%;
+  background: var(--glint); box-shadow: 0 0 8px var(--glint);
+}
+.cell:focus-visible, .chap-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.fill {
+  position: absolute; left: 2px; top: 12px; width: calc(100% - 4px); height: 4px; border-radius: 2px; background: var(--ink);
+  transform: scaleX(0); transform-origin: left center; pointer-events: none;
+}
+.chap-btn { display: none; }
+.nav { position: relative; }
+.tip {
+  position: absolute; bottom: calc(100% - 2px); left: 0; transform: translateX(-50%) translateY(4px); max-width: min(320px, 80vw);
+  padding: 7px 11px 8px; border-radius: 8px; background: rgba(9, 20, 26, 0.96); border: 1px solid var(--hair-strong);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); pointer-events: none; opacity: 0; white-space: nowrap;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.tip.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+.tip-k { display: block; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); }
+.tip-t { display: block; margin-top: 2px; font-family: var(--serif); font-size: 15px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
+@media (hover: none) and (pointer: coarse) { .tip { display: none; } }
+@media (max-width: 639px) {
+  .cell { display: none; }
+  .chap-btn { display: block; }
+  .bar { gap: 5px; }
+}
+
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+@media (max-width: 760px), (max-aspect-ratio: 4/5) {
+  .top { padding-top: 12px; }
+  .tag, .counter { display: none; }
+  .panel { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 12px; padding-top: 18px; }
+  .copy { min-height: 0; }
+  .chart-slot { width: 100%; max-width: 520px; height: 104px; justify-self: center; }
+  .body li { flex-direction: column; gap: 0; }
+}
+@media (max-height: 720px) {
+  .chart-slot { height: 96px; }
+  .panel { padding-top: 14px; }
+  .copy { min-height: 0; }
+  .body { font-size: 14px; }
+  .hint { margin-top: 8px; transition-delay: 0.6s; }
+  .top { padding-top: 10px; }
+}
+@media (max-width: 760px), (max-aspect-ratio: 4/5) {
+  .chart-slot { height: clamp(64px, 12.5vh, 104px); }
+}
+@media (max-height: 520px) and (min-aspect-ratio: 5/4) {
+  .app {
+    grid-template-columns: minmax(0, 1.3fr) minmax(270px, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
+    background: linear-gradient(to right, rgba(3, 8, 11, 0) 36%, rgba(3, 8, 11, 0.9) 62%);
+  }
+  .top, .nav { grid-column: 1 / -1; }
+  .top { padding-bottom: 34px; margin-bottom: -26px; }
+  .panel {
+    grid-row: 2; grid-column: 2; align-self: stretch; align-content: safe center; align-items: start; grid-template-columns: minmax(0, 1fr);
+    gap: 8px; padding: 10px 18px 10px 14px; overflow-y: auto; overscroll-behavior: contain;
+  }
+  .panel > * { pointer-events: auto; }
+  .nav { padding-top: 4px; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .copy { max-width: none; min-height: auto; }
+  .kicker, .title { margin-bottom: 6px; }
+  .title { font-size: 22px; }
+  .body { font-size: 14px; line-height: 1.4; }
+  .body li b { min-width: 7.6em; }
+  .hint { margin-top: 4px; font-size: 12px; transition-delay: 0.6s; }
+  .chart-slot { width: 100%; max-width: none; height: 64px; justify-self: stretch; }
+  .hero-title { font-size: clamp(28px, 11.5vh, 64px); }
+  .eyebrow { margin-bottom: 6px; }
+  .rule { margin: 10px auto 8px; }
+  .sub { font-size: 13px; }
+  .app::after {
+    content: ""; position: relative; display: block; grid-column: 2; grid-row: 2; align-self: end; justify-self: stretch; height: 36px; pointer-events: none;
+    opacity: 0; transition: opacity 0.4s;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23b9c8cc' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center bottom 6px / 16px 16px no-repeat, linear-gradient(to bottom, rgba(3, 8, 11, 0), rgba(3, 8, 11, 0.96) 75%);
+  }
+  .app.more::after { opacity: 1; animation: panel-nudge 2s ease-in-out infinite; }
+}
+@keyframes panel-nudge { 50% { background-position: center bottom 2px, 0 0; } }
+@media (max-height: 400px) and (min-aspect-ratio: 5/4) {
+  .panel { gap: 5px; padding-top: 6px; padding-bottom: 6px; }
+  .title { font-size: 20px; }
+  .body { font-size: 13px; line-height: 1.35; }
+  .hint { margin-top: 2px; font-size: 11.5px; }
+}
+@media (max-height: 380px) and (min-aspect-ratio: 5/4) {
+  .top { padding-top: 4px; padding-bottom: 30px; margin-bottom: -30px; }
+  .nav { padding-top: 2px; padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+  .panel { gap: 2px; padding-top: 4px; padding-bottom: 4px; }
+  .body { line-height: 1.32; }
+  .hint { margin-top: 0; }
+  .chart-slot { height: 58px; }
+}
+@media (max-width: 350px) {
+  html, body { height: auto; }
+  body { overflow-x: hidden; overflow-y: auto; }
+  .app { position: relative; inset: auto; padding-top: 56px; overflow-x: clip; }
+  .top { position: fixed; top: 0; right: 0; left: 0; z-index: 2; background: linear-gradient(to bottom, #04090d 0, #04090d 58%, rgba(4, 9, 13, 0) 100%); }
+  .nav { position: fixed; right: 0; bottom: 0; left: 0; z-index: 2; background: linear-gradient(to top, #04090d 70%, rgba(4, 9, 13, 0)); }
+  .stage { min-height: 230px; }
+  body.calm .stage { min-height: 120px; }
+  .panel { padding-bottom: 64px; }
+  #scene { touch-action: pan-y; }
+  body.dive #scene { touch-action: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero, .copy > *, .hint, .chart-slot, .cell::before, .chap-btn::before { transition-duration: 0.01s; transition-delay: 0s; }
+  .app.more::after { animation: none; }
+}
+</style>
+</head>
+<body>
+<canvas id="scene" aria-hidden="true"></canvas>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"></span>
+      <span class="wordmark">Systems Thinking</span>
+      <span class="tag">visual primer</span>
+    </div>
+    <div class="status">
+      <span id="counter" class="counter">01 / 25</span>
+      <button id="auto" class="icon-btn" type="button" aria-label="Pause autoplay" data-state="on">
+        <svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5v9M10.5 3.5v9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5 12 8l-6.5 4.5z" fill="currentColor"/></svg>
+        <svg class="i-replay" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5M4.2 2.6v2.6h2.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </header>
+  <div id="stage" class="stage">
+    <div id="hero" class="hero" aria-hidden="true">
+      <p class="eyebrow">A visual primer</p>
+      <div class="hero-title">Systems<br>Thinking</div>
+      <div class="rule"></div>
+      <p class="sub">Six short chapters, drawn live. Watch them run and play with the pieces.</p>
+    </div>
+  </div>
+  <section class="panel">
+    <div class="copy">
+      <p id="kicker" class="kicker"></p>
+      <h1 id="title" class="title"></h1>
+      <div id="body" class="body"></div>
+      <p id="hint" class="hint"><span class="glyph" aria-hidden="true"></span><span id="hint-text"></span></p>
+    </div>
+    <div id="chart-slot" class="chart-slot" tabindex="0" role="img" aria-label="Behavior over time"><canvas id="chart" aria-hidden="true"></canvas></div>
+  </section>
+  <nav class="nav" aria-label="Scenes">
+    <button id="prev" class="icon-btn" type="button" aria-label="Previous scene">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 3.5 5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <div id="bar" class="bar"></div>
+    <button id="next" class="icon-btn" type="button" aria-label="Next scene">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5 11 8l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </nav>
+</div>
+<div class="sr-only">
+  <table id="data-table">
+    <caption>Behavior over time</caption>
+    <thead id="data-head"><tr><th scope="col">Seconds ago</th><th scope="col">Stock level</th></tr></thead>
+    <tbody id="data-rows"></tbody>
+  </table>
+</div>
+<script>
+(() => {
+'use strict';
+
+// ---------- tools
+const $ = (s) => document.querySelector(s);
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeOut = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+const approach = (v, target, rate, dt) => v + (target - v) * (1 - Math.exp(-rate * dt));
+const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const coarse = matchMedia('(pointer: coarse)').matches;
+
+// ---------- palette
+const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const C = {};
+for (const [k, n] of [['stock', '--stock'], ['inflow', '--inflow'], ['outflow', '--outflow'], ['balance', '--balance'], ['reinforce', '--reinforce'], ['ink', '--ink'], ['ink2', '--ink-2'], ['ink3', '--ink-3'], ['surface', '--surface']]) C[k] = cssVar(n);
+const SANS = cssVar('--sans');
+const F = (w, px) => w + ' ' + px + 'px ' + SANS;
+
+const rgbCache = new Map();
+function rgb(hex) {
+  let c = rgbCache.get(hex);
+  if (!c) { const h = hex.slice(1); c = [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; rgbCache.set(hex, c); }
+  return c;
+}
+function rgba(hex, a) { const c = rgb(hex); return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + Math.round(clamp(a, 0, 1) * 1000) / 1000 + ')'; }
+const mix = (h1, h2, t) => '#' + rgb(h1).map((c, i) => Math.round(lerp(c, rgb(h2)[i], t)).toString(16).padStart(2, '0')).join('');
+
+// ---------- canvas
+const canvas = $('#scene'), chartCanvas = $('#chart'), mainCtx = canvas.getContext('2d'), chartCtx = chartCanvas.getContext('2d');
+let ctx = mainCtx;
+const fog = document.createElement('canvas'), fctx = fog.getContext('2d');
+let W = 0, H = 0, DPR = 1, SCALE = 1, baseGrad = null, topGlow = null, vig = null, grain = null, grainPattern = null, grainOff = [0, 0];
+
+const sprites = new Map();
+function sprite(hex, soft) {
+  const key = hex + (soft ? 's' : 'h');
+  let s = sprites.get(key);
+  if (!s) {
+    s = document.createElement('canvas'); s.width = s.height = 128;
+    const g = s.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64), c = rgb(hex);
+    const st = soft ? [[0, 0.5], [0.45, 0.2], [1, 0]] : [[0, 1], [0.16, 0.6], [0.45, 0.16], [1, 0]];
+    for (const [o, a] of st) gr.addColorStop(o, 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    sprites.set(key, s);
+  }
+  return s;
+}
+function glow(x, y, r, hex, a) {
+  if (a <= 0.002 || r <= 0) return;
+  ctx.globalAlpha = Math.min(1, a);
+  ctx.drawImage(sprite(hex), x - r, y - r, r * 2, r * 2);
+  ctx.globalAlpha = 1;
+}
+function additive(fn) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; fn(); ctx.restore(); }
+function rr(x, y, w, h, r) {
+  const k = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + k, y); ctx.lineTo(x + w - k, y); ctx.quadraticCurveTo(x + w, y, x + w, y + k);
+  ctx.lineTo(x + w, y + h - k); ctx.quadraticCurveTo(x + w, y + h, x + w - k, y + h);
+  ctx.lineTo(x + k, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - k);
+  ctx.lineTo(x, y + k); ctx.quadraticCurveTo(x, y, x + k, y); ctx.closePath();
+}
+function tracked(text, x, y, spacing, align) {
+  const chars = [...text], widths = chars.map((ch) => ctx.measureText(ch).width);
+  const total = widths.reduce((a, b) => a + b, 0) + spacing * (chars.length - 1);
+  let px = align === 'center' ? x - total / 2 : align === 'right' ? x - total : x;
+  const prev = ctx.textAlign; ctx.textAlign = 'left';
+  for (let i = 0; i < chars.length; i++) { ctx.fillText(chars[i], px, y); px += widths[i] + spacing; }
+  ctx.textAlign = prev;
+  return total;
+}
+function wrapText(text, maxW) {
+  const words = text.split(' '), lines = []; let line = '';
+  for (const w of words) {
+    const t = line ? line + ' ' + w : w;
+    if (ctx.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+function bez(p, u) {
+  const v = 1 - u;
+  return [v * v * v * p[0][0] + 3 * v * v * u * p[1][0] + 3 * v * u * u * p[2][0] + u * u * u * p[3][0], v * v * v * p[0][1] + 3 * v * v * u * p[1][1] + 3 * v * u * u * p[2][1] + u * u * u * p[3][1]];
+}
+function bezTan(p, u) {
+  const v = 1 - u;
+  return [3 * v * v * (p[1][0] - p[0][0]) + 6 * v * u * (p[2][0] - p[1][0]) + 3 * u * u * (p[3][0] - p[2][0]), 3 * v * v * (p[1][1] - p[0][1]) + 6 * v * u * (p[2][1] - p[1][1]) + 3 * u * u * (p[3][1] - p[2][1])];
+}
+function polyAt(pts, u) {
+  const seg = []; let L = 0;
+  for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(d); L += d; }
+  let target = clamp(u, 0, 1) * L;
+  for (let i = 0; i < seg.length; i++) {
+    if (target <= seg[i]) { const k = seg[i] ? target / seg[i] : 0; return [lerp(pts[i][0], pts[i + 1][0], k), lerp(pts[i][1], pts[i + 1][1], k)]; }
+    target -= seg[i];
+  }
+  return pts[pts.length - 1];
+}
+// ---------- scenes
+const CHAPTERS = [[null, 'Prologue', 'Prologue'], ['I', 'The pieces', 'The pieces'], ['II', 'Feedback', 'Feedback'], ['III', 'Time', 'Time'], ['IV', 'Strengths', 'Why systems work'], ['V', 'Traps', 'Why systems trap us'], ['VI', 'Depth', 'Look deeper']];
+const one = (ch, k, t, b, h, dur) => ({ ch, k: CHAPTERS[ch][0] + ' · ' + CHAPTERS[ch][1] + ' · ' + k, t, b, h, dur });
+const SCENES = [
+  { ch: 0, k: 'Prologue', t: 'See the world as systems', b: 'A system is a set of connected parts that act as one whole. These chapters show how systems behave and why they surprise us so often.', h: coarse ? 'Swipe left or right to change scene.' : 'Press → to skip, or Space to pause.', dur: 10 },
+  one(1, 'Parts', 'Start with parts', 'A forest, a team, or a city is made of parts like water, people, money, trees, and ideas. Kept apart, those parts just drift.', 'Each light is one part.', 11),
+  one(1, 'Connections', 'Connect the parts', 'Parts affect one another through connections such as a message, a pipe, a habit, or a price. A pulse on one side travels across and changes the other.', 'Follow a pulse as it travels.', 14),
+  one(1, 'A system', 'Together, they act as one', 'Put parts, connections, and a shared purpose together and you get a system. At first each part keeps its own rhythm, until their links pull them into step and the whole group beats as one.', 'Watch the rhythms fall into step.', 24),
+  one(1, 'Stocks', 'Stocks are everywhere', 'A stock is an amount that builds up over time, like water in a reservoir, money in an account, fish in a sea, or trust in a team. You can count it at any single moment, and each stock here is rising, falling, or holding steady.', 'Watch the three states: rising, falling, steady.', 26),
+  one(1, 'Flows', 'Stocks fill and drain', 'Only flows can change a stock, either by adding to it or draining it. If more flows in than out, the level climbs; reverse the two, and it drops. Equal flows hold the level steady even while water keeps moving through.', 'Drag the two valve handles.', 32),
+  one(1, 'Memory', 'Stocks soften the shocks', 'Flows arrive in bursts like rain, paydays, and orders. A stock absorbs each burst and changes slowly, so it gives a system memory and momentum. A pause in the flow does no harm as long as some stock is left.', 'Rain comes in bursts. Watch the level.', 30),
+  one(2, 'Causal links', 'Read the arrows', 'Every link carries a sign: a plus means both ends move the same way, and a minus means they move in opposite ways. Count the minus signs around a loop. An odd count makes it balancing, and an even count makes it reinforcing.', 'Tap a node to push it. Tap the name for another loop.', 36),
+  one(2, 'Balancing loop', 'Loops that chase a goal', 'Here the stock feeds back to its own inflow: the valve opens below the goal and closes above it. Thermostats, hunger, and cruise control all use balancing loops like this to keep a system steady.', 'Drag the goal line, or the drain.', 32),
+  one(2, 'Reinforcing loop', 'Loops that feed growth', 'Reverse one link and the loop feeds itself, so the more there is, the faster it grows. Compound interest, epidemics, and snowballs all run on this pattern, and the curve bends upward until a limit stops it.', 'Drag the growth rate. Watch the curve.', 32),
+  one(2, 'Limits', 'Nothing grows forever', 'Sooner or later every reinforcing loop hits a limit on space, food, money, or time. Near that limit, a balancing loop takes over and bends the curve into an S, the same shape you see in populations, markets, and fashions.', 'Drag the limit line, or the growth rate.', 30),
+  one(3, 'Delays', 'Delays make systems swing', 'Feedback takes time, so news of the level arrives late and the system keeps correcting a gap that has already closed. Each late adjustment pushes the level past its goal and sends it swinging back the other way. Many booms and busts start like this.', 'Drag the delay handle.', 36),
+  one(3, 'Overshoot', 'Overshoot and collapse', 'A growing fleet depends on a fishery that regrows slowly. For a while, more boats bring in more fish, until the stock gives out and the catch drops while the fleet is still too large. Whenever growth outruns its own feedback, the system overshoots.', 'Drag how much of the profit buys new boats.', 40),
+  one(4, 'Resilience', 'Resilience bounces back', 'Resilience means recovering after a shock rather than staying the same. Many feedback loops, spare capacity, and variety give a system room to bend, and if you trade them for efficiency, the same shock tips it over.', 'Tap SHOCK, or drag the ball and let go. Then lower the resilience and shock again.', 30),
+  one(4, 'Self-organization', 'Order with no leader', 'No bird leads a flock. Each bird keeps a little distance, matches its neighbors, and stays with the group, and those three simple rules create a pattern no single part planned. Systems build their own structure that way.', 'Move your pointer into the flock. Tap the stage to startle it. Tap a rule to switch it off.', 30),
+  one(4, 'Hierarchy', 'Systems nest in systems', 'Cells belong to a tissue, tissues belong to an organ, and organs belong to a body. Links inside each subsystem are denser than the links between them, which lets each level take care of itself as long as it still serves the whole.', 'Scroll, drag, or press ↓ to zoom.', 30),
+  one(5, 'Policy resistance', 'Policy resistance', 'Different actors can pull the same stock toward private goals. Push it your way and the others push back. The level returns to where it started, everyone pays to keep it there, and a harder push only raises the cost.', 'Raise your goal. Watch who opens the drain.', 32),
+  one(5, 'Commons', 'Tragedy of the commons', 'On a shared pasture, just as in a fishery or a stable climate, each user keeps the full benefit of one more animal while sharing the cost with everyone else. Feedback from the resource stays weak, so the group uses it up.', 'Drag how many animals each herder keeps.', 34),
+  one(5, 'Eroding goals', 'Drift to low performance', 'If results stay below the standard, you can raise them or lower the standard to close the gap. Lowering it is easier, and if it keeps following results downward, low performance turns into the new standard.', 'Watch the goal line when a bad year hits.', 30),
+  one(5, 'Escalation', 'Escalation', 'When two sides match each other, their goals lock into one reinforcing loop: more of mine prompts more of theirs, which prompts more of mine. The climb turns exponential and stops only with a collapse or a decision to step out.', 'Drag one side down. Watch the other follow.', 32),
+  one(5, 'Winner takes all', 'Winner takes all', 'Each win earns the means to win again, so even from an equal start one side grows while the other fades. Structure settles the outcome rather than talent. Change the rule that splits the prize, and the outcome changes too.', 'Drag the rule from winner takes all toward equal shares.', 30),
+  one(6, 'Look deeper', 'Events are only the tip', 'We usually notice events first. Beneath them sit patterns, the structures that produce those patterns, and the beliefs that keep those structures in place. Systems thinking means making a habit of looking underneath.', 'Scroll, drag, or press ↓ to dive.', 38),
+  one(6, 'Leverage', 'Where to push', 'One late bus has twelve places to push. Most people adjust numbers like prices, budgets, or limits, even though numbers are the weakest levers. Deeper changes move much more: who sees what, the rules, the goals, or the idea behind the system. The deeper you push, the harder the system resists.', 'Drag the lever, scroll, or press ↓ to push deeper.', 38),
+  { ch: 6, k: 'VI · Depth · Recap', t: 'Four questions to ask', list: [['Name the stocks', 'what builds up over time?'], ['Find the flows', 'what fills and drains them?'], ['Trace the loops', 'what feeds back, and in which direction?'], ['Find the delays', 'where does news arrive late?']], h: 'Behavior comes from structure. Change the structure to change the behavior.', dur: 26 },
+  { ch: 6, k: 'VI · Depth · Habits', t: 'Habits of a systems thinker', list: [['Watch over time', 'look for the pattern behind the event.'], ['Draw the loops', 'name stocks, flows, and delays.'], ['Find each goal', 'what does every part chase?'], ['Speed up feedback', 'shorten the gap between action and result.'], ['Serve the whole', 'an upper level exists for the levels below.'], ['Stay humble', 'every model leaves something out.']], h: 'Based on Donella H. Meadows, "Thinking in Systems" (2008).', dur: 0 },
+];
+const SER = (k, n, c, v, sn) => ({ k, n, c, v, sn }), LEVEL = SER('l', 'level', 'stock');
+const VIS = [
+  { m: 'hero', hero: 1 },
+  { m: 'parts', orbs: 1, labels: 1 },
+  { m: 'links', orbs: 1, links: 1 },
+  { m: 'ring', orbs: 1, links: 1 },
+  { m: 'gallery', gallery: 1 },
+  { m: 'flows', stock: 1, chart: 1, ch: { s: [LEVEL] } },
+  { m: 'pulse', stock: 1, chart: 1, ch: { s: [LEVEL], rug: 1 } },
+  { m: 'causal', causal: 1 },
+  { m: 'goal', stock: 1, chart: 1, goal: 1, loopB: 1, ch: { s: [LEVEL], r: [SER('g', 'goal', 'ink2', 'goal')] } },
+  { m: 'growth', stock: 1, chart: 1, loopR: 1, growth: 1, ch: { s: [LEVEL] } },
+  { m: 'limit', stock: 1, chart: 1, goal: 1, loopB: 1, loopR: 1, growth: 1, ch: { s: [LEVEL], r: [SER('g', 'limit', 'ink2', 'goal')] } },
+  { m: 'delay', stock: 1, chart: 1, goal: 1, loopB: 1, delay: 1, ch: { s: [LEVEL], r: [SER('g', 'goal', 'ink2', 'goal')] } },
+  { m: 'over', zoo: 1, over: 1, chart: 1, ch: { win: 40, s: [SER('a', 'fish', 'stock'), SER('b', 'boats', 'reinforce')] } },
+  { m: 'valley', valley: 1 },
+  { m: 'flock', flock: 1 },
+  { m: 'nest', nest: 1 },
+  { m: 'resist', stock: 1, chart: 1, goal: 1, loopB: 1, ch: { s: [LEVEL], r: [SER('g', 'your goal', 'ink2', 'goal', 'yours'), SER('h', 'their goal', 'ink3', 'hidden', 'theirs')] } },
+  { m: 'commons', zoo: 1, commons: 1, chart: 1, ch: { win: 36, s: [SER('a', 'pasture', 'stock'), SER('b', 'herd', 'reinforce')] } },
+  { m: 'drift', stock: 1, chart: 1, goal: 1, loopB: 1, ch: { s: [LEVEL], r: [SER('g', 'standard', 'ink2', 'goal')] } },
+  { m: 'escalate', zoo: 1, escalate: 1, chart: 1, ch: { win: 30, s: [SER('a', 'side A', 'stock'), SER('b', 'side B', 'reinforce')] } },
+  { m: 'winner', zoo: 1, winner: 1, chart: 1, ch: { win: 30, s: [SER('a', 'left', 'stock'), SER('b', 'right', 'reinforce')] } },
+  { m: 'sea', sea: 1 },
+  { m: 'lever', lever: 1 },
+  { m: 'summary', stock: 1, goal: 1, loopB: 1, delay: 1, names: 1 },
+  { m: 'calm', orbs: 1, links: 1 },
+];
+const chartCfg = () => VIS[cur].ch || { s: [LEVEL] };
+
+// ---------- state
+let cur = 0, sceneT = 0, auto = !reduced, touched = false, beatIdx = 0, T = 0, pulse = 0, last = 0, started = false;
+const v = { hero: 0, orbs: 0, labels: 0, links: 0, stock: 0, chart: 0, goal: 0, loopB: 0, loopR: 0, growth: 0, delay: 0, sea: 0, names: 0, gallery: 0, causal: 0, valley: 0, flock: 0, nest: 0, over: 0, commons: 0, escalate: 0, winner: 0, lever: 0 };
+const D = { s: 1, cx: 0, cy: 0 };
+const handles = [];
+let hover = null, copyToken = 0;
+const pointer = { x: 0, y: 0, t: -9 };
+
+// ---------- layout
+const els = { stage: $('#stage'), chart: $('#chart-slot'), nav: $('.nav') }, elApp = $('.app'), elPanel = $('.panel');
+elPanel.addEventListener('scroll', () => measure(), { passive: true });
+window.addEventListener('scroll', () => measure(), { passive: true });
+const R = { stage: { x: 0, y: 0, w: 0, h: 0 }, chart: { x: 0, y: 0, w: 0, h: 0 }, nav: { x: 0, y: 0, w: 0, h: 0 } };
+function measure() {
+  for (const k in els) { const b = els[k].getBoundingClientRect(), r = R[k]; r.x = b.left; r.y = b.top; r.w = b.width; r.h = b.height; }
+  const cw = Math.round(R.chart.w * DPR), ch = Math.round(R.chart.h * DPR);
+  if (chartCanvas.width !== cw || chartCanvas.height !== ch) { chartCanvas.width = cw; chartCanvas.height = ch; }
+  elApp.classList.toggle('more', elPanel.scrollHeight - elPanel.scrollTop - elPanel.clientHeight > 4);
+}
+function geom() {
+  const st = R.stage, pipe = st.w / Math.max(1, st.h) < 1.2 ? 76 : 122, vx = 95 + 1.2 * pipe, cx = 95 + 2.4 * pipe;
+  return { pipe, iv: { x: -vx, y: 30 }, ov: { x: vx, y: 60 }, ic: { x: -cx, y: 30 }, oc: { x: cx, y: 60 } };
+}
+function diagramFrame() {
+  const st = R.stage, g = geom(), vis = VIS[cur], s0 = D.ready ? D.s : 0.8;
+  const top = vis.loopB ? -134 - 0.8 * loopBulge() : -114;
+  let bottom = 114;
+  if (vis.loopR) bottom = 214 + Math.max(0, 44 / s0 - 51);
+  else if (VIS[cur].m === 'delay' && delayRow(g)) bottom = 95 + (62 + 8 * Math.max(0.8, s0)) / s0;
+  else if (vis.delay && g.pipe < 100) bottom = 172;
+  const s = Math.min((st.w * 0.96) / (2 * (95 + 2.4 * g.pipe) + 30), (st.h * 0.9) / (bottom - top));
+  return { s, cx: st.x + st.w / 2, cy: st.y + st.h / 2 - ((top + bottom) / 2) * s };
+}
+
+// ---------- text and controls
+const el = {
+  kicker: $('#kicker'), title: $('#title'), body: $('#body'), hint: $('#hint'), hintText: $('#hint-text'), counter: $('#counter'),
+  hero: $('#hero'), auto: $('#auto'), prev: $('#prev'), next: $('#next'), bar: $('#bar'), rows: $('#data-rows'), head: $('#data-head'), copy: document.querySelector('.copy'),
+};
+const cells = [], fills = [], chapBtns = [], chapFills = [];
+const chapStart = CHAPTERS.map((_, c) => SCENES.findIndex((s) => s.ch === c)), chapEnd = CHAPTERS.map((_, c) => SCENES.reduce((n, s, i) => (s.ch === c ? i + 1 : n), 0));
+function buildBar() {
+  let box = null;
+  SCENES.forEach((sc, i) => {
+    if (i === chapStart[sc.ch]) {
+      box = document.createElement('div'); box.className = 'chap'; box.style.flexGrow = chapEnd[sc.ch] - i;
+      box.setAttribute('role', 'group'); box.setAttribute('aria-label', CHAPTERS[sc.ch][2]);
+      const cb = document.createElement('button'); cb.type = 'button'; cb.className = 'chap-btn';
+      cb.setAttribute('aria-label', (sc.ch ? 'Chapter ' + sc.ch + ' of 6: ' : '') + CHAPTERS[sc.ch][2] + '. Go to its first scene.');
+      cb.addEventListener('click', () => go(i, true));
+      const cf = document.createElement('span'); cf.className = 'fill'; cb.appendChild(cf);
+      box.appendChild(cb); chapBtns.push(cb); chapFills.push(cf); el.bar.appendChild(box);
+    }
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'cell';
+    b.setAttribute('aria-label', 'Scene ' + (i + 1) + ' of ' + SCENES.length + ': ' + sc.t);
+    const f = document.createElement('span'); f.className = 'fill'; b.appendChild(f);
+    b.addEventListener('click', () => go(i, true));
+    box.appendChild(b); cells.push(b); fills.push(f);
+    for (const ev of ['mouseenter', 'focus']) b.addEventListener(ev, () => showTip(b, i));
+    for (const ev of ['mouseleave', 'blur']) b.addEventListener(ev, hideTip);
+  });
+  for (const ev of ['mouseenter', 'focus']) chapBtns.forEach((cb, c) => cb.addEventListener(ev, () => showTip(cb, chapStart[c], true)));
+  for (const ev of ['mouseleave', 'blur']) chapBtns.forEach((cb) => cb.addEventListener(ev, hideTip));
+}
+const tip = document.createElement('div'); tip.className = 'tip'; tip.setAttribute('aria-hidden', 'true');
+tip.innerHTML = '<span class="tip-k"></span><span class="tip-t"></span>';
+function showTip(btn, i, chapter) {
+  const sc = SCENES[i], ch = CHAPTERS[sc.ch], nav = el.bar.parentElement;
+  if (tip.parentElement !== nav) nav.appendChild(tip);
+  tip.firstChild.textContent = (ch[0] ? 'Chapter ' + ch[0] + ' · ' : '') + ch[2] + (chapter ? '' : ' · ' + (i + 1) + '/' + SCENES.length);
+  tip.lastChild.textContent = chapter ? (chapEnd[sc.ch] - i) + (chapEnd[sc.ch] - i > 1 ? ' scenes' : ' scene') : sc.t;
+  const nb = nav.getBoundingClientRect(), bb = btn.getBoundingClientRect(), half = Math.min(tip.offsetWidth, nb.width) / 2 + 8;
+  tip.style.left = clamp(bb.left + bb.width / 2 - nb.left, half, nb.width - half) + 'px';
+  tip.classList.add('on');
+}
+function hideTip() { tip.classList.remove('on'); }
+const hintText = (i) => i > 0 ? SCENES[i].h || '' : auto ? 'Autoplay is on. ' + SCENES[0].h : coarse ? 'Autoplay is off. Swipe left or right to change scene.' : 'Autoplay is off. Press Space to play, or → to go on.';
+function setCopy(i) {
+  const sc = SCENES[i], token = ++copyToken;
+  el.copy.classList.add('is-out'); el.hint.classList.remove('on');
+  setTimeout(() => {
+    if (token !== copyToken) return;
+    el.kicker.textContent = sc.k; el.title.textContent = sc.t;
+    if (sc.list) {
+      const ol = document.createElement('ol');
+      for (const [term, q] of sc.list) {
+        const li = document.createElement('li'), b = document.createElement('b'), sp = document.createElement('span');
+        b.textContent = term; sp.textContent = q; li.append(b, sp); ol.appendChild(li);
+      }
+      el.body.replaceChildren(ol);
+    } else el.body.textContent = sc.b;
+    el.hintText.textContent = hintText(i); el.hint.style.display = sc.h ? '' : 'none';
+    el.copy.classList.remove('is-out');
+    void el.hint.offsetWidth; el.hint.classList.add('on');
+    elPanel.scrollTop = 0; measure();
+  }, 170);
+}
+function syncAuto() {
+  const end = cur === SCENES.length - 1;
+  el.auto.dataset.state = auto ? 'on' : end ? 'end' : 'off';
+  el.auto.setAttribute('aria-label', auto ? 'Pause autoplay' : end ? 'Replay from the start' : 'Start autoplay');
+  if (cur === 0) el.hintText.textContent = hintText(0);
+}
+function setAuto(on) { auto = on; syncAuto(); }
+function syncUI() {
+  const n = SCENES.length, ch = SCENES[cur].ch, cfg = chartCfg();
+  el.counter.textContent = String(cur + 1).padStart(2, '0') + ' / ' + n;
+  cells.forEach((b, i) => { b.classList.toggle('done', i < cur); if (i === cur) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
+  chapBtns.forEach((b, c) => { b.classList.toggle('done', c < ch); if (c === ch) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
+  el.prev.disabled = cur === 0; el.next.disabled = cur === n - 1;
+  el.hero.classList.toggle('on', cur === 0);
+  els.chart.classList.toggle('on', !!VIS[cur].chart);
+  els.chart.setAttribute('aria-label', VIS[cur].chart ? 'Chart. Behavior over time for the last ' + (cfg.win || 24) + ' seconds: ' + cfg.s.map((s) => s.n).join(', ') + '. Press the left and right arrow keys to read values.' : 'Chart. Not shown in this scene.');
+  syncAuto();
+}
+function go(i, manual) {
+  i = clamp(i, 0, SCENES.length - 1);
+  if (manual) setAuto(false);
+  if (started && i === cur) return;
+  started = true;
+  cur = i; sceneT = 0; touched = false; beatIdx = 0; hover = null;
+  document.body.classList.toggle('dive', divable()); document.body.classList.toggle('calm', VIS[i].m === 'calm');
+  enterState(i);
+  if (i === SCENES.length - 1 && auto) setAuto(false);
+  setCopy(i); syncUI();
+}
+// ---------- parts and links
+const N = 18, WORDS = ['water', 'people', 'money', 'trees', 'ideas', 'soil', 'trust', 'time'];
+const orbs = Array.from({ length: N }, () => ({ x: 0, y: 0, a: 0, flash: 0 }));
+let links = [], pulses = [], rings = [], ripples = [], rippleT = 0;
+const osc = { th: new Float64Array(N), om: TAU / 2.6, K: 0.75, r: 0, beat: 0 };
+
+let lay2 = null, lay2Key = '';
+function layout2() {
+  const st = R.stage, key = Math.round(st.w) + 'x' + Math.round(st.h);
+  if (lay2 && lay2Key === key) return lay2;
+  lay2Key = key; lay2 = [];
+  const cx = st.x + st.w / 2, cy = st.y + st.h / 2, rx = Math.min(st.w * 0.37, 460), ry = st.h * 0.36;
+  for (let i = 0; i < N; i++) {
+    let best = [cx, cy], bestD = -1;
+    for (let k = 0; k < 12; k++) {
+      const ang = hash(i * 9.73 + k * 3.13 + 2) * TAU, rad = 0.2 + 0.8 * Math.sqrt(hash(i * 5.31 + k * 7.71 + 1));
+      const x = cx + Math.cos(ang) * rx * rad, y = cy + Math.sin(ang) * ry * rad;
+      let d = 1e9;
+      for (const q of lay2) d = Math.min(d, Math.hypot(q[0] - x, (q[1] - y) * 1.35));
+      if (d > bestD) { bestD = d; best = [x, y]; }
+    }
+    lay2.push(best);
+  }
+  return lay2;
+}
+function orbTarget(i) {
+  const st = R.stage, cx = st.x + st.w / 2, cy = st.y + st.h / 2, vis = VIS[cur];
+  const ringR = Math.min(st.w * 0.3, st.h * 0.4, 235);
+  if (vis.m === 'parts') {
+    const ang = i * 2.39996 + 0.6 + (hash(i * 7 + 1) - 0.5) * 0.5;
+    const rad = 0.2 + 0.8 * Math.sqrt((i + 0.5) / N) + (hash(i * 13 + 5) - 0.5) * 0.1;
+    return { x: cx + Math.cos(ang) * Math.min(st.w * 0.36, 470) * rad, y: cy + Math.sin(ang) * st.h * 0.38 * rad, a: 1, wob: 13 };
+  }
+  if (vis.m === 'links') { const p = layout2()[i]; return { x: p[0], y: p[1], a: 1, wob: 7 }; }
+  if (vis.m === 'ring' || vis.m === 'calm') { const ang = (i / N) * TAU - Math.PI / 2; return { x: cx + Math.cos(ang) * ringR, y: cy + Math.sin(ang) * ringR, a: 1, wob: 2.5 }; }
+  if (vis.stock || vis.zoo) return { x: D.cx, y: D.cy, a: 0, wob: 0 };
+  return { x: cx, y: cy, a: 0, wob: 0 };
+}
+function linkCtrl(l) {
+  const A = orbs[l.a], B = orbs[l.b], dx = B.x - A.x, dy = B.y - A.y;
+  return [lerp(A.x, B.x, 0.5) - dy * l.k, lerp(A.y, B.y, 0.5) + dx * l.k];
+}
+function linkPoint(l, u) {
+  const A = orbs[l.a], B = orbs[l.b], c = linkCtrl(l), w = 1 - u;
+  return [w * w * A.x + 2 * w * u * c[0] + u * u * B.x, w * w * A.y + 2 * w * u * c[1] + u * u * B.y];
+}
+function linksOf(i) { return links.filter((l) => l.a === i || l.b === i); }
+function spawnPulse(l, rev) { if (pulses.length < 60) pulses.push({ l, u: 0, rev: !!rev, sp: 0.9 + Math.random() * 0.6 }); }
+function buildLinks(net) {
+  links = []; pulses = [];
+  if (net) {
+    const pos = orbs.map((_, i) => orbTarget(i)), set = new Set(), parent = orbs.map((_, i) => i);
+    const find = (x) => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+    const add = (a, b) => {
+      if (a === b) return;
+      const key = a < b ? a + '-' + b : b + '-' + a;
+      if (set.has(key)) return;
+      set.add(key); parent[find(a)] = find(b);
+      links.push({ a, b, k: (hash(a * 31 + b * 7 + 3) - 0.5) * 0.3, grow: -links.length * 0.07 });
+    };
+    for (let i = 0; i < N; i++) {
+      const near = pos.map((p, j) => [Math.hypot(p.x - pos[i].x, p.y - pos[i].y), j]).sort((p, q) => p[0] - q[0]);
+      add(i, near[1][1]); add(i, near[2][1]);
+    }
+    for (let guard = 0; guard < N; guard++) {
+      let best = null;
+      for (let a = 0; a < N; a++) for (let b = a + 1; b < N; b++) {
+        if (find(a) === find(b)) continue;
+        const d = Math.hypot(pos[a].x - pos[b].x, pos[a].y - pos[b].y);
+        if (!best || d < best[0]) best = [d, a, b];
+      }
+      if (!best) break;
+      add(best[1], best[2]);
+    }
+  } else {
+    for (let i = 0; i < N; i++) {
+      links.push({ a: i, b: (i + 1) % N, k: 0, grow: -i * 0.05 });
+      links.push({ a: i, b: (i + 5) % N, k: 0, grow: -0.8 - i * 0.06 });
+    }
+  }
+}
+function stepOsc(dt) {
+  let sx = 0, sy = 0;
+  for (let i = 0; i < N; i++) { sx += Math.cos(osc.th[i]); sy += Math.sin(osc.th[i]); }
+  sx /= N; sy /= N;
+  osc.r = Math.hypot(sx, sy);
+  const psi = Math.atan2(sy, sx), live = v.links > 0.5;
+  for (let i = 0; i < N; i++) {
+    osc.th[i] += (osc.om + osc.K * osc.r * Math.sin(psi - osc.th[i])) * dt;
+    if (osc.th[i] < TAU) continue;
+    osc.th[i] -= TAU; orbs[i].flash = 1;
+    if (osc.r < 0.9 && live) { const ls = linksOf(i); if (ls.length) spawnPulse(ls[(Math.random() * ls.length) | 0], ls[0].b === i); }
+  }
+  osc.beat += dt;
+  if (osc.beat >= 2.6) { osc.beat -= 2.6; rings.push({ t: 0, st: clamp((osc.r - 0.25) / 0.6, 0, 1) }); }
+}
+function updateOrbs(dt) {
+  const on = VIS[cur].orbs ? 1 : 0, wobScale = reduced ? 0.3 : 1;
+  for (let i = 0; i < N; i++) {
+    const o = orbs[i], t = orbTarget(i);
+    o.a = approach(o.a, on, 2.4, dt);
+    const wx = t.x + Math.sin(T * 0.33 + i * 1.7) * t.wob * wobScale, wy = t.y + Math.cos(T * 0.27 + i * 2.3) * t.wob * wobScale;
+    o.x = approach(o.x, wx, 1.5, dt); o.y = approach(o.y, wy, 1.5, dt);
+    o.flash = Math.max(0, o.flash - dt * 2.6);
+  }
+}
+function updateLinks(dt) {
+  for (const l of links) l.grow = Math.min(1, l.grow + dt * 1.5);
+  const active = v.links > 0.5;
+  for (let i = pulses.length - 1; i >= 0; i--) {
+    const p = pulses[i]; p.u += p.sp * dt * (reduced ? 0.45 : 1);
+    if (p.u < 1) continue;
+    pulses.splice(i, 1);
+    const at = p.rev ? p.l.a : p.l.b;
+    orbs[at].flash = 1;
+    if (VIS[cur].m === 'links' && active && pulses.length < 24 && Math.random() < 0.75) {
+      const out = linksOf(at).filter((l) => l !== p.l && l.grow >= 1);
+      if (out.length) { const l = out[(Math.random() * out.length) | 0]; spawnPulse(l, l.b === at); }
+    }
+  }
+  if (VIS[cur].m === 'links' && active) {
+    for (const l of links) if (l.grow >= 1 && pulses.length < 24 && Math.random() < dt * 0.2) spawnPulse(l, Math.random() < 0.5);
+  }
+}
+function updateRings(dt) {
+  for (let i = rings.length - 1; i >= 0; i--) { rings[i].t += dt; if (rings[i].t > 1.9) rings.splice(i, 1); }
+  for (let i = ripples.length - 1; i >= 0; i--) { ripples[i] += dt; if (ripples[i] > 6) ripples.splice(i, 1); }
+  rippleT += dt;
+  if (v.hero > 0.3 && rippleT > 2.4 && !reduced) { rippleT = 0; ripples.push(0); }
+}
+
+// ---------- stock and flow model
+const MAX = 12, STEP = 1 / 60, WINDOW = 24, SAMPLE = 0.05, RAIN = [2.4, 0.7];
+const SIM_INIT = {
+  flows: { level: 40, tin: 4, tout: 4, win: 4, wout: 4, fin: 4, fout: 4 },
+  pulse: { level: 30, tin: 9, tout: 1.5, win: 9, wout: 1.5, fin: 9, fout: 1.5 },
+  goal: { level: 26, goal: 65, goalT: 65, tout: 3, wout: 3, fout: 3 },
+  growth: { level: 5, growth: 0.2 },
+  limit: { level: 5, goal: 70, goalT: 70, growth: 0.2 },
+  delay: { level: 28, goal: 60, goalT: 60, tout: 3, wout: 3, fout: 3 },
+  resist: { level: 32, goal: 32, goalT: 32, hidden: 30, tout: 3, wout: 3, fout: 3 },
+  drift: { level: 64, goal: 64, goalT: 64, tout: 3, wout: 3, fout: 3 },
+  summary: { level: 64, goal: 60, goalT: 60, tout: 3, wout: 3, fout: 3, delay: 1.1, tdelay: 1.1 },
+};
+const sim = {
+  t: 0, level: 40, goal: 65, goalT: 65, hidden: 0, delay: 0, tdelay: 0, growth: 0.2, tin: 4, tout: 4, win: 4, wout: 4,
+  cmdIn: 0, cmdOut: 0, fin: 4, fout: 4, hist: [], marks: [], rug: [], acc: 0, fullT: 0, edge: '', flash: 0, rain: true, ph: 0,
+};
+let simAcc = 0, bubAcc = 0;
+const lpAcc = { B: 0, R: 0 };
+const flowIn = [], flowOut = [], bubbles = [], loopPulses = [];
+const flowAcc = { in: { v: 0 }, out: { v: 0 } };
+
+function delayedLevel(d) {
+  if (d <= 0.01 || !sim.hist.length) return sim.level;
+  const h = sim.hist, k = Math.min(h.length - 1, Math.round(d / SAMPLE));
+  return h[h.length - 1 - k].l;
+}
+function mark(label) { if (!VIS[cur].chart || !sim.hist.length) return; sim.marks.push({ t: sim.t, label }); if (sim.marks.length > 4) sim.marks.shift(); }
+function resetSim(m) {
+  Object.assign(sim, { t: 0, hist: [], marks: [], rug: [], acc: 0, fullT: 0, edge: '', flash: 0, delay: 0, tdelay: 0, fin: 0, fout: 0, cmdIn: 0, cmdOut: 0, tin: 0, tout: 0, win: 0, wout: 0, hidden: 0, rain: true, ph: 0 });
+  if (SIM_INIT[m]) Object.assign(sim, SIM_INIT[m]);
+  flowIn.length = flowOut.length = bubbles.length = loopPulses.length = 0;
+  flowAcc.in.v = flowAcc.out.v = 0;
+}
+function stepSim(dt) {
+  const m = VIS[cur].m;
+  sim.win = approach(sim.win, sim.tin, 6, dt);
+  sim.wout = approach(sim.wout, sim.tout, 6, dt);
+  sim.delay = approach(sim.delay, sim.tdelay, 3, dt);
+  sim.goal = approach(sim.goal, sim.goalT, 5, dt);
+  sim.flash = Math.max(0, sim.flash - dt * 1.5);
+  if (m === 'drift') sim.goalT = Math.max(8, sim.goalT - 0.09 * Math.max(0, sim.goal - sim.level) * dt);
+  let ci = 0, co = 0;
+  if (m === 'flows' || m === 'pulse') { co = sim.wout; ci = m === 'pulse' ? (sim.rain && sim.ph < RAIN[1] ? sim.win : 0) : sim.win; }
+  else if (m === 'goal' || m === 'drift') { co = sim.wout; ci = clamp(co + (m === 'drift' ? 0.12 : 0.45) * (sim.goal - sim.level), 0, MAX); }
+  else if (m === 'resist') { co = sim.wout + 0.9 * Math.max(0, sim.level - sim.hidden); ci = clamp(co + 0.45 * (sim.goal - sim.level), 0, MAX); }
+  else if (m === 'growth') ci = sim.growth * sim.level;
+  else if (m === 'limit') {
+    const f = sim.growth * (1 - sim.level / Math.max(5, sim.goal));
+    if (f >= 0) ci = f * sim.level; else co = -f * sim.level;
+  } else { co = sim.wout; ci = clamp(co + 1.0 * (sim.goal - delayedLevel(sim.delay)), 0, MAX); }
+  const ai = Math.min(ci, (100 - sim.level) / dt), ao = Math.min(co, sim.level / dt);
+  sim.level = clamp(sim.level + (ai - ao) * dt, 0, 100);
+  sim.cmdIn = ci; sim.cmdOut = co;
+  sim.fin = approach(sim.fin, ai, 12, dt); sim.fout = approach(sim.fout, ao, 12, dt);
+  const was = sim.edge;
+  sim.edge = sim.level > 99.6 && ci > co ? 'full' : sim.level < 0.4 && co > ci ? 'empty' : '';
+  if (sim.edge && sim.edge !== was) sim.flash = 1;
+  if (m === 'growth' && sim.level > 99.6) {
+    sim.fullT += dt;
+    if (sim.fullT > 2.6) { sim.level = 5; sim.fullT = 0; sim.edge = ''; sim.flash = 1; mark('limit: restart'); }
+  }
+  sim.t += dt; sim.acc += dt;
+  if (m === 'pulse') {
+    const ph = sim.t % RAIN[0];
+    if (sim.rain && (ph < sim.ph || sim.t - dt <= 1e-9)) sim.rug.push(sim.t);
+    sim.ph = ph;
+    while (sim.rug.length && sim.rug[0] < sim.t - WINDOW) sim.rug.shift();
+  }
+  if (sim.acc >= SAMPLE) {
+    sim.acc -= SAMPLE;
+    sim.hist.push({ l: sim.level, g: sim.goal, h: sim.hidden, t: sim.t, i: sim.fin, o: sim.fout });
+    if (sim.hist.length > 640) sim.hist.shift();
+  }
+}
+function moveFlow(arr, acc, rate, dt) {
+  if (rate > 0.15) {
+    acc.v += dt * rate * 2.2;
+    while (acc.v >= 1) { acc.v -= 1; if (arr.length < 44) arr.push({ u: 0, j: (Math.random() - 0.5) * 6 }); }
+  } else acc.v = 0;
+  const sp = 0.13 + 0.05 * rate;
+  for (let i = arr.length - 1; i >= 0; i--) { const p = arr[i]; p.u += sp * dt; if (p.u >= 1) arr.splice(i, 1); }
+}
+function updateFlows(dt) {
+  moveFlow(flowIn, flowAcc.in, sim.fin, dt); moveFlow(flowOut, flowAcc.out, sim.fout, dt);
+  bubAcc += dt * sim.fin * 0.7;
+  while (bubAcc >= 1) {
+    bubAcc -= 1;
+    if (bubbles.length < 26) bubbles.push({ x: -88 + Math.random() * 10, y: 34, r: 0.9 + Math.random() * 1.4, vy: 16 + Math.random() * 16, ph: Math.random() * TAU });
+  }
+  if (bubAcc > 4) bubAcc = 0;
+  for (let i = bubbles.length - 1; i >= 0; i--) {
+    const b = bubbles[i];
+    b.y -= b.vy * dt; b.x += Math.sin(T * 5 + b.ph) * 14 * dt;
+    if (b.y < 95 - 1.9 * sim.level + 2) bubbles.splice(i, 1);
+  }
+  const gap = Math.min(1, Math.abs(sim.goal - sim.level) / 60), amt = Math.min(1, sim.level / 100), near = clamp(sim.level / Math.max(5, sim.goal), 0, 1), limit = VIS[cur].m === 'limit';
+  if (v.loopB > 0.3) {
+    lpAcc.B += dt * (limit ? 0.4 + 4 * near : 0.5 + 4 * gap);
+    while (lpAcc.B >= 1) { lpAcc.B -= 1; if (loopPulses.length < 40) loopPulses.push({ loop: 'B', u: 0, sp: 1 / Math.max(0.35, 0.5 + sim.delay * 0.85), sz: 0.6 + gap * 0.7 }); }
+  }
+  if (v.loopR > 0.3) {
+    lpAcc.R += dt * (limit ? 0.3 + 4.5 * (1 - near) : 0.4 + 4.5 * amt);
+    while (lpAcc.R >= 1) { lpAcc.R -= 1; if (loopPulses.length < 40) loopPulses.push({ loop: 'R', u: 0, sp: 0.75, sz: 0.5 + amt * 0.8 }); }
+  }
+  for (let i = loopPulses.length - 1; i >= 0; i--) { const p = loopPulses[i]; p.u += p.sp * dt; if (p.u >= 1) loopPulses.splice(i, 1); }
+}
+
+// ---------- scripted changes (they stop when the user touches a handle)
+const BEATS = {
+  flows: [[6, () => { sim.tin = 9; mark('inflow up'); }], [15, () => { sim.tin = 4; mark('inflow back'); }], [22, () => { sim.tout = 9; mark('drain up'); }]],
+  pulse: [[10, () => { sim.rain = false; mark('rain stops'); }], [17, () => { sim.rain = true; mark('rain returns'); }]],
+  goal: [[8, () => { sim.tout = 8; mark('drain opened'); }], [16, () => { sim.goalT = 38; mark('goal lowered'); }], [24, () => { sim.goalT = 72; mark('goal raised'); }]],
+  limit: [[14, () => { sim.goalT = 40; mark('limit lowered'); }], [22, () => { sim.goalT = 90; mark('limit raised'); }]],
+  delay: [[6, () => { sim.tdelay = 2.2; mark('delay 2.2 s'); }], [9, () => { sim.goalT = 86; mark('goal moved'); }], [18, () => { sim.tdelay = 0.4; mark('delay 0.4 s'); }], [26, () => { sim.tdelay = 3.2; sim.goalT = 50; mark('delay 3.2 s'); }]],
+  resist: [[7, () => { sim.goalT = 70; mark('your goal: 70'); }], [19, () => { sim.goalT = 84; mark('you push harder'); }]],
+  drift: [[7, () => { sim.level = Math.max(4, sim.level - 20); mark('a bad year'); }], [17, () => { sim.level = Math.max(4, sim.level - 16); mark('another one'); }]],
+  summary: [[5, () => { sim.tout = 7; mark('drain opened'); }], [10, () => { sim.tout = 3; }]],
+  valley: [[3, valleyShock], [6.5, valleyShock], [11.5, () => { va.resT = 0; }], [16, valleyShock], [21.5, resetValley], [25, valleyShock]],
+  flock: [[4, () => { fl.on[1] = true; }], [9.5, () => { fl.on[2] = true; }], [20, () => startle((R.stage.x + R.stage.w) / 2, R.stage.y + R.stage.h / 2)]],
+  nest: [[2.5, () => { nz.target = 1; }], [11, () => { nz.target = 2; }], [22, () => { nz.target = 0; }]],
+  over: [[10, () => { zoo.share = 0.85; zMark('more reinvested'); }], [38, () => { zoo.share = 0.2; zMark('fleet shrinks'); }]],
+  commons: [[4, () => { zoo.per = 6; zMark('6 animals each'); }], [11, () => { zoo.per = 16; zMark('16 animals each'); }], [29, () => { zoo.per = 3; zMark('3 each, too late'); }]],
+  winner: [[3, () => { Z.a += 5; Z.flash = 1; zMark('a first small win'); }], [17, () => { zoo.rule = 1; zMark('equal shares'); }]],
+  causal: [[2.5, () => nudge(0)], [13, () => setLoop(1)], [15.5, () => nudge(0)], [21, () => nudge(0)], [27.5, () => setLoop(2)], [30, () => nudge(0)]],
+  sea: [[1.6, () => { depthTarget = 1; }], [9, () => { depthTarget = 2; }], [16.5, () => { depthTarget = 3; }]],
+  lever: Array.from({ length: 12 }, (_, i) => [2 + i * 2.6, () => { lv.target = i; }]),
+};
+function runBeats() {
+  const list = BEATS[VIS[cur].m];
+  if (!list) return;
+  while (beatIdx < list.length && sceneT >= list[beatIdx][0]) { if (!touched) list[beatIdx][1](); beatIdx++; }
+}
+function enterState(i) {
+  const m = VIS[i].m, vis = VIS[i];
+  if (m === 'links' || m === 'ring' || m === 'calm') buildLinks(m === 'links');
+  if (m === 'ring' || m === 'calm') { for (let k = 0; k < N; k++) osc.th[k] = Math.random() * TAU; osc.r = 0; osc.beat = 0; rings = []; }
+  if (vis.stock) resetSim(m);
+  if (vis.zoo) resetZoo(m);
+  if (m === 'sea') { depth = depthTarget = 0; camY = CAMS[0]; sparks = []; sparkT = 0; }
+  if (m === 'nest') nz.z = nz.target = 0;
+  if (m === 'valley') resetValley();
+  if (m === 'flock') resetFlock();
+  if (m === 'causal') setLoop(0);
+  if (m === 'gallery') resetGallery();
+  if (m === 'lever') Object.assign(lv, { row: 0, target: 0, settled: 0, cam: 0, waveT: 9, waveRow: 0, hit: 0, hold: false, snapAt: 0 });
+}
+
+// ---------- handles (draggable things, in screen pixels)
+const KNOB_IN = { flows: 1, pulse: 1 }, KNOB_OUT = { flows: 1, pulse: 1, goal: 1, resist: 1, drift: 1 }, GOAL_LINE = { goal: 1, delay: 1, limit: 1, resist: 1, drift: 1 };
+const divable = () => VIS[cur].m === 'sea' || VIS[cur].m === 'nest' || VIS[cur].m === 'lever';
+function delayRow(g) {
+  const st = R.stage;
+  return g.pipe < 100 || Math.min((st.w * 0.96) / (2 * (95 + 2.4 * g.pipe) + 30), (st.h * 0.9) / 248) < 0.66;
+}
+function delayTrack(g) {
+  const ms = Math.max(0.8, D.s), X = (u) => D.cx + u * D.s, Y = (u) => D.cy + u * D.s;
+  return delayRow(g) ? { x0: X(0) - 30, x1: X(0) - 30 + 112 * ms, y: Y(95) + 62, row: true } : { x0: X(g.iv.x + 24), x1: X(g.iv.x + 136), y: Y(-66), row: false };
+}
+function growthTrack(g) {
+  const X = (u) => D.cx + u * D.s, Y = (u) => D.cy + u * D.s;
+  return { x0: X(g.iv.x + 40), x1: X(g.iv.x + 152), y: Math.max(Y(194), Y(143) + 44) };
+}
+function updateHandles() {
+  handles.length = 0;
+  const m = VIS[cur].m;
+  sceneHandles(m);
+  if (v.stock < 0.5) return;
+  const s = D.s, g = geom(), X = (u) => D.cx + u * s, Y = (u) => D.cy + u * s;
+  const knobY = (vy, open) => Y(vy - 40 - 34 * clamp(open, 0, 1));
+  if (KNOB_IN[m]) handles.push({ kind: 'in', x: X(g.iv.x), y: knobY(g.iv.y, sim.win / MAX) });
+  if (KNOB_OUT[m]) handles.push({ kind: 'out', x: X(g.ov.x), y: knobY(g.ov.y, sim.cmdOut / MAX) });
+  if (GOAL_LINE[m]) handles.push({ kind: 'goal', y: Y(95 - 1.9 * sim.goal), x0: X(-100), x1: X(100) });
+  if (m === 'delay') { const t = delayTrack(g); handles.push({ kind: 'delay', x: lerp(t.x0, t.x1, sim.tdelay / 4), y: t.y, tx0: t.x0, tx1: t.x1 }); }
+  if (m === 'growth' || m === 'limit') { const t = growthTrack(g); handles.push({ kind: 'growth', x: lerp(t.x0, t.x1, (sim.growth - 0.04) / 0.32), y: t.y, tx0: t.x0, tx1: t.x1 }); }
+}
+function hitHandle(x, y) {
+  for (const h of handles) {
+    if (h.kind === 'goal') { if (Math.abs(y - h.y) < 15 && x > h.x0 - 12 && x < h.x1 + 12) return h; }
+    else if (h.y0 !== undefined) { if (x > h.x0 && x < h.x1 && y > h.y0 && y < h.y1) return h; }
+    else if (Math.hypot(x - h.x, y - h.y) < (h.r || 24)) return h;
+    else if (h.tx0 !== undefined && Math.abs(y - h.y) < 18 && x > h.tx0 - 14 && x < h.tx1 + 14) return h;
+  }
+  return null;
+}
+function applyDrag(h, x, y) {
+  const s = D.s, g = geom();
+  if (h.kind === 'in') sim.tin = clamp((D.cy + (g.iv.y - 40) * s - y) / (34 * s), 0, 1) * MAX;
+  else if (h.kind === 'out') sim.tout = clamp((D.cy + (g.ov.y - 40) * s - y) / (34 * s), 0, 1) * MAX;
+  else if (h.kind === 'goal') { sim.goal = sim.goalT = clamp((D.cy + 95 * s - y) / (190 * s), 0.04, 0.96) * 100; }
+  else if (h.kind === 'delay') sim.tdelay = clamp((x - h.tx0) / (h.tx1 - h.tx0), 0, 1) * 4;
+  else if (h.kind === 'growth') sim.growth = 0.04 + clamp((x - h.tx0) / (h.tx1 - h.tx0), 0, 1) * 0.32;
+  else if (h.kind === 'dive') {
+    const nest = VIS[cur].m === 'nest';
+    if (nest) nz.target = clamp(h.from + (h.y0 - y) / (R.stage.h * 0.3), 0, 2);
+    else if (VIS[cur].m === 'lever') lv.target = clamp(h.from + (h.y0 - y) / leverLayout().pitch, 0, LEVERS.length - 1);
+    else depthTarget = clamp(h.from + (h.y0 - y) / (R.stage.h * 0.3), 0, 3);
+  } else sceneDrag(h, x, y);
+}
+
+// ---------- one simulation step
+function step(dt) {
+  T += dt; sceneT += dt;
+  pulse = 0.5 + 0.5 * Math.sin(T * 3.2);
+  const vis = VIS[cur], m = vis.m;
+  for (const k in v) v[k] = approach(v[k], vis[k] || 0, 2.4, dt);
+  runBeats();
+  const fr = diagramFrame();
+  if (!D.ready) { D.s = fr.s; D.cy = fr.cy; D.ready = true; }
+  D.s = approach(D.s, fr.s, 3, dt); D.cx = fr.cx; D.cy = approach(D.cy, fr.cy, 3, dt);
+  updateOrbs(dt); updateLinks(dt); updateRings(dt);
+  simAcc = Math.min(simAcc + dt, 0.1);
+  const ring = m === 'ring' || m === 'calm';
+  while (simAcc >= STEP) { simAcc -= STEP; if (v.stock > 0.01) stepSim(STEP); if (ring) stepOsc(STEP); stepScene(STEP); }
+  if (v.stock > 0.01) updateFlows(dt);
+  if (m === 'sea') { depth = approach(depth, depthTarget, 2.2, dt); camY = camAt(depth); updateSparks(dt); }
+  updateHandles();
+}
+// ---------- draw: parts and links
+function drawOrbs() {
+  const st = R.stage, cx = st.x + st.w / 2, cy = st.y + st.h / 2, ringR = Math.min(st.w * 0.3, st.h * 0.4, 235);
+  const halo = '#6fe3d8', core = '#e9fbf8', k = clamp(Math.min(st.w, st.h) / 520, 0.72, 1.25);
+  additive(() => {
+    for (const r of rings) {
+      ctx.strokeStyle = rgba(halo, Math.pow(1 - r.t / 1.9, 2) * 0.5 * r.st * v.orbs); ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(cx, cy, ringR + r.t * 170, 0, TAU); ctx.stroke();
+    }
+    if (v.links > 0.01) {
+      for (const l of links) {
+        if (l.grow <= 0) continue;
+        const A = orbs[l.a], c = linkCtrl(l), end = linkPoint(l, l.grow);
+        ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.quadraticCurveTo(lerp(A.x, c[0], l.grow), lerp(A.y, c[1], l.grow), end[0], end[1]);
+        ctx.lineWidth = 3.5; ctx.strokeStyle = rgba(halo, 0.1 * v.links * l.grow); ctx.stroke();
+        ctx.lineWidth = 1; ctx.strokeStyle = rgba(halo, 0.58 * v.links * l.grow); ctx.stroke();
+      }
+    }
+    if (v.orbs > 0.01) for (const o of orbs) {
+      if (o.a < 0.01) continue;
+      glow(o.x, o.y, (21 + 17 * o.flash) * k, halo, v.orbs * o.a * (0.42 + 0.5 * o.flash));
+      glow(o.x, o.y, 8 * k, core, v.orbs * o.a * (0.8 + 0.2 * o.flash));
+    }
+    if (v.links > 0.01) for (const p of pulses) {
+      const q = linkPoint(p.l, p.u), al = v.links * Math.min(1, p.u * 4, (1 - p.u) * 6);
+      glow(q[0], q[1], 13, core, al); glow(q[0], q[1], 30, halo, al * 0.55);
+    }
+    if ((VIS[cur].m === 'ring' || VIS[cur].m === 'calm') && v.links > 0.01) glow(cx, cy, ringR * 1.3, halo, (0.05 + 0.12 * osc.r * osc.r) * v.links);
+  });
+  if (v.orbs > 0.01) {
+    ctx.fillStyle = core;
+    for (const o of orbs) {
+      if (o.a < 0.01) continue;
+      ctx.globalAlpha = v.orbs * o.a;
+      ctx.beginPath(); ctx.arc(o.x, o.y, (3 + 1.7 * o.flash) * k, 0, TAU); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  if (v.labels > 0.01) {
+    ctx.font = F(400, 12.5); ctx.textAlign = 'center'; ctx.lineWidth = 1;
+    const placed = [], hits = (r) => placed.some((q) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0) || orbs.some((p, j) => j < WORDS.length && Math.abs(p.x - r.cx) < r.hw + 8 && p.y > r.y0 - 6 && p.y < r.y1 + 6);
+    for (let i = 0; i < WORDS.length; i++) {
+      const o = orbs[i], al = v.labels * o.a, hw = ctx.measureText(WORDS[i]).width / 2 + 4;
+      let c = 0;
+      for (const cand of o.y + 36 > st.y + st.h ? [-1, 1, -2, 2] : [1, -1, 2, -2]) {
+        const ty = o.y + 31 * cand + (cand > 0 ? 6 * (cand - 1) : 6 * (cand + 1));
+        if (!hits({ cx: o.x, hw, x0: o.x - hw, x1: o.x + hw, y0: ty - 11, y1: ty + 3 })) { c = cand; break; }
+      }
+      if (!c) c = 1;
+      const ty = o.y + 31 * c + (c > 0 ? 6 * (c - 1) : 6 * (c + 1)), sg = Math.sign(c), far = Math.abs(c) === 2 ? 19 : 0;
+      ctx.strokeStyle = rgba(C.ink3, al * 0.55);
+      ctx.beginPath(); ctx.moveTo(o.x, o.y + sg * 10 * k); ctx.lineTo(o.x, o.y + sg * (14 * k + far)); ctx.stroke();
+      ctx.fillStyle = rgba(C.ink2, al);
+      ctx.fillText(WORDS[i], clamp(o.x, st.x + hw, st.x + st.w - hw), ty);
+      placed.push({ x0: o.x - hw, x1: o.x + hw, y0: ty - 11, y1: ty + 3 });
+    }
+  }
+  if (VIS[cur].m === 'ring' && v.links > 0.5) {
+    const a = clamp((sceneT - 1.2) / 1.2, 0, 1), ra = ringR + 24;
+    ctx.lineCap = 'round'; ctx.lineWidth = 1.5;
+    ctx.strokeStyle = rgba(C.ink3, 0.35 * a); ctx.beginPath(); ctx.arc(cx, cy, ra, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = rgba(C.ink, 0.9 * a); ctx.beginPath(); ctx.arc(cx, cy, ra, -Math.PI / 2, -Math.PI / 2 + TAU * osc.r); ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = rgba(C.ink, a); ctx.font = F(600, 30); ctx.fillText(Math.round(osc.r * 100) + '%', cx, cy + 4);
+    ctx.fillStyle = rgba(C.ink3, a); ctx.font = F(500, 11); tracked('IN STEP', cx, cy + 24, 1.8, 'center');
+  }
+  if (VIS[cur].m === 'calm' && v.links > 0.5 && ringR > 60) {
+    // Closing words in the middle of the ring: the parts from scene 4, now one whole.
+    const a = clamp((sceneT - 1.5) / 2, 0, 1) * clamp((v.links - 0.5) * 2, 0, 1), fs = Math.round(clamp(ringR * 0.19, 17, 30));
+    ctx.textAlign = 'center';
+    ctx.fillStyle = rgba(C.ink, 0.95 * a); ctx.font = 'italic 400 ' + fs + 'px ' + cssVar('--serif');
+    ctx.fillText('See the whole.', cx, cy + fs * 0.3);
+    ctx.fillStyle = rgba(C.ink3, 0.9 * a); ctx.font = F(500, 10.5); tracked('THE END', cx, cy + fs * 0.3 + 22, 2.2, 'center');
+  }
+}
+function drawRipples() {
+  const st = R.stage, cx = st.x + st.w / 2, cy = st.y + st.h / 2, max = Math.min(st.w, st.h) * 0.62;
+  additive(() => {
+    for (const t of ripples) {
+      const k = t / 6;
+      ctx.strokeStyle = rgba('#8fe6dc', Math.sin(Math.PI * Math.min(1, k * 1.12)) * 0.36 * v.hero); ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.arc(cx, cy, 24 + easeOut(k) * max, 0, TAU); ctx.stroke();
+    }
+    glow(cx, cy, Math.min(st.w, st.h) * 0.5, '#39c9bc', 0.17 * v.hero * (0.85 + 0.15 * Math.sin(T * 0.8)));
+  });
+}
+
+// ---------- a vessel that holds a stock (screen pixels; s = 1 for the 190 px main vessel)
+const TONE_TEAL = { glass: '#aae1e4', sheen: '#bff5ef', rim: '#dcfbf6', frame: '#cfeef0', shine: '#eafcff' };
+const TONE_ROSE = { glass: '#e4aab4', sheen: '#ffd3da', rim: '#ffdfe3', frame: '#f0c3ca', shine: '#ffeef0' };
+function drawTank(vx, vy, vw, vh, level, col, tone, a, s, amp, bub) {
+  const rad = 13 * s, ly = vy + vh * (1 - clamp(level, 0, 100) / 100), lw = (w) => Math.max(w * 0.8, w * s), dx = Math.max(2, 4 * s);
+  const waveAt = (p) => amp * (Math.sin(p * 0.045 * s + T * 2.2) + 0.6 * Math.sin(p * 0.081 * s - T * 1.5 + 1.3));
+  const surface = () => {
+    ctx.beginPath(); ctx.moveTo(vx, ly + waveAt(vx));
+    for (let p = vx + dx; p < vx + vw; p += dx) ctx.lineTo(p, ly + waveAt(p));
+    ctx.lineTo(vx + vw, ly + waveAt(vx + vw));
+  };
+  rr(vx, vy, vw, vh, rad); ctx.fillStyle = rgba(tone.glass, 0.05 * a); ctx.fill();
+  ctx.save(); rr(vx, vy, vw, vh, rad); ctx.clip();
+  surface(); ctx.lineTo(vx + vw, vy + vh + 2); ctx.lineTo(vx, vy + vh + 2); ctx.closePath();
+  const lg = ctx.createLinearGradient(0, ly, 0, vy + vh);
+  lg.addColorStop(0, rgba(col, 0.2 * a)); lg.addColorStop(1, rgba(col, 0.54 * a));
+  ctx.fillStyle = lg; ctx.fill();
+  additive(() => {
+    const gl2 = ctx.createLinearGradient(0, ly - 4 * s, 0, ly + 110 * s);
+    gl2.addColorStop(0, rgba(tone.sheen, 0.16 * a)); gl2.addColorStop(1, rgba(tone.sheen, 0));
+    ctx.fillStyle = gl2; ctx.fillRect(vx, ly - 6 * s, vw, 120 * s);
+    ctx.lineWidth = 6 * s; ctx.strokeStyle = rgba(tone.sheen, 0.2 * a); surface(); ctx.stroke();
+    for (const b of bub) glow(vx + (b.x + 95) * s, vy + (b.y + 95) * s, 3.8 * Math.max(0.8, s), tone.sheen, 0.6 * a);
+    const rg = ctx.createLinearGradient(vx, 0, vx + 30 * s, 0);
+    rg.addColorStop(0, rgba(tone.shine, 0.17 * a)); rg.addColorStop(1, rgba(tone.shine, 0));
+    ctx.fillStyle = rg; ctx.fillRect(vx, vy, 30 * s, vh);
+  });
+  surface(); ctx.strokeStyle = rgba(tone.rim, 0.9 * a); ctx.lineWidth = lw(1.5); ctx.lineJoin = 'round'; ctx.stroke();
+  ctx.restore();
+  rr(vx, vy, vw, vh, rad); ctx.strokeStyle = rgba(tone.frame, 0.74 * a); ctx.lineWidth = lw(1.4); ctx.stroke();
+  for (const t of [0.25, 0.5, 0.75]) {
+    const ty = vy + vh * (1 - t);
+    ctx.beginPath(); ctx.moveTo(vx + lw(1), ty); ctx.lineTo(vx + 8 * s, ty); ctx.strokeStyle = rgba(tone.frame, 0.42 * a); ctx.lineWidth = 1; ctx.stroke();
+  }
+}
+// Pipe stroke and particles for the smaller scenes. sp scales density and speed for short pipes.
+function pipeStroke(pts, col, al, ms) {
+  if (al < 0.01) return;
+  ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  additive(() => { ctx.strokeStyle = rgba(col, 0.13 * al); ctx.lineWidth = 7 * ms; ctx.stroke(); });
+  ctx.strokeStyle = rgba(col, 0.74 * al); ctx.lineWidth = Math.max(1.6 * 0.8, 1.6 * ms); ctx.stroke();
+}
+function flowStep(arr, acc, rate, dt, sp) {
+  if (rate > 0.15) {
+    acc.v += dt * rate * 2.2 * sp;
+    while (acc.v >= 1) { acc.v -= 1; if (arr.length < Math.max(6, 44 * sp)) arr.push({ u: 0, j: (Math.random() - 0.5) * 6 }); }
+  } else acc.v = 0;
+  for (let i = arr.length - 1; i >= 0; i--) { const p = arr[i]; p.u += (0.13 + 0.05 * rate) * sp * dt; if (p.u >= 1) arr.splice(i, 1); }
+}
+function flowDots(arr, pts, col, a, r) {
+  additive(() => { for (const p of arr) { const q = polyAt(pts, p.u), y = q[1] + p.j; glow(q[0], y, r, col, 0.95 * a); } });
+}
+const trackW = (text, spacing) => { let w = 0; for (const ch of text) w += ctx.measureText(ch).width + spacing; return w - spacing; };
+const fitSp = (text, maxW) => clamp((maxW - [...text].reduce((sum, ch) => sum + ctx.measureText(ch).width, 0)) / Math.max(1, [...text].length - 1), 0.3, 1.6);
+function tag(text, x, y, col, al, align, size, weight, maxW) {
+  ctx.font = F(weight || 500, size || 10.5); ctx.fillStyle = rgba(col, al);
+  tracked(text, x, y, maxW ? fitSp(text, maxW) : 1.6, align || 'left');
+}
+// ---------- draw: stock, flows, loops
+function loopBulge() { return VIS[cur].delay ? 26 * sim.delay * (VIS[cur].m === 'summary' ? 1 : v.delay) : 0; }
+function drawDiagram() {
+  const a = v.stock; if (a < 0.01) return;
+  const m = VIS[cur].m, s = D.s, g = geom(), ms = Math.max(0.8, s), ivx = g.iv.x;
+  const X = (u) => D.cx + u * s, Y = (u) => D.cy + u * s, lw = (w) => Math.max(w * 0.8, w * s);
+  const px = (p) => [X(p[0]), Y(p[1])];
+  const bulge = loopBulge();
+  const inP = [[g.ic.x, g.ic.y], [ivx, g.iv.y], [-95, g.iv.y]].map(px), outP = [[95, g.ov.y], [g.ov.x, g.ov.y], [g.oc.x, g.ov.y]].map(px);
+  const arcBP = [[-24, -100], [-70, -150 - bulge], [ivx - 0.98 * g.pipe, -150 - bulge], [ivx - 22, g.iv.y - 16]].map(px);
+  const arcRP = [[-95, 66], [ivx + 111, 172], [ivx + 26, 172], [ivx + 6, g.iv.y + 18]].map(px);
+  const inOpen = clamp((KNOB_IN[m] ? sim.win : sim.cmdIn) / MAX, 0, 1), outOpen = clamp(sim.cmdOut / MAX, 0, 1);
+  const awake = m === 'limit' ? clamp((sim.level / Math.max(5, sim.goal) - 0.2) / 0.5, 0, 1) : 1;
+
+  additive(() => {
+    glow(X(0), Y(0), 200 * s, C.stock, 0.11 * a);
+    glow(X(ivx), Y(g.iv.y), 64 * s, C.inflow, 0.12 * a);
+    glow(X(g.ov.x), Y(g.ov.y), 64 * s, C.outflow, 0.12 * a);
+    if (sim.flash > 0) glow(X(0), Y(0), 240 * s, '#bff5ef', 0.24 * sim.flash * a);
+  });
+  additive(() => {
+    for (const [c, col] of [[g.ic, C.inflow], [g.oc, C.outflow]]) {
+      const x = X(c.x), y = Y(c.y);
+      ctx.globalAlpha = 0.2 * a; ctx.drawImage(sprite(col, true), x - 40 * s, y - 40 * s, 80 * s, 80 * s); ctx.globalAlpha = 1;
+      for (const [dx, dy, r] of [[-13, -5, 13], [11, -8, 11], [0, 7, 12], [15, 7, 8]]) glow(X(c.x + dx), Y(c.y + dy), r * s, col, 0.3 * a);
+    }
+  });
+  const strokePoly = (pts, col, al) => {
+    if (al < 0.01) return;
+    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    additive(() => { ctx.strokeStyle = rgba(col, 0.13 * al); ctx.lineWidth = 7 * ms; ctx.stroke(); });
+    ctx.strokeStyle = rgba(col, 0.74 * al); ctx.lineWidth = lw(1.6); ctx.stroke();
+  };
+  strokePoly([inP[0], inP[1]], C.inflow, a); strokePoly([outP[0], outP[1]], C.outflow, a);
+  strokePoly([inP[1], inP[2]], C.inflow, a * (0.3 + 0.7 * Math.min(1, inOpen * 2.5)));
+  strokePoly([outP[1], outP[2]], C.outflow, a * (0.3 + 0.7 * Math.min(1, outOpen * 2.5)));
+
+  const drawArc = (p, col, al, letter) => {
+    if (al < 0.01) return [0, 0];
+    ctx.beginPath(); ctx.moveTo(p[0][0], p[0][1]); ctx.bezierCurveTo(p[1][0], p[1][1], p[2][0], p[2][1], p[3][0], p[3][1]);
+    ctx.lineCap = 'round';
+    additive(() => { ctx.strokeStyle = rgba(col, 0.17 * al); ctx.lineWidth = 9 * ms; ctx.stroke(); });
+    ctx.strokeStyle = rgba(col, 0.97 * al); ctx.lineWidth = lw(2); ctx.stroke();
+    const t = bezTan(p, 1), ang = Math.atan2(t[1], t[0]), L = 10 * ms, Wd = 5 * ms;
+    ctx.beginPath(); ctx.moveTo(p[3][0], p[3][1]);
+    ctx.lineTo(p[3][0] - Math.cos(ang) * L - Math.sin(ang) * Wd, p[3][1] - Math.sin(ang) * L + Math.cos(ang) * Wd);
+    ctx.lineTo(p[3][0] - Math.cos(ang) * L + Math.sin(ang) * Wd, p[3][1] - Math.sin(ang) * L - Math.cos(ang) * Wd);
+    ctx.closePath(); ctx.fillStyle = rgba(col, al); ctx.fill();
+    const m = bez(p, 0.5);
+    additive(() => glow(m[0], m[1], 30 * s, col, 0.24 * al));
+    ctx.beginPath(); ctx.arc(m[0], m[1], 11 * ms, 0, TAU); ctx.fillStyle = rgba('#08161c', 0.97 * al); ctx.fill();
+    ctx.strokeStyle = rgba(col, al); ctx.lineWidth = lw(1.5); ctx.stroke();
+    ctx.fillStyle = rgba(C.ink, al); ctx.font = F(700, 12); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(letter, m[0], m[1] + 0.5); ctx.textBaseline = 'alphabetic';
+    return m;
+  };
+  const mB = drawArc(arcBP, C.balance, a * v.loopB * awake, 'B');
+  drawArc(arcRP, C.reinforce, a * v.loopR, 'R');
+  let clock = null;
+  if (VIS[cur].delay && v.delay > 0.01) {
+    const al = a * v.delay, r = 11 * ms;
+    clock = bez(arcBP, 0.76);
+    additive(() => glow(clock[0], clock[1], 30 * s, C.ink2, 0.35 * al));
+    ctx.beginPath(); ctx.arc(clock[0], clock[1], r, 0, TAU); ctx.fillStyle = rgba('#08161c', 0.97 * al); ctx.fill();
+    ctx.strokeStyle = rgba(C.ink2, al); ctx.lineWidth = lw(1.5); ctx.stroke();
+    ctx.strokeStyle = rgba(C.ink, al); ctx.lineWidth = lw(1.5); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(clock[0], clock[1]); ctx.lineTo(clock[0], clock[1] - r * 0.55);
+    ctx.moveTo(clock[0], clock[1]); ctx.lineTo(clock[0] + r * 0.4, clock[1] + r * 0.15); ctx.stroke();
+  }
+
+  // vessel
+  const vx = X(-95), vy = Y(-95), vw = 190 * s, vh = 190 * s, ly = vy + vh * (1 - sim.level / 100);
+  drawTank(vx, vy, vw, vh, sim.level, C.stock, TONE_TEAL, a, s, (0.8 + 0.25 * sim.fin / MAX + 0.25 * sim.fout / MAX) * s, bubbles);
+
+  // goal line
+  if (v.goal > 0.01) {
+    const ga = a * v.goal, gy = Y(95 - 1.9 * sim.goal), kr = 4 * ms, yl = clamp(gy, vy + 3, vy + vh - 3), xl = vx + 10 * s, xr = vx + vw - 10 * s;
+    ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.moveTo(xl, yl); ctx.lineTo(xr, yl);
+    ctx.strokeStyle = rgba(C.ink2, 0.95 * ga); ctx.lineWidth = lw(1.25); ctx.stroke(); ctx.setLineDash([]);
+    for (const xx of [xl, xr]) { ctx.beginPath(); ctx.arc(xx, yl, kr, 0, TAU); ctx.fillStyle = rgba(C.ink, ga); ctx.fill(); }
+    additive(() => glow(xr, yl, 24, C.ink, (0.22 + 0.3 * pulse) * ga));
+    ctx.font = F(500, 10.5); ctx.fillStyle = rgba(C.ink2, ga);
+    const under = gy > ly && gy - ly < 30 * s && gy < vy + vh - 24 * s;
+    const hy = sim.hidden > 0.5 ? clamp(Y(95 - 1.9 * sim.hidden), vy + 3, vy + vh - 3) : null;
+    const side = (y, first, avoid) => {
+      const box = { up: [y - 16 * ms, y - 5 * ms], dn: [y + 9 * ms, y + 19 * ms] }, second = first === 'up' ? 'dn' : 'up';
+      const hit = (k) => box[k][0] < vy + 3 * s || box[k][1] > vy + vh - 3 * s || avoid.some((q) => box[k][0] < q + 6 * ms && box[k][1] > q - 6 * ms);
+      return hit(first) && !hit(second) ? second : first;
+    };
+    const gl = (m === 'limit' ? 'LIMIT ' : m === 'drift' ? 'STANDARD ' : 'GOAL ') + Math.round(sim.goal);
+    const gk = side(gy, gy > vy + 26 * s && !under ? 'up' : 'dn', hy === null ? [ly] : [ly, hy]);
+    tracked(gl, xr - 11 * s, gk === 'up' ? gy - 8 * ms : gy + 17 * ms, Math.min(1.3, fitSp(gl, 170 * s - 4)), 'right');
+    if (hy !== null) {
+      const push = sim.cmdOut - sim.wout;
+      ctx.setLineDash([2, 5]); ctx.beginPath(); ctx.moveTo(xl, hy); ctx.lineTo(xr, hy);
+      ctx.strokeStyle = rgba(C.ink3, 0.85 * ga); ctx.lineWidth = lw(1.25); ctx.stroke(); ctx.setLineDash([]);
+      ctx.font = F(500, 10.5); ctx.fillStyle = rgba(C.ink2, 0.95 * ga); ctx.textAlign = 'right';
+      const hk = side(hy, Math.abs(hy - yl) < 20 * ms && gy > ly ? 'dn' : 'up', [ly, yl]);
+      tracked('THEIRS ' + Math.round(sim.hidden), xr - 11 * s, hk === 'up' ? hy - 8 * ms : hy + 17 * ms, 1.3, 'right');
+      if (push > 0.4 && v.loopB > 0.5) {
+        const ky = Y(g.ov.y - 40 - 34 * clamp(push / MAX, 0, 1));
+        additive(() => glow(X(g.ov.x), ky, 22, C.ink3, (0.3 + 0.3 * pulse) * ga));
+        ctx.beginPath(); ctx.arc(X(g.ov.x), ky, 6.5 * ms, 0, TAU); ctx.fillStyle = rgba('#08161c', 0.95 * ga); ctx.fill();
+        ctx.strokeStyle = rgba(C.ink3, ga); ctx.lineWidth = 1.5; ctx.setLineDash([2, 2]); ctx.stroke(); ctx.setLineDash([]);
+      }
+    }
+  }
+
+  // valves and handles
+  const drawValve = (x, y, col) => {
+    ctx.beginPath(); ctx.arc(x, y, 13 * s, 0, TAU); ctx.fillStyle = rgba('#08161c', 0.95 * a); ctx.fill();
+    ctx.strokeStyle = rgba(col, 0.9 * a); ctx.lineWidth = lw(1.5); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x - 7 * s, y - 6 * s); ctx.lineTo(x - 7 * s, y + 6 * s); ctx.lineTo(x + 7 * s, y - 6 * s); ctx.lineTo(x + 7 * s, y + 6 * s); ctx.closePath();
+    ctx.fillStyle = rgba(col, 0.95 * a); ctx.fill();
+  };
+  const drawKnob = (x, y, open, col, draggable) => {
+    const ky = y - (40 + 34 * clamp(open, 0, 1)) * s;
+    ctx.strokeStyle = rgba(C.ink2, 0.3 * a); ctx.lineWidth = 1; ctx.setLineDash([2, 4]);
+    ctx.beginPath(); ctx.moveTo(x, y - 40 * s); ctx.lineTo(x, y - 74 * s); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = rgba(col, 0.85 * a); ctx.lineWidth = lw(1.5); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x, y - 13 * s); ctx.lineTo(x, ky); ctx.stroke();
+    if (draggable) additive(() => glow(x, ky, 28, C.ink, (0.28 + 0.26 * pulse) * a));
+    ctx.beginPath(); ctx.arc(x, ky, 8 * ms, 0, TAU); ctx.fillStyle = rgba(C.ink, a); ctx.fill();
+    ctx.strokeStyle = rgba(col, a); ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = rgba('#08161c', 0.55 * a); ctx.fillRect(x - 3.5 * ms, ky - 0.75, 7 * ms, 1.5);
+  };
+  const keyLabel = (x, y, col, text) => {
+    ctx.font = F(500, 12); const w = ctx.measureText(text).width, sx = x - (14 + w) / 2;
+    ctx.strokeStyle = rgba(col, 0.95 * a); ctx.lineWidth = 2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(sx, y - 4); ctx.lineTo(sx + 9, y - 4); ctx.stroke();
+    ctx.fillStyle = rgba(C.ink2, a); ctx.textAlign = 'left'; ctx.fillText(text, sx + 14, y);
+  };
+  drawValve(X(ivx), Y(g.iv.y), C.inflow); drawValve(X(g.ov.x), Y(g.ov.y), C.outflow);
+  drawKnob(X(ivx), Y(g.iv.y), inOpen, C.inflow, !!KNOB_IN[m]); drawKnob(X(g.ov.x), Y(g.ov.y), outOpen, C.outflow, !!KNOB_OUT[m]);
+  ctx.font = F(500, 12);
+  const stg = R.stage, inX = X(ivx), inText = 'inflow ' + sim.fin.toFixed(1) + '/s', inW = ctx.measureText(inText).width, halfW = (14 + inW) / 2, rate = inText.slice(7);
+  const nameY = Y(g.iv.y) + Math.max(36 * s, 20), shift = Math.max(54 * s, halfW + 7);
+  if (VIS[cur].loopR && inX - shift - halfW < stg.x + 4) {
+    // no room to clear the loop's arrow: the rate goes under the name
+    const lx = Math.max(stg.x + 30, inX - 33);
+    keyLabel(lx, nameY, C.inflow, 'inflow');
+    ctx.font = F(600, 12); ctx.fillStyle = rgba(C.ink, a); ctx.textAlign = 'left'; ctx.fillText(rate, lx - ctx.measureText(rate).width / 2, nameY + 14);
+  } else keyLabel(VIS[cur].loopR ? inX - shift : inX, nameY, C.inflow, inText);
+  keyLabel(X(g.ov.x), Y(g.ov.y) + Math.max(36 * s, 20), C.outflow, 'outflow ' + sim.fout.toFixed(1) + '/s');
+
+  additive(() => {
+    for (const [arr, pts, col] of [[flowIn, inP, C.inflow], [flowOut, outP, C.outflow]]) {
+      for (const p of arr) { const q = polyAt(pts, p.u), y = q[1] + p.j * s; glow(q[0], y, 5.5 * ms, col, 0.95 * a); glow(q[0], y, 16 * ms, col, 0.26 * a); }
+    }
+    for (const p of loopPulses) {
+      const q = bez(p.loop === 'B' ? arcBP : arcRP, p.u), col = p.loop === 'B' ? C.balance : C.reinforce;
+      const r = (5 + 6 * p.sz) * ms, al = a * Math.min(1, p.u * 5, (1 - p.u) * 5);
+      glow(q[0], q[1], r, col, 0.95 * al); glow(q[0], q[1], r * 2.6, col, 0.3 * al);
+    }
+  });
+
+  // sliders
+  const drawSlider = (x0, x1, y, frac, col, label, value, al, row) => {
+    if (al < 0.01) return;
+    const kx = lerp(x0, x1, clamp(frac, 0, 1));
+    ctx.lineCap = 'round'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.strokeStyle = rgba(C.ink2, 0.26 * al); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(kx, y); ctx.strokeStyle = rgba(col, 0.9 * al); ctx.stroke();
+    additive(() => glow(kx, y, 26, C.ink, (0.28 + 0.26 * pulse) * al));
+    ctx.beginPath(); ctx.arc(kx, y, 8 * ms, 0, TAU); ctx.fillStyle = rgba(C.ink, al); ctx.fill();
+    ctx.strokeStyle = rgba(col, al); ctx.lineWidth = 2; ctx.stroke();
+    ctx.font = F(500, 10.5); ctx.fillStyle = rgba(C.ink3, al);
+    const wl = trackW(label, 1.4), wv = ctx.measureText(value).width, lx = row ? x0 - 12 - wl - 8 - wv : x0, ly = row ? y + 4 : y - 17;
+    tracked(label, lx, ly, 1.4);
+    ctx.font = F(600, 13); ctx.fillStyle = rgba(C.ink, al); ctx.textAlign = 'left'; ctx.fillText(value, lx + wl + 8, ly + 1);
+  };
+  if (m === 'delay') { const t = delayTrack(g); drawSlider(t.x0, t.x1, t.y, sim.tdelay / 4, C.balance, 'DELAY', sim.tdelay.toFixed(1) + ' s', a * v.delay, t.row); }
+  if (m === 'growth' || m === 'limit') { const t = growthTrack(g); drawSlider(t.x0, t.x1, t.y, (sim.growth - 0.04) / 0.32, C.reinforce, 'GROWTH', Math.round(sim.growth * 100) + '% per second', a * v.growth); }
+
+  // readout
+  ctx.font = F(600, 20); const val = String(Math.round(sim.level)), wv = ctx.measureText(val).width;
+  ctx.font = F(500, 11); const wk = ctx.measureText('STOCK').width + 1.6 * 4, total = wk + 10 + wv, x0 = X(0) - total / 2, ry = Y(95) + Math.max(25, 31 * s);
+  ctx.fillStyle = rgba(C.ink3, a); tracked('STOCK', x0, ry - 1, 1.6);
+  ctx.fillStyle = rgba(C.ink, a); ctx.font = F(600, 20); ctx.textAlign = 'left'; ctx.fillText(val, x0 + wk + 10, ry);
+  if (sim.edge) {
+    ctx.font = F(500, 12); ctx.fillStyle = rgba(C.ink2, a);
+    ctx.fillText(sim.edge === 'full' ? (m === 'growth' ? 'limit reached' : 'full') : 'empty', x0 + total + 10, ry - 1);
+  }
+
+  // names of the elements
+  if (v.names > 0.01) {
+    const fx = Math.max(R.stage.x + 27, Math.min(X(-162), X(ivx) - 64 * ms));
+    const items = [['FLOWS', fx, Y(4), fx, Y(23), 'center'], ['FEEDBACK LOOP', mB[0], mB[1] - 24 * ms, mB[0], mB[1] - 14 * ms, 'center']];
+    if (clock) {
+      ctx.font = F(500, 11);
+      const wl = trackW('DELAY', 1.6), out = clock[0] - 21 * ms - wl >= R.stage.x + 6, dx = (out ? -21 : 21) * ms;
+      items.push(['DELAY', clock[0] + dx, clock[1] + 4, clock[0] + (out ? -14 : 14) * ms, clock[1], out ? 'right' : 'left']);
+    }
+    items.forEach((it, i) => {
+      const al = clamp((sceneT - 1.4 - i * 1.2) / 0.9, 0, 1) * v.names * a;
+      if (al < 0.01) return;
+      ctx.strokeStyle = rgba(C.ink3, 0.7 * al); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(it[3], it[4]); ctx.lineTo(it[1], it[2] + 5); ctx.stroke();
+      ctx.font = F(500, 11); ctx.fillStyle = rgba(C.ink, al); tracked(it[0], it[1], it[2], 1.6, it[5]);
+    });
+  }
+}
+// ---------- other scenes: shared dispatch
+function stepScene(dt) {
+  const m = VIS[cur].m;
+  if (m === 'gallery') stepGallery(dt);
+  else if (m === 'causal') stepCausal(dt);
+  else if (m === 'valley') stepValley(dt);
+  else if (m === 'flock') stepFlock(dt);
+  else if (m === 'nest') stepNest(dt);
+  else if (m === 'lever') stepLever(dt);
+  else if (VIS[cur].zoo) stepZoo(dt);
+}
+function sceneHandles(m) {
+  zooHandles(m);
+  if (m === 'lever') {
+    const L = leverLayout(), link = LEVERS[clamp(Math.round(lv.row), 0, LEVERS.length - 1)][3];
+    handles.push({ kind: 'lever', x: L.rx, y: L.winY + L.off + (lv.row + 0.5) * L.pitch - lv.cam, r: 22 });
+    if (link >= 0 && !(L.narrow && L.short)) { const c = leverChip(L, L.st.y + L.st.h - 14); handles.push({ kind: 'leverGo', i: link, x0: c[0] - 6, x1: c[1] + 6, y0: c[2] - 8, y1: c[3] + 9 }); }
+  }
+  if (m === 'causal') {
+    const L = causalLayout();
+    handles.push({ kind: 'loopNext', x0: L.chip[0] - 4, x1: L.chip[1] + 4, y0: L.chip[2] - 4, y1: L.chip[3] + 4 });
+    L.pos.forEach((p, i) => handles.push({ kind: 'node', i, x: p[0], y: p[1], r: 38 }));
+  }
+  if (m === 'valley') {
+    const L = valleyLayout(), by = L.y0 + lerp(0.5, 1.1, va.res) * L.ky;
+    handles.push({ kind: 'vball', x: L.cx + va.u * L.halfW, y: by - 11, r: 30 });
+    handles.push({ kind: 'shock', x0: L.btn[0] - 4, x1: L.btn[1] + 4, y0: L.btn[2] - 6, y1: L.btn[3] + 6 });
+    handles.push({ kind: 'resil', x: lerp(L.tx0, L.tx1, va.res), y: L.yc, tx0: L.tx0, tx1: L.tx1 });
+  }
+  if (m === 'flock') flockLayout().chips.forEach((c, i) => handles.push({ kind: 'rule', i, x0: c[0] - 2, x1: c[1] + 2, y0: c[2] - 4, y1: c[3] + 4 }));
+}
+function sceneDrag(h, x, y) {
+  if (h.kind === 'resil') va.resT = clamp((x - h.tx0) / (h.tx1 - h.tx0), 0, 1);
+  else if (h.kind === 'vball') {
+    const L = valleyLayout();
+    va.u = clamp((x - L.cx) / L.halfW, -0.96, 0.96); va.v = 0; va.hold = true;
+    va.drag.push([T, va.u]); if (va.drag.length > 6) va.drag.shift();
+  } else if (h.kind === 'lever') {
+    if (h.from === undefined) { h.from = lv.target; lv.hold = true; }
+    lv.target = clamp(h.from + (y - h.y0) / leverLayout().pitch, 0, LEVERS.length - 1);
+  } else if (h.kind === 'zslider') zoo[h.key] = clamp((x - h.tx0) / (h.tx1 - h.tx0), 0, 1) * h.max;
+  else if (h.kind === 'ztank') {
+    const L = zooPair(), pos = clamp((h.y1 - 10 - y) / (h.y1 - h.y0 - 20), 0, 1) * 100, cur = h.i ? Z.b : Z.a;
+    if (h.off === undefined) { h.off = cur - pos; zoo.drag = h.i; }
+    if (h.i) Z.b = clamp(pos + h.off, 0, 100); else Z.a = clamp(pos + h.off, 0, 100);
+  }
+}
+function scenePress(h) {
+  if (h.kind === 'node') nudge(h.i);
+  else if (h.kind === 'loopNext') setLoop((cl.k + 1) % LOOPS.length);
+  else if (h.kind === 'shock') valleyShock();
+  else if (h.kind === 'vball') { va.hold = true; va.drag = [[T, va.u]]; }
+  else if (h.kind === 'rule') fl.on[h.i] = !fl.on[h.i];
+  else if (h.kind === 'zchip') { if (h.i) zoo.outB = !zoo.outB; else zoo.outA = !zoo.outA; }
+  else if (h.kind === 'leverGo') go(h.i, true);
+}
+function sceneRelease(h) {
+  if (h.kind === 'ztank') { zoo.drag = -1; return; }
+  if (h.kind === 'dive' && VIS[cur].m === 'lever') lv.hold = false;
+  if (h.kind === 'lever') lv.hold = false;
+  if (h.kind !== 'vball') return;
+  const d = va.drag, a = d[0], b = d[d.length - 1];
+  va.hold = false; va.v = T - b[0] < 0.15 && b[0] > a[0] ? clamp((b[1] - a[1]) / (b[0] - a[0]), -2.2, 2.2) : 0; va.lastPush = false;
+}
+function drawScenes() {
+  if (v.gallery > 0.01) drawGallery();
+  if (v.causal > 0.01) drawCausal();
+  if (v.valley > 0.01) drawValley();
+  if (v.flock > 0.01) drawFlock();
+  if (v.nest > 0.01) drawNest();
+  if (v.over > 0.01) drawOver();
+  if (v.commons > 0.01) drawCommons();
+  if (v.escalate > 0.01) drawEscalate();
+  if (v.winner > 0.01) drawWinner();
+  if (v.lever > 0.01) drawLever();
+}
+function resetValley() {}
+function resetFlock() {}
+function setLoop(k) {}
+const nz = { z: 0, target: 0 };
+const lv = { row: 0, target: 0, settled: 0, cam: 0, waveT: 9, waveRow: 0, hit: 0, hold: false, snapAt: 0 };
+const NONE = [];
+
+// ---------- causal loops: read the arrows
+const LOOPS = [
+  { name: 'Thermostat', nodes: ['Room temperature', 'Gap to goal', 'Heating'], sign: [-1, 1, 1], gain: -0.72 },
+  { name: 'Interest', nodes: ['Savings', 'Interest'], sign: [1, 1], gain: 1.3 },
+  { name: 'Thirst', nodes: ['Thirst', 'Drinking'], sign: [1, -1], gain: -0.72 },
+  { name: 'Rumor', nodes: ['People who tell it', 'People who hear it'], sign: [1, 1], gain: 1.3 },
+];
+const cl = { k: 0, n: 3, dev: [0, 0, 0], flash: [0, 0, 0], pulses: [], run: 0, swap: 1 };
+function setLoop(k) {
+  cl.k = k; cl.n = LOOPS[k].nodes.length; cl.dev = Array.from({ length: cl.n }, () => 0); cl.flash = cl.dev.slice();
+  cl.pulses = []; cl.run = 0; cl.swap = 0;
+}
+function nudge(i) {
+  const d = Math.min(22, 50 - cl.dev[i]);
+  if (d < 0.5) return;
+  cl.dev[i] += d; cl.flash[i] = 1;
+  cl.pulses.push({ i: (i + 1) % cl.n, amt: d * Math.pow(Math.abs(LOOPS[cl.k].gain), 1 / cl.n) * LOOPS[cl.k].sign[i], u: 0 });
+}
+function stepCausal(dt) {
+  const L = LOOPS[cl.k], per = Math.pow(Math.abs(L.gain), 1 / cl.n);
+  cl.swap = approach(cl.swap, 1, 6, dt);
+  for (let k = 0; k < cl.n; k++) cl.flash[k] = Math.max(0, cl.flash[k] - dt * 2);
+  for (let i = cl.pulses.length - 1; i >= 0; i--) {
+    const p = cl.pulses[i];
+    p.u += dt * (reduced ? 0.5 : 1.05);
+    if (p.u < 1) continue;
+    cl.pulses.splice(i, 1);
+    cl.dev[p.i] = clamp(cl.dev[p.i] + p.amt, -50, 50); cl.flash[p.i] = 1;
+    if (Math.abs(p.amt) > 0.7) cl.pulses.push({ i: (p.i + 1) % cl.n, amt: p.amt * per * L.sign[p.i], u: 0 });
+  }
+  if (L.gain < 0 && !cl.pulses.length) cl.dev = cl.dev.map((d) => (Math.abs(d) < 0.8 ? 0 : d));
+  const away = L.gain > 0 && cl.dev.some((d) => Math.abs(d) >= 49.5);
+  cl.run = away ? cl.run + dt : 0;
+  if (cl.run > 2.4) setLoop(cl.k);
+}
+const clLW = {};
+function causalLayout() {
+  const st = R.stage, cx = st.x + st.w / 2, two = cl.n === 2, stack = st.w < 430, short = st.h - (stack ? 32 : 0) < 300;
+  const mode = two ? 'two' : short ? 'compact' : st.w < 560 ? 'portrait' : 'flat', up = mode === 'compact' || mode === 'portrait', compact = mode === 'compact';
+  const under = st.y + (stack ? 75 : 43), loop = LOOPS[cl.k], bal = loop.gain < 0, minus = loop.sign.filter((q) => q < 0).length;
+  const radMax = two ? clamp(Math.min(st.w * 0.3, st.h * 0.42), 90, 260) : compact ? Math.min(st.w * 0.3, st.h * 0.3, 90) : mode === 'portrait' ? Math.min(st.w * 0.36, st.h * 0.25, 170) : clamp(Math.min(st.w * 0.26, (st.h / 2 - 74) / 0.866), 100, 250);
+  ctx.font = F(500, compact ? 11.5 : 13);
+  const lw = clLW[cl.n] ?? (clLW[cl.n] = Math.max(...LOOPS.filter((q) => q.nodes.length === cl.n).flatMap((q) => q.nodes.map((n) => ctx.measureText(n).width))));
+  // room that the loop, its labels, and its sign badges need around its center for one radius
+  const room = (rad) => {
+    if (two) { const d = 18.5 + 0.75 * (34 + 2 * rad * (short ? 0.26 : 0.4)); return { y0: -d, y1: Math.max(64, d), x: rad + lw / 2 }; }
+    const dip = 39.4 + 0.8377 * rad;
+    return compact ? { y0: -rad - 6, y1: Math.max(0.5 * rad + 16, dip), x: 0.866 * rad + 46 + lw } : { y0: -rad - 69, y1: Math.max(0.5 * rad + 62, dip), x: 0.866 * rad + Math.max(lw / 2, 0.5 * (34 + 0.52 * rad) + 3) };
+  };
+  const top = under + (compact ? 18 : 4), bottom = st.y + st.h - 6, half = st.w / 2 - 4;
+  const fits = (rad) => { const e = room(rad); return e.y1 - e.y0 <= bottom - top && e.x <= half; };
+  let rad = radMax;
+  if (mode !== 'flat' && !fits(rad)) { let lo = 40, hi = rad; for (let k = 0; k < 9; k++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; } rad = lo; }
+  const e = room(rad);
+  let cy = st.y + st.h / 2 + (two ? (short ? 20 : 12) : compact ? 22 : mode === 'portrait' ? 4 : 10);
+  if (mode !== 'flat') cy = clamp(cy, top - e.y0, bottom - e.y1);
+  const ang = two ? [Math.PI, 0] : up ? [-Math.PI / 2, Math.PI / 6, Math.PI * 5 / 6] : [Math.PI, -Math.PI / 3, Math.PI / 3];
+  const pos = ang.map((a) => [cx + Math.cos(a) * rad, cy + Math.sin(a) * rad]);
+  const small = st.w < 460, fs = small ? 10.5 : 11.5;
+  ctx.font = F(600, fs);
+  const name = loop.name.toUpperCase(), nameW = trackW(name, 1.6), wc = nameW + 34, verdict = (minus === 1 ? '1 MINUS' : minus + ' MINUS') + ' · ' + (bal ? 'BALANCING' : 'REINFORCING'), vw = 26 + trackW(verdict, 1.6);
+  const left = cx - (wc + 16 + vw) / 2;
+  return { cx, cy, rad, pos, two, short, compact: mode === 'compact', portrait: mode === 'portrait', fs, bw: mode === 'compact' ? 52 : 64, name, nameW, verdict, col: bal ? C.balance : C.reinforce, vx: stack ? cx - vw / 2 : left + wc + 16, vy: st.y + (stack ? 62 : 30), chip: [stack ? cx - wc / 2 : left, stack ? cx + wc / 2 : left + wc, st.y + 17, st.y + 43] };
+}
+function causalArcs(L) {
+  const arcs = [];
+  for (let i = 0; i < cl.n; i++) {
+    const A = L.pos[i], B = L.pos[(i + 1) % cl.n], na = Math.hypot(A[1] - L.cy, A[0] - L.cx) || 1, nb = Math.hypot(B[1] - L.cy, B[0] - L.cx) || 1;
+    const ux = -(A[1] - L.cy) / na, uy = (A[0] - L.cx) / na, vx = -(B[1] - L.cy) / nb, vy = (B[0] - L.cx) / nb;
+    const k = 34 + Math.hypot(B[0] - A[0], B[1] - A[1]) * (L.two ? (L.short ? 0.26 : 0.4) : 0.3);
+    arcs.push([[A[0] + ux * 34, A[1] + uy * 34], [A[0] + ux * k, A[1] + uy * k], [B[0] - vx * k, B[1] - vy * k], [B[0] - vx * 34, B[1] - vy * 34]]);
+  }
+  return arcs;
+}
+function drawCausal() {
+  const a = v.causal * cl.swap;
+  if (a < 0.01) return;
+  const L = causalLayout(), loop = LOOPS[cl.k], bal = loop.gain < 0, arcs = causalArcs(L);
+  const halo = '#6fe3d8', core = '#e9fbf8', fs = L.fs;
+  ctx.textBaseline = 'middle';
+  arcs.forEach((p, i) => {
+    ctx.beginPath(); ctx.moveTo(p[0][0], p[0][1]); ctx.bezierCurveTo(p[1][0], p[1][1], p[2][0], p[2][1], p[3][0], p[3][1]);
+    ctx.lineCap = 'round';
+    additive(() => { ctx.strokeStyle = rgba(halo, 0.1 * a); ctx.lineWidth = 8; ctx.stroke(); });
+    ctx.strokeStyle = rgba(halo, 0.62 * a); ctx.lineWidth = 1.3; ctx.stroke();
+    const t = bezTan(p, 1), an = Math.atan2(t[1], t[0]);
+    ctx.beginPath(); ctx.moveTo(p[3][0], p[3][1]);
+    ctx.lineTo(p[3][0] - Math.cos(an) * 9 - Math.sin(an) * 4.5, p[3][1] - Math.sin(an) * 9 + Math.cos(an) * 4.5);
+    ctx.lineTo(p[3][0] - Math.cos(an) * 9 + Math.sin(an) * 4.5, p[3][1] - Math.sin(an) * 9 - Math.cos(an) * 4.5);
+    ctx.closePath(); ctx.fillStyle = rgba(halo, a); ctx.fill();
+    const m = bez(p, 0.5);
+    ctx.beginPath(); ctx.arc(m[0], m[1], 9.5, 0, TAU); ctx.fillStyle = rgba('#08161c', 0.97 * a); ctx.fill();
+    ctx.strokeStyle = rgba(halo, 0.85 * a); ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.font = F(700, 12); ctx.textAlign = 'center'; ctx.fillStyle = rgba(C.ink, a); ctx.fillText(loop.sign[i] < 0 ? '−' : '+', m[0], m[1] + 1);
+  });
+  for (const q of cl.pulses) {
+    const p = bez(arcs[(q.i + cl.n - 1) % cl.n], q.u), al = a * Math.min(1, q.u * 6, (1 - q.u) * 6), pos = q.amt > 0;
+    additive(() => glow(p[0], p[1], 30, halo, 0.55 * al));
+    ctx.beginPath(); ctx.arc(p[0], p[1], 7.5, 0, TAU); ctx.fillStyle = rgba(pos ? core : '#08161c', al); ctx.fill();
+    ctx.strokeStyle = rgba(pos ? halo : C.ink2, al); ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.font = F(700, 11); ctx.textAlign = 'center'; ctx.fillStyle = rgba(pos ? '#08161c' : C.ink2, al); ctx.fillText(pos ? '+' : '−', p[0], p[1] + 0.5);
+  }
+  additive(() => L.pos.forEach((q, i) => { const f = cl.flash[i]; glow(q[0], q[1], 32 + 12 * f, halo, a * (0.38 + 0.5 * f)); glow(q[0], q[1], 12, core, a * 0.9); }));
+  ctx.fillStyle = rgba(core, a);
+  for (const q of L.pos) { ctx.beginPath(); ctx.arc(q[0], q[1], 4.5, 0, TAU); ctx.fill(); }
+  ctx.font = F(500, L.compact ? 11.5 : 13);
+  L.pos.forEach((q, i) => {
+    const sd = L.two || L.portrait ? 0 : L.compact ? (i === 0 ? 0 : i === 2 ? -1 : 1) : i === 0 ? -1 : 1, inside = L.compact && i === 0, above = L.portrait && i === 0;
+    const tx = sd ? q[0] + sd * 46 : q[0], ty = sd ? q[1] - 2 : q[1] + (inside ? 54 : above ? -58 : 46), bx = sd ? (sd > 0 ? q[0] + 46 : q[0] - 46 - L.bw) : q[0] - L.bw / 2, by = sd ? q[1] + 9 : ty + (inside || above ? -9 : 13);
+    ctx.fillStyle = rgba(C.ink3, 0.35 * a); ctx.fillRect(bx, by, L.bw, 3);
+    ctx.fillStyle = rgba(C.ink3, 0.8 * a); ctx.fillRect(bx + L.bw / 2 - 0.75, by - 2, 1.5, 7);
+    const d = cl.dev[i];
+    if (Math.abs(d) > 0.3) { ctx.fillStyle = rgba(C.ink, 0.95 * a); ctx.fillRect(d > 0 ? bx + L.bw / 2 : bx + L.bw / 2 + (d * L.bw) / 100, by, (Math.abs(d) * L.bw) / 100, 3); }
+    ctx.textAlign = sd < 0 ? 'right' : sd > 0 ? 'left' : 'center'; ctx.fillStyle = rgba(C.ink, a); ctx.fillText(loop.nodes[i], tx, ty);
+  });
+
+  // top row: the example (tap for the next one) and the verdict
+  const yc = L.vy, vx = L.vx, col = L.col, run = clamp(cl.run * 3, 0, 1), nw = L.nameW, ny = (L.chip[2] + L.chip[3]) / 2;
+  rr(L.chip[0], L.chip[2], L.chip[1] - L.chip[0], L.chip[3] - L.chip[2], 13); ctx.fillStyle = rgba('#08161c', 0.7 * a); ctx.fill();
+  ctx.strokeStyle = rgba(C.ink3, 0.5 * a); ctx.lineWidth = 1; ctx.stroke();
+  tag(L.name, L.chip[0] + 10, ny + 0.5, C.ink, a, 'left', fs, 600);
+  ctx.beginPath(); ctx.moveTo(L.chip[0] + 10 + nw + 7, ny - 4); ctx.lineTo(L.chip[0] + 10 + nw + 7, ny + 4); ctx.lineTo(L.chip[0] + 10 + nw + 12, ny); ctx.closePath();
+  ctx.fillStyle = rgba(C.ink3, a); ctx.fill();
+  additive(() => glow(vx + 9, yc, 28, col, (0.25 + 0.25 * pulse + 0.5 * run) * a));
+  ctx.beginPath(); ctx.arc(vx + 9, yc, 9, 0, TAU); ctx.fillStyle = rgba('#08161c', 0.97 * a); ctx.fill();
+  ctx.strokeStyle = rgba(col, a); ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.font = F(700, 11.5); ctx.textAlign = 'center'; ctx.fillStyle = rgba(C.ink, a); ctx.fillText(bal ? 'B' : 'R', vx + 9, yc + 0.5);
+  tag(cl.run > 0 ? 'RUNAWAY' : L.verdict, vx + 26, yc + 0.5, C.ink, a, 'left', fs, 600);
+  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+}
+
+// ---------- valley: resilience
+const va = { u: -0.2, v: 0, res: 1, resT: 1, wall: 0.45, hold: false, n: 0, away: 0, tip: 0, tipT: 0, swap: 1, trail: [], trailT: 0, push: 0, flash: 0, drag: [], lastPush: false };
+const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+function resetValley() {
+  va.u = -0.2; va.v = 0; va.resT = 1; va.hold = false; va.n = 0; va.away = 0; va.tip = 0; va.tipT = 0; va.swap = 0; va.trail.length = 0; va.push = 0; va.flash = 0;
+}
+function valleyH(u) {
+  const w = lerp(0.2, 0.46, va.res), D = lerp(0.5, 1.1, va.res), t = (u + 0.2) / w, at = Math.abs(t);
+  if (at <= 0.55) return -D;
+  if (at <= 1) { const s = (at - 0.55) / 0.45; return -D + D * s * s; }
+  if (t < 0) return va.wall * smoothstep(0, 0.07, (-t - 1) * w);
+  return -(D + 0.55) * smoothstep(0, 0.1, (t - 1) * w) + 12 * Math.pow(Math.max(0, u - 0.9), 2);
+}
+function valleyShock() {
+  if (va.tip || va.hold) return;
+  va.v += 1.25; va.n++; va.push = 1; va.flash = 1; va.lastPush = true;
+}
+function stepValley(dt) {
+  va.swap = approach(va.swap, 1, 5, dt); va.res = approach(va.res, va.resT, 4, dt);
+  va.push = Math.max(0, va.push - dt * 2.2); va.flash = Math.max(0, va.flash - dt * 3);
+  const away = va.u > -0.2 + lerp(0.2, 0.46, va.res) + 0.02;
+  if (!va.hold && !va.tip) {
+    const e = 0.002, sl = (valleyH(va.u + e) - valleyH(va.u - e)) / (2 * e);
+    va.v += (-sl - (away ? 2.4 : 0.3) * va.v) * dt;
+    va.u = clamp(va.u + va.v * dt, -0.98, 0.97);
+    if (va.v < 0 && (va.u + 0.2) / lerp(0.2, 0.46, va.res) < -1.08) va.v = -va.v * 0.5;
+  }
+  va.away = away && Math.abs(va.v) < 0.05 ? va.away + dt : 0;
+  if (!va.tip && va.away > 0.9) { va.tip = va.n; va.tipT = 0; }
+  if (va.tip && (va.tipT += dt) > 2.8) resetValley();
+  va.trailT += dt;
+  if (va.trailT > 0.03) { va.trailT = 0; va.trail.push([va.u, valleyH(va.u)]); if (va.trail.length > 44) va.trail.shift(); }
+}
+function valleyLayout() {
+  const st = R.stage, small = st.w < 460, fs = small ? 10.5 : 11.5;
+  const halfW = st.w / 2, cx = st.x + st.w / 2, ky = clamp(st.h * 0.3, 62, 150), y0 = st.y + Math.max(62, st.h * 0.24), yc = st.y + st.h - 30;
+  va.wall = clamp((y0 - st.y - 46) / ky, 0.2, 0.5);
+  ctx.font = F(600, fs);
+  const bw = trackW('SHOCK', 1.6) + 36, lw = trackW('RESILIENCE', 1.6), tw = small ? 104 : 170, gap = small ? 22 : 32, left = cx - (bw + gap + lw + 12 + tw) / 2, tx0 = left + bw + gap + lw + 12;
+  return { st, small, fs, halfW, cx, ky, y0, yc, btn: [left, left + bw, yc - 13, yc + 13], lw, labelX: left + bw + gap, tx0, tx1: tx0 + tw };
+}
+function drawValley() {
+  const a = v.valley * va.swap;
+  if (a < 0.01) return;
+  const L = valleyLayout(), st = L.st, halo = '#6fe3d8', core = '#e9fbf8', rose = C.reinforce, fs = L.fs;
+  const X = (u) => L.cx + u * L.halfW, Y = (h) => L.y0 - h * L.ky, D = lerp(0.5, 1.1, va.res), w = lerp(0.2, 0.46, va.res), rimX = X(-0.2 + w);
+  const floorY = Y(-D), plainY = Y(-(D + 0.55)), ballX = X(va.u), ballY = Y(valleyH(va.u)) - 11, gone = va.tip > 0 || va.u > -0.2 + w + 0.02;
+  const n = Math.max(40, Math.round((2 * L.halfW) / 3)), ground = () => {
+    ctx.beginPath(); ctx.moveTo(X(-1), Y(valleyH(-1)));
+    for (let i = 1; i <= n; i++) { const u = -1 + (2 * i) / n; ctx.lineTo(X(u), Y(valleyH(u))); }
+  };
+  ctx.save(); ctx.beginPath(); ctx.rect(st.x, st.y + 44, st.w, st.h - 44); ctx.clip();
+  ground(); ctx.lineTo(X(1), st.y + st.h + 2); ctx.lineTo(X(-1), st.y + st.h + 2); ctx.closePath();
+  const g = ctx.createLinearGradient(0, L.y0 - 30, 0, st.y + st.h);
+  g.addColorStop(0, rgba(C.stock, 0.17 * a)); g.addColorStop(1, rgba(C.stock, 0.02 * a)); ctx.fillStyle = g; ctx.fill();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  additive(() => { ground(); ctx.strokeStyle = rgba(halo, 0.12 * a); ctx.lineWidth = 9; ctx.stroke(); });
+  ground(); ctx.strokeStyle = rgba(halo, 0.8 * a); ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.setLineDash([3, 6]); ctx.beginPath(); ctx.moveTo(X(-0.2 - w), Y(0)); ctx.lineTo(rimX, Y(0)); ctx.strokeStyle = rgba(C.ink3, 0.55 * a); ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]);
+  ctx.restore();
+  ctx.textBaseline = 'middle';
+  tag('EDGE', rimX + 9, Y(0) - 10, C.ink2, a, 'left', fs, 600);
+  tag('PLATEAU', X(-0.2), floorY + 15, C.ink3, a, 'center', fs, 600);
+  tag('NEW REGIME', (rimX + X(0.9)) / 2, plainY + 16, C.ink3, a, 'center', fs, 600);
+
+  additive(() => va.trail.forEach((p, i) => glow(X(p[0]), Y(p[1]) - 11, 10, gone ? rose : core, a * 0.55 * (i / va.trail.length))));
+  if (va.push > 0) {
+    const k = va.push, x1 = ballX - 18, x0 = x1 - 62 * k;
+    additive(() => { ctx.strokeStyle = rgba(core, 0.85 * k * a); ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(x0, ballY); ctx.lineTo(x1, ballY); ctx.stroke(); glow(x1, ballY, 18, halo, 0.6 * k * a); });
+    tag('PUSH', (x0 + x1) / 2, ballY - 16, C.ink, k * a, 'center', fs, 600);
+  }
+  additive(() => { glow(ballX, ballY, 36, gone ? rose : halo, a * 0.55); glow(ballX, ballY, 13, core, a * 0.95); });
+  ctx.beginPath(); ctx.arc(ballX, ballY, 5, 0, TAU); ctx.fillStyle = rgba(core, a); ctx.fill();
+
+  // top row: what happened, and how many shocks the system took
+  const text = va.tip ? (va.lastPush ? 'SHOCK ' + va.tip + ' TIPPED IT' : 'OVER THE EDGE') : gone ? 'OFF THE PLATEAU' : va.n ? 'RETURNS · ' + va.n + ' ABSORBED' : 'READY FOR A SHOCK';
+  const shown = text + (va.tip && va.tipT > 1.7 ? ' · RESET' : ''), sx = L.cx - (trackW(shown, 1.6) + 24) / 2, sy = st.y + 30, sc = gone ? rose : C.balance;
+  ctx.font = F(600, fs);
+  additive(() => glow(sx, sy, 22, sc, (0.4 + 0.2 * pulse) * a));
+  ctx.beginPath(); ctx.arc(sx, sy, 4.5, 0, TAU); ctx.fillStyle = rgba(sc, a); ctx.fill();
+  tag(shown, sx + 20, sy + 0.5, C.ink, a, 'left', fs, 600);
+
+  // controls: a shock button and the resilience slider
+  const b = L.btn, yc = L.yc, k = va.flash, kx = lerp(L.tx0, L.tx1, va.res), nw = trackW('SHOCK', 1.6);
+  additive(() => glow((b[0] + b[1]) / 2, yc, 46, halo, 0.55 * k * a));
+  rr(b[0], b[2], b[1] - b[0], b[3] - b[2], 13); ctx.fillStyle = rgba('#08161c', 0.7 * a); ctx.fill();
+  ctx.strokeStyle = rgba(C.ink3, 0.5 * a); ctx.lineWidth = 1; ctx.stroke();
+  tag('SHOCK', b[0] + 12, yc + 0.5, C.ink, a, 'left', fs, 600);
+  ctx.beginPath(); ctx.moveTo(b[0] + 12 + nw + 8, yc - 4); ctx.lineTo(b[0] + 12 + nw + 8, yc + 4); ctx.lineTo(b[0] + 12 + nw + 13, yc); ctx.closePath(); ctx.fillStyle = rgba(C.ink3, a); ctx.fill();
+  tag('RESILIENCE', L.labelX, yc + 0.5, C.ink2, a, 'left', fs, 600);
+  ctx.lineCap = 'round'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(L.tx0, yc); ctx.lineTo(L.tx1, yc); ctx.strokeStyle = rgba(C.ink3, 0.45 * a); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(L.tx0, yc); ctx.lineTo(kx, yc); ctx.strokeStyle = rgba(C.ink, 0.95 * a); ctx.stroke();
+  ctx.beginPath(); ctx.arc(kx, yc, 6, 0, TAU); ctx.fillStyle = rgba('#08161c', 0.97 * a); ctx.fill(); ctx.strokeStyle = rgba(C.ink, a); ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.textBaseline = 'alphabetic';
+}
+
+// ---------- flock: order with no leader
+const FLOCK = { sep: 220, coh: 0.9, align: 2.2, wander: 30 }, flockK = () => clamp(Math.sqrt(R.stage.w * R.stage.h) / 760, 0.8, 2.2);
+const fl = { birds: [], on: [true, false, false], w: [1, 0, 0], order: 0, scare: 0, sx: 0, sy: 0, ripple: 1 };
+function resetFlock() {
+  const st = R.stage, n = reduced || st.w < 480 ? 36 : clamp(Math.round((st.w * st.h) / 7500), 36, 130);
+  fl.birds = Array.from({ length: n }, () => ({ x: st.x + 20 + Math.random() * (st.w - 40), y: st.y + 70 + Math.random() * (st.h - 130), vx: 0, vy: 0, ax: 0, ay: 0, ph: Math.random() * TAU }));
+  fl.on = [true, false, false]; fl.w = [1, 0, 0]; fl.scare = 0; fl.ripple = 1; fl.order = 0;
+}
+function startle(x, y) { fl.scare = 1; fl.sx = x; fl.sy = y; fl.ripple = 0; }
+function stepFlock(dt) {
+  const st = R.stage, B = fl.birds, n = B.length, k = flockK(), r1 = 30 * k, r2 = 78 * k, vmin = 46 * k, vmax = 132 * k;
+  for (let r = 1; r < 3; r++) fl.w[r] = approach(fl.w[r], fl.on[r] ? 1 : 0, 2.2, dt);
+  fl.scare = Math.max(0, fl.scare - dt * 1.4); fl.ripple = Math.min(1, fl.ripple + dt * 1.1);
+  const live = T - pointer.t < 1.2 && pointer.x > st.x && pointer.x < st.x + st.w && pointer.y > st.y && pointer.y < st.y + st.h, rr = 110 * k, rs = 200 * k;
+  const bx0 = st.x + 76 * k, bx1 = st.x + st.w - 76 * k, by0 = st.y + 92, by1 = st.y + st.h - 70, hx0 = st.x + st.w / 2, hy0 = (by0 + by1) / 2, home = 0.3 * Math.min(st.w, by1 - by0);
+  for (let i = 0; i < n; i++) {
+    const b = B[i];
+    let cx = 0, cy = 0, avx = 0, avy = 0, cnt = 0, sx = 0, sy = 0;
+    for (let j = 0; j < n; j++) {
+      if (j === i) continue;
+      const o = B[j], dx = o.x - b.x, dy = o.y - b.y, d2 = dx * dx + dy * dy;
+      if (d2 > r2 * r2) continue;
+      cnt++; cx += o.x; cy += o.y; avx += o.vx; avy += o.vy;
+      if (d2 < r1 * r1 && d2 > 0.01) { const d = Math.sqrt(d2), f = (1 - d / r1) / d; sx -= dx * f; sy -= dy * f; }
+    }
+    let fx = sx * FLOCK.sep * k + Math.cos(b.ph + T * 1.7) * FLOCK.wander * k, fy = sy * FLOCK.sep * k + Math.sin(b.ph * 1.3 + T * 1.5) * FLOCK.wander * k;
+    if (cnt) {
+      if (fl.w[1] > 0.01) { fx += (avx / cnt - b.vx) * FLOCK.align * fl.w[1]; fy += (avy / cnt - b.vy) * FLOCK.align * fl.w[1]; }
+      if (fl.w[2] > 0.01) { fx += (cx / cnt - b.x) * FLOCK.coh * fl.w[2]; fy += (cy / cnt - b.y) * FLOCK.coh * fl.w[2]; }
+    }
+    const ox = b.x < bx0 ? b.x - bx0 : b.x > bx1 ? b.x - bx1 : 0, oy = b.y < by0 ? b.y - by0 : b.y > by1 ? b.y - by1 : 0, mag = Math.hypot(ox, oy);
+    if (mag > 0) {
+      const sp = Math.hypot(b.vx, b.vy) || 1, blend = Math.min(1, mag / (40 * k)) * 1.25, dx = (b.vx / sp) * (1 - blend) - (ox / mag) * blend, dy = (b.vy / sp) * (1 - blend) - (oy / mag) * blend, dl = Math.hypot(dx, dy) || 1;
+      fx += ((dx / dl) * vmax - b.vx) * 7; fy += ((dy / dl) * vmax - b.vy) * 7;
+    }
+    if (live) { const dx = b.x - pointer.x, dy = b.y - pointer.y, d2 = dx * dx + dy * dy; if (d2 < rr * rr && d2 > 1) { const d = Math.sqrt(d2), f = (1 - d / rr) * 900 * k * k / d; fx += dx * f; fy += dy * f; } }
+    if (fl.scare > 0) { const dx = b.x - fl.sx, dy = b.y - fl.sy, d2 = dx * dx + dy * dy; if (d2 < rs * rs && d2 > 1) { const d = Math.sqrt(d2), f = (1 - d / rs) * 1500 * k * k * fl.scare / d; fx += dx * f; fy += dy * f; } }
+    const hx = hx0 - b.x, hy = hy0 - b.y, hd = Math.hypot(hx, hy);
+    if (hd > home) { const f = ((hd - home) / hd) * 1.1; fx += hx * f; fy += hy * f; }
+    b.ax = fx; b.ay = fy;
+  }
+  let px = 0, py = 0;
+  const move = dt * (reduced ? 0.5 : 1);
+  for (const b of B) {
+    b.vx += b.ax * dt; b.vy += b.ay * dt;
+    const sp = Math.hypot(b.vx, b.vy) || 1e-3, lim = sp > vmax ? vmax / sp : sp < vmin ? vmin / sp : 1;
+    b.vx *= lim; b.vy *= lim;
+    b.x = clamp(b.x + b.vx * move, st.x + 4, st.x + st.w - 4); b.y = clamp(b.y + b.vy * move, st.y + 50, st.y + st.h - 6);
+    px += b.vx / sp; py += b.vy / sp;
+  }
+  fl.order = approach(fl.order, Math.hypot(px, py) / n, 3, dt);
+}
+function flockLayout() {
+  const st = R.stage, names = st.w < 620 ? ['APART', 'ALIGN', 'TOGETHER'] : ['KEEP DISTANCE', 'MATCH NEIGHBORS', 'STAY TOGETHER'], fs = st.w < 460 ? 10.5 : 11.5;
+  ctx.font = F(600, fs);
+  const ws = names.map((q) => trackW(q, 1.6) + 40), gap = 10, x0 = st.x + (st.w - ws[0] - ws[1] - ws[2] - 2 * gap) / 2, chips = [];
+  let x = x0;
+  for (let i = 0; i < 3; i++) { chips.push([x, x + ws[i], st.y + 17, st.y + 43]); x += ws[i] + gap; }
+  const lw = trackW('ORDER', 1.6), ow = st.w < 460 ? 84 : 150;
+  return { st, names, fs, chips, ow, ox: st.x + st.w / 2 - (lw + 14 + ow + 10 + trackW('100%', 1.6)) / 2, lw, oy: st.y + st.h - 24 };
+}
+function drawFlock() {
+  const a = v.flock;
+  if (a < 0.01) return;
+  const L = flockLayout(), st = L.st, k = flockK(), halo = '#6fe3d8', core = '#e9fbf8';
+  if (fl.ripple < 1) {
+    const q = fl.ripple;
+    additive(() => { ctx.strokeStyle = rgba(halo, Math.pow(1 - q, 2) * 0.9 * a); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(fl.sx, fl.sy, q * 260 * k + 6, 0, TAU); ctx.stroke(); glow(fl.sx, fl.sy, 40, core, (1 - q) * 0.6 * a); });
+  }
+  additive(() => {
+    ctx.strokeStyle = rgba(halo, 0.85 * a); ctx.lineWidth = 2.4 * k; ctx.lineCap = 'round';
+    for (const b of fl.birds) {
+      const sp = Math.hypot(b.vx, b.vy) || 1, len = (11 + 6 * fl.order) * k;
+      ctx.beginPath(); ctx.moveTo(b.x - (b.vx / sp) * len, b.y - (b.vy / sp) * len); ctx.lineTo(b.x, b.y); ctx.stroke();
+      glow(b.x, b.y, 15, core, 0.7 * a);
+    }
+  });
+  ctx.textBaseline = 'middle';
+  L.chips.forEach((c, i) => {
+    const on = fl.on[i], yc = (c[2] + c[3]) / 2;
+    if (on) additive(() => glow((c[0] + c[1]) / 2, yc, 36, halo, (0.22 + 0.12 * pulse) * a));
+    rr(c[0], c[2], c[1] - c[0], c[3] - c[2], 13); ctx.fillStyle = rgba('#08161c', 0.7 * a); ctx.fill();
+    ctx.strokeStyle = rgba(on ? halo : C.ink3, (on ? 0.9 : 0.5) * a); ctx.lineWidth = 1; ctx.stroke();
+    ctx.beginPath(); ctx.arc(c[0] + 14, yc, 8, 0, TAU);
+    if (on) { ctx.fillStyle = rgba(halo, a); ctx.fill(); } else { ctx.strokeStyle = rgba(C.ink3, 0.8 * a); ctx.lineWidth = 1; ctx.stroke(); }
+    ctx.font = F(700, 10.5); ctx.textAlign = 'center'; ctx.fillStyle = rgba(on ? '#08161c' : C.ink3, a); ctx.fillText(String(i + 1), c[0] + 14, yc + 0.5);
+    tag(L.names[i], c[0] + 27, yc + 0.5, on ? C.ink : C.ink3, a, 'left', L.fs, 600);
+  });
+  const pct = Math.round(fl.order * 100), oy = L.oy, tx = L.ox + L.lw + 14;
+  tag('ORDER', L.ox, oy + 0.5, C.ink3, a, 'left', L.fs, 600);
+  ctx.lineCap = 'round'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(tx, oy); ctx.lineTo(tx + L.ow, oy); ctx.strokeStyle = rgba(C.ink3, 0.45 * a); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(tx, oy); ctx.lineTo(tx + L.ow * fl.order, oy); ctx.strokeStyle = rgba(C.ink, 0.95 * a); ctx.stroke();
+  tag(pct + '% IN STEP', tx + L.ow + 10, oy + 0.5, C.ink, a, 'left', L.fs, 600);
+  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+}
+
+// ---------- zoo: four traps, each with a small model
+const Z = { t: 0, hist: [], marks: [], a: 0, b: 0, acc: 0, flash: 0 };
+const zoo = { share: 0.25, inv: 0, catch: 0, per: 3, health: 1, outA: false, outB: false, rule: 0, split: 0.5, drag: -1 };
+const zf = { reg: [], up: [], dn: [], pl: [], pr: [], back: [], eat: [[], [], [], [], [], []] };
+const za = { eat: [0, 1, 2, 3, 4, 5].map(() => ({ v: 0 })) };
+for (const k of ['reg', 'up', 'dn', 'pl', 'pr', 'back']) za[k] = { v: 0 };
+function zFlow(arr, acc, rate, dt, speed) {
+  if (rate < 0.05) { acc.v = 0; } else acc.v = Math.min(1, acc.v + dt * rate * 2.4);
+  while (acc.v >= 1) { acc.v -= 1; if (arr.length < 26) arr.push({ u: 0, j: (Math.random() - 0.5) * 6 }); }
+  for (let i = arr.length - 1; i >= 0; i--) { const p = arr[i]; p.u += speed * dt; if (p.u >= 1) arr.splice(i, 1); }
+}
+function zDots(arr, at, col, a, r) { additive(() => { for (const p of arr) { const q = at(p.u); glow(q[0], q[1] + p.j, r, col, 0.95 * a); } }); }
+function resetZoo(m) {
+  Z.t = 0; Z.acc = 0; Z.flash = 0; Z.hist.length = 0; Z.marks.length = 0;
+  Object.assign(zoo, { share: 0.25, inv: 0, catch: 0, per: 3, health: 1, outA: false, outB: false, rule: 0, split: 0.5, drag: -1 });
+  if (m === 'over') { Z.a = 80; Z.b = 6; } else if (m === 'commons') { Z.a = 90; Z.b = 6; } else if (m === 'escalate') { Z.a = 6; Z.b = 6; } else { Z.a = 25; Z.b = 25; }
+  for (const k in zf) { if (k === 'eat') zf[k].forEach((q) => { q.length = 0; }); else zf[k].length = 0; }
+  for (const k in za) { if (k === 'eat') za[k].forEach((q) => { q.v = 0; }); else za[k].v = 0; }
+}
+function zMark(label) { Z.marks.push({ t: Z.t, label }); if (Z.marks.length > 4) Z.marks.shift(); }
+function stepZoo(dt) {
+  const m = VIS[cur].m, c = (x) => clamp(x, 0, 100), slow = reduced ? 0.5 : 1;
+  if (m === 'over') {
+    zoo.catch = 0.004 * Z.b * Z.a;
+    zoo.inv += (Math.max(0, zoo.catch * 1.5 - Z.b * 0.1) * zoo.share - zoo.inv) * dt / 1.2;
+    Z.a = c(Z.a + (0.16 * Z.a * (1 - Z.a / 100) - zoo.catch) * dt); Z.b = c(Z.b + (zoo.inv - 0.04 * Z.b) * dt);
+    zFlow(zf.reg, za.reg, 0.5 + Z.a * 0.04, dt, 0.55 * slow); zFlow(zf.dn, za.dn, zoo.catch * 0.5, dt, 0.9 * slow); zFlow(zf.up, za.up, 0.4 + zoo.inv * 0.6, dt, 0.9 * slow);
+  } else if (m === 'commons') {
+    zoo.health = clamp(Z.a / 25, 0.15, 1);
+    Z.a = c(Z.a + (0.2 * Z.a * (1 - Z.a / 100) - 0.105 * Z.b) * dt); Z.b = c(Z.b + (6 * zoo.per * zoo.health - Z.b) * 0.5 * dt);
+    zf.eat.forEach((q, i) => zFlow(q, za.eat[i], zoo.per * 0.22, dt, 0.8 * slow)); zFlow(zf.back, za.back, 0.9, dt, 0.55 * slow);
+  } else if (m === 'escalate') {
+    if (zoo.drag !== 0) Z.a = c(Z.a + (zoo.outA ? 0 : 0.5 * (Z.b * 1.25 - Z.a)) * dt);
+    if (zoo.drag !== 1) Z.b = c(Z.b + (zoo.outB ? 0 : 0.5 * (Z.a * 1.25 - Z.b)) * dt);
+    if (Z.a >= 99.5 && Z.b >= 99.5 && zoo.drag < 0) { Z.a *= 0.1; Z.b *= 0.1; Z.flash = 1; zMark('collapse'); }
+    zFlow(zf.up, za.up, 0.5 + Z.b * 0.03, dt, 0.8 * slow); zFlow(zf.dn, za.dn, 0.5 + Z.a * 0.03, dt, 0.8 * slow);
+  } else {
+    const p = 6 * Math.pow(1 - zoo.rule, 1.5), la = Math.pow(Z.a + 0.5, p), lb = Math.pow(Z.b + 0.5, p);
+    zoo.split = p === 0 ? 0.5 : la / (la + lb);
+    Z.a = c(Z.a + (8 * zoo.split - 0.14 * Z.a) * dt); Z.b = c(Z.b + (8 * (1 - zoo.split) - 0.14 * Z.b) * dt);
+    zFlow(zf.pl, za.pl, zoo.split * 4, dt, 0.6 * slow); zFlow(zf.pr, za.pr, (1 - zoo.split) * 4, dt, 0.6 * slow);
+  }
+  if (Z.flash > 0) Z.flash = Math.max(0, Z.flash - dt * 0.8);
+  Z.t += dt; Z.acc += dt;
+  while (Z.acc >= SAMPLE) { Z.acc -= SAMPLE; Z.hist.push({ t: Z.t, a: Z.a, b: Z.b }); }
+  while (Z.hist.length && Z.hist[0].t < Z.t - (VIS[cur].ch.win || WINDOW) - 2) Z.hist.shift();
+}
+function zooPair() {
+  const st = R.stage, short = st.h < 330, narrow = st.w < 470;
+  const s = clamp(Math.min((st.h - (short ? 96 : 110)) / (short ? 270 : 316), st.w / (narrow ? 420 : 560)), 0.34, 1.25);
+  const th = 190 * s, tw = 150 * s, cx = st.x + st.w / 2, ah = (short ? 40 : 66) * s, dx = Math.min(st.w / 2 - 14 - tw / 2, Math.max(tw * 0.8 + 8 * s, st.w * 0.21)), ty = st.y + (short ? 42 : 46) + ah + (short ? 4 : 8);
+  return { st, short, narrow, s, ms: Math.max(0.8, s), th, tw, cx, ah, lx: cx - dx - tw / 2, rx: cx + dx - tw / 2, ty, by: ty + th, fs: st.w < 460 ? 10.5 : 11.5 };
+}
+function zooSlider() {
+  const st = R.stage, w = Math.min(st.w - 44, 440), x0 = st.x + (st.w - w) / 2;
+  return { x0, x1: x0 + w, y: st.y + st.h - 16 };
+}
+function zTank(x, y, w, h, level, col, tone, name, a, s) {
+  additive(() => glow(x + w / 2, y + h / 2, h * 0.85, col, 0.13 * a));
+  drawTank(x, y, w, h, level, col, tone, a, s, 1.1 * Math.max(0.7, s), NONE);
+  tag(name, x + w / 2, y + 18, C.ink2, a, 'center', h < 110 ? 10 : 11.5, 600);
+  if (h >= 96) { ctx.font = F(600, h < 150 ? 15 : 18); ctx.fillStyle = rgba(C.ink, 0.95 * a); ctx.textAlign = 'center'; ctx.fillText(String(Math.round(level)), x + w / 2, y + h / 2 + 6); ctx.textAlign = 'left'; }
+}
+function zArc(p, col, al, ms, letter) {
+  if (al < 0.01) return [0, 0];
+  const path = () => { ctx.beginPath(); ctx.moveTo(p[0][0], p[0][1]); ctx.bezierCurveTo(p[1][0], p[1][1], p[2][0], p[2][1], p[3][0], p[3][1]); };
+  ctx.lineCap = 'round';
+  additive(() => { path(); ctx.strokeStyle = rgba(col, 0.17 * al); ctx.lineWidth = 9 * ms; ctx.stroke(); });
+  path(); ctx.strokeStyle = rgba(col, 0.95 * al); ctx.lineWidth = Math.max(1.6, 2 * ms); ctx.stroke();
+  const t = bezTan(p, 1), ang = Math.atan2(t[1], t[0]), L = 10 * ms, Wd = 5 * ms;
+  ctx.beginPath(); ctx.moveTo(p[3][0], p[3][1]);
+  ctx.lineTo(p[3][0] - Math.cos(ang) * L - Math.sin(ang) * Wd, p[3][1] - Math.sin(ang) * L + Math.cos(ang) * Wd);
+  ctx.lineTo(p[3][0] - Math.cos(ang) * L + Math.sin(ang) * Wd, p[3][1] - Math.sin(ang) * L - Math.cos(ang) * Wd);
+  ctx.closePath(); ctx.fillStyle = rgba(col, al); ctx.fill();
+  if (!letter) return [0, 0];
+  const m = bez(p, 0.5);
+  additive(() => glow(m[0], m[1], 30 * ms, col, 0.24 * al));
+  ctx.beginPath(); ctx.arc(m[0], m[1], 11 * ms, 0, TAU); ctx.fillStyle = rgba('#08161c', 0.97 * al); ctx.fill();
+  ctx.strokeStyle = rgba(col, al); ctx.lineWidth = Math.max(1.2, 1.5 * ms); ctx.stroke();
+  ctx.fillStyle = rgba(C.ink, al); ctx.font = F(700, Math.max(10, Math.round(12 * ms))); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(letter, m[0], m[1] + 0.5); ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  return m;
+}
+function zSlider(x0, x1, y, frac, col, label, value, al, fs) {
+  const kx = lerp(x0, x1, clamp(frac, 0, 1));
+  ctx.lineCap = 'round'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.strokeStyle = rgba(C.ink2, 0.26 * al); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(kx, y); ctx.strokeStyle = rgba(col, 0.9 * al); ctx.stroke();
+  additive(() => glow(kx, y, 26, C.ink, (0.28 + 0.26 * pulse) * al));
+  ctx.beginPath(); ctx.arc(kx, y, 8, 0, TAU); ctx.fillStyle = rgba(C.ink, al); ctx.fill();
+  ctx.strokeStyle = rgba(col, al); ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = rgba('#08161c', 0.55 * al); ctx.fillRect(kx - 3.5, y - 0.75, 7, 1.5);
+  tag(label, x0, y - 15, C.ink3, al, 'left', fs, 600);
+  tag(value, x1, y - 15, C.ink, al, 'right', fs, 600);
+}
+function zStatus(text, a, fs) { const st = R.stage; tag(text, st.x + st.w / 2, st.y + (st.h < 330 ? 26 : 31), C.ink2, a, 'center', fs, 600, st.w - 8); }
+function zChipLayout(names) {
+  const st = R.stage, fs = st.w < 460 ? 10.5 : 11.5;
+  ctx.font = F(600, fs);
+  const ws = names.map((q) => trackW(q, 1.6) + 36), gap = 10;
+  let x = st.x + (st.w - ws.reduce((p, q) => p + q, 0) - gap * (names.length - 1)) / 2;
+  const y0 = st.y + (st.h < 330 ? 5 : 17);
+  return names.map((q, i) => { const c = [x, x + ws[i], y0, y0 + 26]; x += ws[i] + gap; return c; });
+}
+function zChips(names, on, a) {
+  const chips = zChipLayout(names), fs = R.stage.w < 460 ? 10.5 : 11.5, col = '#6fe3d8';
+  ctx.textBaseline = 'middle';
+  chips.forEach((c, i) => {
+    const yc = (c[2] + c[3]) / 2;
+    if (on[i]) additive(() => glow((c[0] + c[1]) / 2, yc, 36, col, (0.22 + 0.12 * pulse) * a));
+    rr(c[0], c[2], c[1] - c[0], c[3] - c[2], 13); ctx.fillStyle = rgba('#08161c', 0.7 * a); ctx.fill();
+    ctx.strokeStyle = rgba(on[i] ? col : C.ink3, (on[i] ? 0.9 : 0.5) * a); ctx.lineWidth = 1; ctx.stroke();
+    ctx.beginPath(); ctx.arc(c[0] + 14, yc, 4, 0, TAU); ctx.fillStyle = rgba(on[i] ? col : C.ink3, (on[i] ? 1 : 0.6) * a); ctx.fill();
+    tag(names[i], c[0] + 26, yc + 0.5, on[i] ? C.ink : C.ink3, a, 'left', fs, 600);
+  });
+  ctx.textBaseline = 'alphabetic';
+}
+function drawOver() {
+  const a = v.over; if (a < 0.01) return;
+  const L = zooPair(), st = L.st, ms = L.ms, tw = L.tw, ty = L.ty, lcx = L.lx + tw / 2, rcx = L.rx + tw / 2, col = C.reinforce;
+  const up = [[rcx, ty - 8], [rcx, ty - L.ah], [lcx, ty - L.ah], [lcx, ty - 8]], dn = [[lcx, L.by + 8], [lcx, L.by + L.ah * 0.9], [rcx, L.by + L.ah * 0.9], [rcx, L.by + 8]];
+  const px = L.lx + tw * 0.2, py = ty - L.ah * 0.7, regP = [[px, py], [px, ty - 2]], reg = 0.16 * Z.a * (1 - Z.a / 100);
+  pipeStroke(regP, C.stock, a * (0.4 + 0.6 * Math.min(1, reg)), ms);
+  const mu = zArc(up, col, a, ms, 'R'), md = zArc(dn, col, a, ms, '+');
+  const nm = tw < 124 ? ['FISH', 'BOATS'] : ['SEA · FISH', 'FLEET · BOATS'];
+  zTank(L.lx, ty, tw, L.th, Z.a, C.stock, TONE_TEAL, nm[0], a, L.s);
+  zTank(L.rx, ty, tw, L.th, Z.b, C.reinforce, TONE_ROSE, nm[1], a, L.s);
+  if (!L.short) { tag('MORE BOATS, MORE CATCH', mu[0], mu[1] - 24 * ms, C.ink2, a, 'center', L.fs, 500); tag('CATCH BECOMES PROFIT', md[0], md[1] - 28 * ms, C.ink2, a, 'center', L.fs, 500); }
+  const rate = reg.toFixed(1) + '/s';
+  if (px - st.x > 125) { tag('REGROWTH ' + rate, px - 11, py + 4, C.stock, a, 'right', L.fs, 600); }
+  else if (L.short) { tag('REGROWTH ' + rate, px, py - 5, C.stock, a, 'center', L.fs, 600); }
+  else { tag('REGROWTH', px, py - 16, C.stock, a, 'center', L.fs, 600); tag(rate, px, py - 2, C.stock, a * 0.85, 'center', L.fs, 600); }
+  zDots(zf.reg, (u) => polyAt(regP, u), C.inflow, a, 4.2 * ms);
+  zDots(zf.dn, (u) => bez(dn, u), '#f7a3b1', a, 4.6 * ms); zDots(zf.up, (u) => bez(up, u), '#f7a3b1', a, 4.6 * ms);
+  const sl = zooSlider();
+  zSlider(sl.x0, sl.x1, sl.y, zoo.share, C.reinforce, 'PROFIT INVESTED IN NEW BOATS', Math.round(zoo.share * 100) + '%', a, L.fs);
+  zStatus(Z.a >= 60 ? 'THE FLEET GROWS. THE SEA STILL HOLDS.' : Z.a >= 22 ? 'THE CATCH PEAKS. THE SEA THINS.' : 'THE FISH GIVE OUT. TOO MANY BOATS.', a, L.fs);
+}
+function drawEscalate() {
+  const a = v.escalate; if (a < 0.01) return;
+  const L = zooPair(), ms = L.ms, tw = L.tw, ty = L.ty, lcx = L.lx + tw / 2, rcx = L.rx + tw / 2, col = C.reinforce;
+  const up = [[rcx, ty - 8], [rcx, ty - L.ah], [lcx, ty - L.ah], [lcx, ty - 8]], dn = [[lcx, L.by + 8], [lcx, L.by + L.ah * 0.9], [rcx, L.by + L.ah * 0.9], [rcx, L.by + 8]];
+  const mu = zArc(up, col, a * (zoo.outA ? 0.3 : 1), ms, 'R'), md = zArc(dn, col, a * (zoo.outB ? 0.3 : 1), ms, 'R');
+  zTank(L.lx, ty, tw, L.th, Z.a, C.stock, TONE_TEAL, 'SIDE A', a, L.s);
+  zTank(L.rx, ty, tw, L.th, Z.b, C.reinforce, TONE_ROSE, 'SIDE B', a, L.s);
+  if (Z.flash > 0) additive(() => { glow(lcx, ty + L.th / 2, L.th, C.ink, 0.4 * Z.flash * a); glow(rcx, ty + L.th / 2, L.th, C.ink, 0.4 * Z.flash * a); });
+  if (!L.short) { tag('A MATCHES B', mu[0], mu[1] + 27 * ms, C.ink2, a, 'center', L.fs, 500); tag('B MATCHES A', md[0], md[1] - 28 * ms, C.ink2, a, 'center', L.fs, 500); }
+  zDots(zf.up, (u) => bez(up, u), '#f7a3b1', a * (zoo.outA ? 0.3 : 1), 4.6 * ms); zDots(zf.dn, (u) => bez(dn, u), '#f7a3b1', a * (zoo.outB ? 0.3 : 1), 4.6 * ms);
+  zChips(['A STEPS OUT', 'B STEPS OUT'], [zoo.outA, zoo.outB], a);
+  const both = zoo.outA && zoo.outB;
+  tag(both ? 'BOTH SIDES STEP OUT. THE RACE STOPS.' : zoo.outA || zoo.outB ? 'SIDE ' + (zoo.outA ? 'A' : 'B') + ' STEPS OUT. THE CLIMB STOPS.' : Z.flash > 0 ? 'COLLAPSE. THEN THE CLIMB STARTS AGAIN.' : 'EACH SIDE MATCHES THE OTHER. BOTH CLIMB.', L.st.x + L.st.w / 2, L.st.y + L.st.h - 15, C.ink2, a, 'center', L.fs, 600, L.st.w - 8);
+}
+function drawWinner() {
+  const a = v.winner; if (a < 0.01) return;
+  const L = zooPair(), ms = L.ms, tw = L.tw, ty = L.ty, lcx = L.lx + tw / 2, rcx = L.rx + tw / 2, sy = ty - L.ah + 6 * ms, col = C.inflow;
+  const pl = [[L.cx, sy + 12 * ms], [L.cx, sy + L.ah * 0.62], [lcx, ty - L.ah * 0.45], [lcx, ty - 6]], pr = [[L.cx, sy + 12 * ms], [L.cx, sy + L.ah * 0.62], [rcx, ty - L.ah * 0.45], [rcx, ty - 6]];
+  const sh = zoo.split;
+  zArc(pl, col, a * (0.25 + 0.75 * sh), ms, null); zArc(pr, col, a * (0.25 + 0.75 * (1 - sh)), ms, null);
+  zTank(L.lx, ty, tw, L.th, Z.a, C.stock, TONE_TEAL, 'LEFT', a, L.s);
+  zTank(L.rx, ty, tw, L.th, Z.b, C.reinforce, TONE_ROSE, 'RIGHT', a, L.s);
+  if (Z.flash > 0) additive(() => glow(lcx, ty + L.th / 2, L.th, C.ink, 0.4 * Z.flash * a));
+  zDots(zf.pl, (u) => bez(pl, u), col, a * (0.3 + 0.7 * sh), 4.4 * ms); zDots(zf.pr, (u) => bez(pr, u), col, a * (0.3 + 0.7 * (1 - sh)), 4.4 * ms);
+  additive(() => { glow(L.cx, sy, 46 * ms, col, (0.3 + 0.1 * pulse) * a); glow(L.cx, sy, 15 * ms, '#fff3d6', 0.9 * a); });
+  ctx.font = F(600, L.fs); const prizeW = trackW('THE PRIZE', 1.6);
+  ctx.font = F(700, 12.5 * ms); ctx.fillStyle = rgba(C.ink, a);
+  const lp = Math.round(sh * 100) + '%', rp = Math.round((1 - sh) * 100) + '%';
+  if (rcx + 12 < L.cx + 21 + prizeW + 8) { ctx.textAlign = 'left'; ctx.fillText(lp, L.lx, L.by + 19); ctx.textAlign = 'right'; ctx.fillText(rp, L.rx + tw, L.by + 19); ctx.textAlign = 'left'; }
+  else { ctx.textAlign = 'right'; ctx.fillText(lp, lcx - 12, ty - 15); ctx.textAlign = 'left'; ctx.fillText(rp, rcx + 12, ty - 15); }
+  tag('THE PRIZE', L.cx + 21, sy + 4.5, col, a, 'left', L.fs, 600);
+  const sl = zooSlider();
+  zSlider(sl.x0, sl.x1, sl.y, zoo.rule, col, 'WINNER TAKES ALL', 'EQUAL SHARES', a, L.fs);
+  zStatus(zoo.rule >= 0.85 ? 'EQUAL SHARES. THE LEAD STOPS GROWING.' : Z.t < 3 ? 'EQUAL START. A RULE SPLITS THE PRIZE.' : 'ONE WIN EARNS THE MEANS TO WIN AGAIN.', a, L.fs);
+}
+function zooCommons() {
+  const st = R.stage, short = st.h < 330, below = st.w < 560 && !short, cx = st.x + st.w / 2, fs = st.w < 460 ? 10.5 : 11.5;
+  if (below) {
+    const s = clamp(Math.min((st.h - 196) / 190, st.w / 2.6), 0.42, 1.25), k = Math.max(0.7, s), th = 190 * s, tw = 150 * s, ty = st.y + 50, sx = Math.min(st.w / 6.8, 74 * k), hy = ty + th + 52 + 4 * k;
+    return { st, short, below, s, k, fs, th, tw, tx: cx - tw / 2, ty, cx, sy: ty + th, sx, hy, ah: 0, rr: Math.min(24 * k, sx * 0.44), pts: Array.from({ length: 6 }, (_, i) => [cx + (i - 2.5) * sx, hy]) };
+  }
+  const k = clamp(Math.min((st.h - (short ? 100 : 128)) / (short ? 266 : 276), (st.w - 20) / 266), 0.42, 1.3), th = 190 * k, tw = 150 * k, rho = 84 * k, ah = (short ? 36 : 56) * k;
+  const cy = st.y + (short ? 58 : 86) + (short ? 36 : 82) * k + 0.866 * rho + 26 * k, tx = cx + tw / 2 - 130 * k - 2, ang = Array.from({ length: 6 }, (_, i) => (-60 + 24 * i) * Math.PI / 180);
+  const ox = tx + tw + 4;
+  return { st, short, below: false, s: k, k, fs, th, tw, tx, ty: cy - th / 2, cx: tx + tw / 2, cy, ah, rho, ang, rr: 26 * k, ox, pts: ang.map((q) => [ox + Math.cos(q) * rho, cy + Math.sin(q) * rho]) };
+}
+function drawCommons() {
+  const a = v.commons; if (a < 0.01) return;
+  const L = zooCommons(), st = L.st, k = L.k, per = zoo.per, r = (8 + per) * k, ty = L.ty, tx1 = L.tx + L.tw, rose = '#f795a6';
+  zTank(L.tx, ty, L.tw, L.th, Z.a, C.stock, TONE_TEAL, 'PASTURE', a, L.s);
+  const pipes = L.below ? L.pts.map((p, i) => { const x = lerp(L.tx + 16, tx1 - 16, i / 5); return [[x, ty + L.th], [x, L.hy - r - 26], [p[0], L.hy - r - 26], [p[0], L.hy - r - 7]]; })
+    : L.pts.map((p, i) => [[L.ox, L.cy], [p[0] - Math.cos(L.ang[i]) * (r + 7), p[1] - Math.sin(L.ang[i]) * (r + 7)]]);
+  const open = 0.35 + 0.65 * Math.min(1, per / 6);
+  pipes.forEach((p, i) => { pipeStroke(p, C.reinforce, a * open, Math.max(0.8, k)); zDots(zf.eat[i], (u) => polyAt(p, u), rose, a * Math.min(1, per / 2.5), 4 * Math.max(0.8, k)); });
+  let back;
+  if (L.below) { const bx = L.tx - 46; back = [[L.pts[0][0] - r - 6, L.hy], [bx, L.hy], [bx, ty + 36], [L.tx - 3, ty + 32]]; }
+  else { const p = L.pts[0], y0 = p[1] - r - 10; back = [[p[0], y0], [p[0], y0 - L.ah * 1.25], [L.cx, ty - 8 - L.ah * 1.25], [L.cx, ty - 8]]; }
+  const mb = zArc(back, C.balance, a * 0.95, Math.max(0.8, k), 'B');
+  if (!L.short && !L.below) tag('FEEDBACK COMES LATE', mb[0], mb[1] - 20 * k, C.ink2, a, 'center', L.fs, 500);
+  zDots(zf.back, (u) => bez(back, u), '#6fd9a0', a, 4.4 * Math.max(0.8, k));
+  additive(() => { L.pts.forEach((p) => { glow(p[0], p[1], r * 1.7, rose, 0.42 * a); glow(p[0], p[1], r * 0.75, '#ffe9ec', 0.5 * a); }); });
+  ctx.fillStyle = rgba('#ffd9df', a);
+  for (const p of L.pts) { ctx.beginPath(); ctx.arc(p[0], p[1], Math.max(3, r * 0.42), 0, TAU); ctx.fill(); }
+  const sl = zooSlider();
+  zSlider(sl.x0, sl.x1, sl.y, per / 16, C.reinforce, 'ANIMALS PER HERDER', String(Math.round(per)), a, L.fs);
+  const ny = L.below ? L.hy + L.rr + 28 : L.cy + 0.866 * L.rho + L.rr + 22;
+  if (ny <= st.y + st.h - 52) {
+    tag(L.below ? 'THE GAIN IS YOURS. THE COST IS SHARED BY SIX.' : 'THE GAIN IS YOURS. THE COST IS SHARED.', st.x + st.w / 2, ny, C.ink3, a, 'center', L.fs, 500);
+    if (L.below) tag('LESS GRASS MEANS FEWER ANIMALS, BUT LATE.', st.x + st.w / 2, ny + 17, C.ink3, a, 'center', L.fs, 500);
+  }
+  zStatus(Z.a >= 55 ? Math.round(per) + ' ANIMALS EACH. THE PASTURE HOLDS.' : Z.a >= 25 ? 'THE PASTURE THINS. EACH HERDER GAINS.' : 'THE PASTURE IS BARE. ALL HERDS SHRINK.', a, L.fs);
+}
+function zooHandles(m) {
+  if (m === 'escalate') {
+    const L = zooPair(), chips = zChipLayout(['A STEPS OUT', 'B STEPS OUT']);
+    [[L.lx, 0], [L.rx, 1]].forEach(([x, i]) => handles.push({ kind: 'ztank', i, x0: x, x1: x + L.tw, y0: L.ty, y1: L.by }));
+    chips.forEach((c, i) => handles.push({ kind: 'zchip', i, x0: c[0] - 2, x1: c[1] + 2, y0: c[2] - 3, y1: c[3] + 3 }));
+  } else if (m === 'over' || m === 'commons' || m === 'winner') {
+    const sl = zooSlider(), key = m === 'over' ? 'share' : m === 'commons' ? 'per' : 'rule', max = m === 'commons' ? 16 : 1;
+    handles.push({ kind: 'zslider', key, max, x: lerp(sl.x0, sl.x1, zoo[key] / max), y: sl.y, tx0: sl.x0, tx1: sl.x1 });
+  }
+}
+
+// ---------- nest: systems nest in systems
+const ORGANS = [['HEART', '#f795a6'], ['BRAIN', '#baadff'], ['LUNGS', '#74d9e8'], ['STOMACH', '#f2c66f'], ['KIDNEYS', '#8fe6b6']];
+const NEST_ROWS = ['5 ORGANS. EACH ONE IS A SYSTEM.', '5 TISSUES. EACH ONE IS A SYSTEM.', '12 CELLS. EACH ONE IS A SYSTEM.'];
+const nest = { organs: [], tissues: [], cells: [], links: [[], [], []], pulses: [], pt: 0 };
+const npx = new Float32Array(300), npy = new Float32Array(300);
+const angDist = (a, b) => Math.abs(((a - b + Math.PI) % TAU + TAU) % TAU - Math.PI);
+const facing = (ph, d) => { let best = 0; for (let c = 1; c < 12; c++) if (angDist(ph + c * TAU / 12, d) < angDist(ph + best * TAU / 12, d)) best = c; return best; };
+function nestLink(a, b, lv, bow) {
+  const A = nest.cells[a], B = nest.cells[b];
+  nest.links[lv].push({ a, b, cx: (A.x + B.x) / 2 - (B.y - A.y) * bow, cy: (A.y + B.y) / 2 + (B.x - A.x) * bow });
+}
+function nestBridge(A, B, dA, dB, lv) {
+  const ca = facing(A.ph, dA), cb = facing(B.ph, dB), ba = (A.k * 5 + A.j) * 12, bb = (B.k * 5 + B.j) * 12;
+  nestLink(ba + ca, bb + cb, lv, 0.11);
+  nestLink(ba + (ca + 1) % 12, bb + (cb + 11) % 12, lv, -0.08);
+}
+for (let k = 0; k < ORGANS.length; k++) {
+  const oa = -Math.PI / 2 + k * TAU / ORGANS.length, ox = Math.cos(oa), oy = Math.sin(oa), twist = k * 0.9;
+  nest.organs.push({ x: ox, y: oy, k, oa, twist });
+  for (let j = 0; j < 5; j++) {
+    const ta = -Math.PI / 2 + twist + j * TAU / 5, tx = ox + Math.cos(ta) / 3, ty = oy + Math.sin(ta) / 3, base = nest.cells.length, ph = hash(k * 5.1 + j * 3.3 + 2) * TAU;
+    nest.tissues.push({ x: tx, y: ty, k, j, ta, ph });
+    for (let c = 0; c < 12; c++) { const ca = ph + c * TAU / 12; nest.cells.push({ x: tx + Math.cos(ca) / 9, y: ty + Math.sin(ca) / 9, k, t: k * 5 + j, ph: hash(k * 61 + j * 17 + c * 7 + 3) * TAU }); }
+    for (let c = 0; c < 12; c++) { nestLink(base + c, base + (c + 1) % 12, 2, c % 2 ? 0.12 : -0.12); nestLink(base + c, base + (c + 3 + Math.floor(hash(k * 37.7 + j * 11.3 + c * 5.9 + 9) * 5)) % 12, 2, 0.1); }
+  }
+  for (let j = 0; j < 5; j++) {
+    const A = nest.tissues[k * 5 + j], B = nest.tissues[k * 5 + (j + 1) % 5];
+    nestBridge(A, B, A.ta + 2.2, B.ta - 2.2, 1);
+  }
+}
+for (let k = 0; k < ORGANS.length; k++) {
+  const a = nest.organs[k], b = nest.organs[(k + 1) % ORGANS.length], dA = a.oa + 2.2, dB = b.oa - 2.2;
+  const near = (o, d) => { let best = null; for (let j = 0; j < 5; j++) { const t = nest.tissues[o.k * 5 + j]; if (!best || angDist(t.ta, d) < angDist(best.ta, d)) best = t; } return best; };
+  nestBridge(near(a, dA), near(b, dB), dA, dB, 0);
+}
+function stepNest(dt) {
+  nz.z = approach(nz.z, nz.target, 2.4, dt);
+  for (let i = nest.pulses.length - 1; i >= 0; i--) { const p = nest.pulses[i]; p.u += p.sp * dt; if (p.u >= 1) nest.pulses.splice(i, 1); }
+  nest.pt -= dt;
+  if (nest.pt > 0 || nest.pulses.length >= 14) return;
+  const lv = clamp(Math.round(nz.z), 0, 2), pool = nest.links[lv];
+  nest.pt = lv === 2 ? 0.2 : 0.42;
+  nest.pulses.push({ l: pool[(Math.random() * pool.length) | 0], lv, u: 0, sp: lv === 2 ? 1.5 : 0.7, rev: Math.random() < 0.5 });
+}
+function nestLayout() {
+  const st = R.stage, small = st.w < 460 || st.h < 300, Ro = clamp(Math.min((st.h - (small ? 88 : 92)) / 3.05, (st.w - 20) / 3.04), 34, 270);
+  return { st, small, fs: small ? 10.5 : 11.5, Ro, cx: st.x + st.w / 2, cy: st.y + (small ? 38 : 44) + Ro * 1.525 };
+}
+function drawNest() {
+  const a = v.nest, L = nestLayout(), st = L.st, z = nz.z, sc = L.Ro * Math.pow(3, z), z1 = clamp(z, 0, 1);
+  const e1 = 1 - (1 - z1) * Math.pow(3, -z1), camY = -e1 - clamp(z - 1, 0, 1) / 3, X = (wx) => L.cx + wx * sc, Y = (wy) => L.cy + (wy - camY) * sc;
+  const oa = nest.organs.map((o) => (o.k ? 1 - smoothstep(0.05, 0.7, z) : 1));
+  const ta = nest.tissues.map((t) => (t.k ? oa[t.k] : t.j ? 1 - smoothstep(1.05, 1.7, z) : 1));
+  const lvA = [1 - clamp(z * 1.4, 0, 1), clamp(1 - Math.abs(z - 1) * 1.5, 0, 1), clamp(0.45 + (z - 1) * 1.1, 0, 1)];
+  nest.cells.forEach((c, i) => { npx[i] = X(c.x); npy[i] = Y(c.y); });
+  const x1 = st.x + st.w + 30, y0 = st.y - 30, y1 = st.y + st.h + 30, on = (i) => npx[i] > st.x - 30 && npx[i] < x1 && npy[i] > y0 && npy[i] < y1;
+  const rCell = Math.max(0.022 * sc, 5.5), big = (R) => clamp((R / (st.h * 0.5) - 0.9) / 0.6, 0, 1), seg = (l) => [npx[l.a], npy[l.a], X(l.cx), Y(l.cy), npx[l.b], npy[l.b]];
+  ctx.save();
+  ctx.beginPath(); ctx.rect(st.x, st.y + 1, st.w, st.h - 2); ctx.clip();
+  additive(() => {
+    if (z < 1.3) glow(L.cx, Y(0), 1.46 * sc, '#6fe3d8', 0.13 * a * (1 - 0.8 * big(1.46 * sc)));
+    nest.organs.forEach((o, k) => { if (oa[k] > 0.02) glow(X(o.x), Y(o.y), 0.47 * sc, ORGANS[k][1], 0.3 * a * oa[k] * (1 - 0.7 * big(0.47 * sc))); });
+    nest.tissues.forEach((t, i) => { if (ta[i] > 0.02 && z < 1.6) glow(X(t.x), Y(t.y), 0.19 * sc, ORGANS[t.k][1], (0.34 - 0.18 * clamp(z, 0, 1)) * a * ta[i]); });
+    const gA = (i) => ta[nest.cells[i].t];
+    const batch = (q, k, lo, hi, mult) => {
+      const col = ORGANS[k][1]; let any = false;
+      ctx.beginPath();
+      for (const l of nest.links[q]) {
+        if (nest.cells[l.a].k !== k) continue;
+        const g = Math.min(gA(l.a), gA(l.b)); if (g < lo || g >= hi || !on(l.a) || !on(l.b)) continue;
+        const s = seg(l); if (Math.hypot(s[4] - s[0], s[5] - s[1]) < 3) continue;
+        ctx.moveTo(s[0], s[1]); ctx.quadraticCurveTo(s[2], s[3], s[4], s[5]); any = true;
+      }
+      if (!any) return;
+      if (q === 2 && mult === 1) { ctx.strokeStyle = rgba(col, 0.16 * lvA[2] * a); ctx.lineWidth = 5; ctx.stroke(); }
+      ctx.strokeStyle = rgba(q === 2 ? mix(col, '#ffffff', 0.45) : '#6fe3d8', (q === 2 ? 0.82 : q === 1 ? 0.52 : 0.42) * lvA[q] * mult * a); ctx.lineWidth = q === 2 ? 1.2 : 1; ctx.stroke();
+    };
+    for (let q = 0; q < 3; q++) {
+      if (lvA[q] < 0.02) continue;
+      for (let k = 0; k < ORGANS.length; k++) { batch(q, k, 0.6, 2, 1); batch(q, k, 0.04, 0.6, 0.4); }
+    }
+    for (const p of nest.pulses) {
+      const l = p.l; if (!on(l.a) && !on(l.b)) continue;
+      const s = seg(l), u = p.rev ? 1 - p.u : p.u, w = 1 - u, al = a * lvA[p.lv] * Math.min(gA(l.a), gA(l.b)) * Math.min(1, p.u * 5, (1 - p.u) * 5);
+      const x = w * w * s[0] + 2 * w * u * s[2] + u * u * s[4], y = w * w * s[1] + 2 * w * u * s[3] + u * u * s[5];
+      const col = p.lv === 2 ? ORGANS[nest.cells[l.a].k][1] : '#6fe3d8';
+      glow(x, y, p.lv === 2 ? 16 : 11, col, 0.55 * al); glow(x, y, 7, '#e9fbf8', 0.9 * al);
+    }
+    nest.cells.forEach((c, i) => {
+      const al = a * ta[c.t]; if (al < 0.02 || !on(i)) return;
+      glow(npx[i], npy[i], rCell * (reduced ? 1 : 0.8 + 0.2 * Math.sin(T * 1.3 + c.ph)), ORGANS[c.k][1], 0.8 * al);
+    });
+  });
+  const ring = (x, y, R, col, al) => { if (R < 26 || al < 0.02) return; ctx.beginPath(); ctx.arc(x, y, R, 0, TAU); ctx.strokeStyle = rgba(col, 0.3 * al); ctx.lineWidth = 1; ctx.stroke(); };
+  ring(L.cx, Y(0), 1.46 * sc, C.ink, a * (1 - clamp(z / 0.6, 0, 1)));
+  nest.organs.forEach((o, k) => ring(X(o.x), Y(o.y), 0.47 * sc, ORGANS[k][1], a * oa[k] * (1 - 0.6 * big(0.47 * sc))));
+  nest.tissues.forEach((t, i) => ring(X(t.x), Y(t.y), 0.19 * sc, ORGANS[t.k][1], a * ta[i] * clamp((z - 0.3) * 1.4, 0, 1)));
+  const rc = 0.0052 * sc;
+  if (rc > 0.9) {
+    ctx.fillStyle = '#eefaf8';
+    for (let i = 0; i < nest.cells.length; i++) {
+      const al = a * ta[nest.cells[i].t]; if (al < 0.04 || !on(i)) continue;
+      ctx.globalAlpha = al; ctx.beginPath(); ctx.arc(npx[i], npy[i], rc, 0, TAU); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.font = F(600, L.small ? 10 : 11.5);
+  const placed = [], label = (name, x, y, col, al) => {
+    const w = trackW(name, 1.6), r = { x0: x - w / 2 - 8, x1: x + w / 2 + 8, y0: y - 11, y1: y + 4 };
+    if (al < 0.05 || r.x0 < st.x + 6 || r.x1 > st.x + st.w - 6 || r.y1 > st.y + st.h - 28 || placed.some((q) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0)) return;
+    ctx.fillStyle = rgba(col, al); tracked(name, x, y, 1.6, 'center'); placed.push(r);
+  };
+  const la = 1 - smoothstep(0, 0.45, z), top = nest.tissues[0];
+  nest.organs.forEach((o, k) => label(ORGANS[k][0], X(o.x), Y(o.y) + 0.47 * sc + (L.small ? 13 : 16), ORGANS[k][1], a * oa[k] * la));
+  label('MUSCLE', X(top.x), Y(top.y) + 0.19 * sc + (L.small ? 13 : 16), ORGANS[0][1], a * clamp(1 - Math.abs(z - 1) * 2.2, 0, 1));
+  ctx.restore();
+
+  const fs = L.fs, path = ['BODY', 'HEART', 'MUSCLE'], lit = [1, clamp(z / 0.7, 0, 1), clamp((z - 1) / 0.7, 0, 1)];
+  ctx.font = F(600, fs);
+  const ws = path.map((p) => trackW(p, 1.6)), gap = trackW('›', 1.6) + 22, total = ws[0] + ws[1] + ws[2] + gap * 2;
+  let x = st.x + (st.w - total) / 2;
+  path.forEach((p, i) => {
+    ctx.fillStyle = rgba(mix(C.ink3, C.ink, lit[i]), a * (0.7 + 0.3 * lit[i])); tracked(p, x, st.y + 31, 1.6); x += ws[i];
+    if (i < 2) { ctx.fillStyle = rgba(C.ink3, 0.7 * a); tracked('›', x + 11, st.y + 31, 1.6); x += gap; }
+  });
+  NEST_ROWS.forEach((row, i) => {
+    const al = a * clamp(1 - Math.abs(z - i) * 1.3, 0, 1); if (al < 0.02) return;
+    ctx.fillStyle = rgba(C.ink2, al); tracked(row, st.x + st.w / 2, st.y + st.h - 15, 1.6, 'center');
+  });
+}
+
+// ---------- lever: where to push
+const LEVERS = [
+  ['NUMBERS', 'Put two more buses on the route.', 'EASY TO CHANGE, SMALL EFFECT.', 5],
+  ['BUFFERS', 'Keep spare buses at the depot.', 'A BIG STOCK STEADIES THE FLOWS.', 6],
+  ['PHYSICAL STRUCTURE', 'Give buses their own lane.', 'THE PIPES AND ROADS SET THE LIMITS.', -1],
+  ['DELAYS', 'Report a delay the moment it happens.', 'LATE NEWS MAKES A SYSTEM SWING.', 11],
+  ['BALANCING LOOPS', 'Help a late bus catch up.', 'STRONGER FEEDBACK CORRECTS HARDER.', 8],
+  ['REINFORCING LOOPS', 'Slow the loop: late buses lose riders.', 'A SMALLER GAIN SLOWS THE SPIRAL.', 9],
+  ['INFORMATION', 'Show riders and drivers one live map.', 'NEW FEEDBACK IS OFTEN CHEAP AND STRONG.', -1],
+  ['RULES', 'Pay drivers for punctual trips.', 'NEW RULES SHIFT HOW PARTS ACT.', 20],
+  ['SELF-ORGANIZATION', 'Let each district design its own lines.', 'LET THE SYSTEM CHANGE ITSELF.', 14],
+  ['GOALS', 'Aim to move people, not buses.', 'A NEW GOAL REDIRECTS THE WHOLE SYSTEM.', 18],
+  ['PARADIGMS', 'Streets are for people.', 'THE IDEA THE SYSTEM IS BUILT ON.', 21],
+  ['TRANSCENDING PARADIGMS', 'Hold that idea lightly too.', 'HOLD EVERY IDEA LIGHTLY.', -1],
+];
+let lvCache = null;
+function leverLayout() {
+  const key = R.stage.w + 'x' + R.stage.h;
+  if (lvCache && lvCache.key === key) return lvCache.L;
+  const st = R.stage, short = st.h < 330, narrow = st.w < 560, wide = st.w >= 900, two = narrow && !short;
+  const top = short ? 40 : 46, winY = st.y + top, winH = Math.max(60, st.h - top - (two ? 28 : 36));
+  const pitch = two ? clamp(winH / 8.5, 46, 62) : clamp(winH / 12, short ? 24 : 26, 44);
+  const bw = Math.min(st.w - (narrow ? 36 : 96), wide ? 1020 : 760), bx = st.x + (st.w - bw) / 2;
+  const fs = narrow || short ? 10.5 : 11.5, ns = wide ? 12 : fs;
+  ctx.font = F(600, ns);
+  const nameW = Math.ceil(Math.max(...LEVERS.map((q) => trackW(q[0], 1.6))));
+  const rx = bx + (narrow ? 7 : 10), lx = bx + (narrow ? 30 : 58), lw = bx + bw - lx, numW = 26;
+  const widest = (px) => { ctx.font = F(400, px); return Math.max(...LEVERS.map((q) => ctx.measureText(q[1]).width)); };
+  let exFs = 12;
+  const barW = two ? lw - numW : clamp(lw - numW - nameW - 18, 40, 170);
+  if (two) while (exFs > 11 && widest(exFs) > barW - 8) exFs -= 0.5;
+  const L = { st, short, narrow, wide, two, fs, ns, exFs, winY, winH, pitch, total: pitch * 12 + (two ? 20 : 0), off: Math.max(0, (winH - pitch * 12) / 2), rx, lx, lw, numW, nameW, barW, bx1: lx + lw };
+  if (wide) L.exX = lx + numW + nameW + 20;
+  lvCache = { key, L };
+  return L;
+}
+function leverChip(L, fy) {
+  const idx = LEVERS[clamp(Math.round(lv.row), 0, LEVERS.length - 1)][3];
+  ctx.font = F(600, 10.5); const w = trackW('← SCENE ' + (idx + 1), 1.6) + 24, cx = L.wide ? L.st.x + L.st.w / 2 : L.bx1 - w / 2;
+  return [Math.round(cx - w / 2), Math.round(cx + w / 2), fy - 15, fy + 5];
+}
+function stepLever(dt) {
+  const L = leverLayout();
+  lv.row = approach(lv.row, lv.target, 5.5, dt);
+  const home = Math.round(lv.target);
+  if (Math.abs(lv.row - lv.target) < 0.04 && Math.abs(lv.target - home) < 0.06 && lv.settled !== home) { lv.settled = home; lv.waveT = 0; lv.waveRow = home; lv.hit = 1; }
+  if (!lv.hold && T > lv.snapAt) lv.target = approach(lv.target, home, 9, dt);
+  lv.hit = Math.max(0, lv.hit - dt * 3.2);
+  lv.waveT += dt;
+  lv.cam = approach(lv.cam, L.total > L.winH ? clamp((lv.row + 0.5) * L.pitch - L.winH * 0.5, 0, L.total - L.winH) : 0, 3.2, dt);
+}
+function drawLever() {
+  const a = v.lever; if (a < 0.01) return;
+  const L = leverLayout(), st = L.st, n = LEVERS.length, r = lv.row, yOf = (i) => L.winY + L.off + (i + 0.5) * L.pitch - lv.cam;
+  const fz = Math.min(14, L.pitch * 0.45), y0 = L.winY, y1 = L.winY + L.winH, ly0 = st.y + (L.short ? 26 : 31);
+  const edge = (y) => smoothstep(y0 + 1, y0 + fz, y) * (1 - smoothstep(y1 - fz, y1 - 1, y));
+  const bump = (i) => { if (i >= lv.waveRow) return 0; const p = lv.waveT - (lv.waveRow - 1 - i) * 0.055; return p > 0 ? Math.exp(-Math.pow((p - 0.07) / 0.12, 2)) : 0; };
+  const res = clamp((r - 6) / 5, 0, 1) * 0.85, lcol = mix(C.inflow, C.reinforce, res);
+  const ly = yOf(r) + (reduced ? 0 : Math.sin(lv.hit * 16) * lv.hit * 3);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(st.x, y0, st.w, L.winH); ctx.clip();
+
+  additive(() => {
+    const g = ctx.createLinearGradient(0, ly - L.pitch / 2, 0, ly + L.pitch / 2);
+    g.addColorStop(0, rgba(lcol, 0)); g.addColorStop(0.5, rgba(lcol, 0.11 * a)); g.addColorStop(1, rgba(lcol, 0));
+    ctx.fillStyle = g; ctx.fillRect(L.rx - 10, ly - L.pitch / 2, L.bx1 - L.rx + 10, L.pitch);
+  });
+
+  const rx = Math.round(L.rx) + 0.5, ry0 = Math.max(y0, yOf(0) - L.pitch / 2 + 3), ry1 = Math.min(y1, yOf(n - 1) + L.pitch / 2 - 3);
+  ctx.strokeStyle = rgba(C.ink3, 0.32 * a); ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(rx, ry0); ctx.lineTo(rx, ry1); ctx.stroke();
+
+  for (let i = 0; i < n; i++) {
+    const y = yOf(i); if (y < y0 - L.pitch / 2 || y > y1 + L.pitch / 2) continue;
+    const e = edge(y); if (e < 0.01) continue;
+    const past = clamp(r - i + 0.5, 0, 1), near = clamp(1 - Math.abs(i - r), 0, 1), al = Math.min(1, 0.3 + 0.5 * past + 0.2 * near + 0.7 * bump(i)) * a * e;
+    const tx = L.lx + L.numW, ty = y + (L.two ? -6 : 3.5);
+    ctx.font = F(500, L.fs); ctx.fillStyle = rgba(C.ink3, al * (0.55 + 0.4 * past)); ctx.textAlign = 'right'; ctx.fillText(String(n - i), tx - 8, ty); ctx.textAlign = 'left';
+    tag(LEVERS[i][0], tx, ty, mix(mix(C.ink2, C.ink, past), '#eefaf8', near), al, 'left', L.ns, 600);
+    ctx.font = F(400, L.wide ? 14 : L.exFs); ctx.fillStyle = rgba(mix(C.ink3, C.ink2, past), al * 0.95);
+    if (L.two) ctx.fillText(LEVERS[i][1], tx, y + 11);
+    else if (L.wide) ctx.fillText(LEVERS[i][1], L.exX, y + 4.5);
+    const frac = (n - 1 - i) / (n - 1), bx0 = L.bx1 - L.barW, by = L.two ? y + 22 : y, bcol = mix(C.stock, C.inflow, frac), bw = L.barW * (0.05 + 0.95 * frac);
+    rr(bx0, by - 1.5, L.barW, 3, 1.5); ctx.fillStyle = rgba(C.ink, 0.08 * a * e); ctx.fill();
+    rr(bx0, by - 1.5, bw, 3, 1.5); ctx.fillStyle = rgba(bcol, al); ctx.fill();
+    if (near > 0.15) additive(() => glow(bx0 + bw, by, 11, bcol, 0.8 * near * a * e));
+    ctx.fillStyle = rgba(mix(C.ink3, lcol, Math.max(past, near)), al * 0.9); ctx.fillRect(rx - 0.5 - (i === Math.round(r) ? 4 : 2.5), y - 0.75, i === Math.round(r) ? 8 : 5, 1.5);
+  }
+
+  additive(() => {
+    for (let i = 0; i < n; i++) {
+      const b = bump(i); if (b < 0.02) continue;
+      const y = yOf(i); if (y < y0 || y > y1) continue;
+      glow(L.rx, y, 15, C.inflow, 0.8 * b * a); glow(L.lx + L.numW + L.nameW / 2, y, 36, C.inflow, 0.14 * b * a);
+    }
+    const g = ctx.createLinearGradient(L.rx, 0, L.lx, 0);
+    g.addColorStop(0, rgba(lcol, 0.7 * a)); g.addColorStop(1, rgba(lcol, 0.08 * a));
+    ctx.fillStyle = g; ctx.fillRect(L.rx, ly - 5, Math.max(0, L.lx - L.rx - 12), 10);
+    glow(L.rx, ly, 30, lcol, (0.45 + 0.15 * pulse) * a);
+  });
+  ctx.strokeStyle = rgba(lcol, 0.9 * a); ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(L.rx + 5, ly); ctx.lineTo(L.lx - 16, ly); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(L.lx - 16, ly); ctx.lineTo(L.lx - 10, ly - 3.6); ctx.lineTo(L.lx - 10, ly + 3.6); ctx.closePath(); ctx.fillStyle = rgba(lcol, a); ctx.fill();
+  const kr = L.short || L.narrow ? 7.5 : 9;
+  ctx.beginPath(); ctx.arc(L.rx, ly, kr, 0, TAU); ctx.fillStyle = rgba('#08161c', 0.95 * a); ctx.fill(); ctx.strokeStyle = rgba(lcol, a); ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.strokeStyle = rgba(lcol, 0.95 * a); ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(L.rx - 2.4, ly - 3); ctx.lineTo(L.rx - 2.4, ly + 3); ctx.moveTo(L.rx + 2.4, ly - 3); ctx.lineTo(L.rx + 2.4, ly + 3); ctx.stroke();
+  ctx.restore();
+
+  const row = LEVERS[clamp(Math.round(r), 0, n - 1)], fy = st.y + st.h - 14, link = row[3] >= 0 && !(L.narrow && L.short) ? leverChip(L, fy) : null;
+  zStatus(row[2], a, L.fs);
+  ctx.font = F(600, L.fs); const side = (st.w - trackW(row[2], 1.6)) / 2 - L.lx;
+  ctx.font = F(500, 10.5); const endW = trackW('EASY TO MOVE · SMALL SHIFT', 1.6);
+  if (side > endW + 16) { tag('EASY TO MOVE · SMALL SHIFT', L.lx, ly0, C.ink3, 0.8 * a, 'left', 10.5, 500); tag('HARD TO MOVE · LARGE SHIFT', L.lx, fy, C.ink3, 0.8 * a, 'left', 10.5, 500); }
+  if (side > 90) tag('LEVERAGE', L.bx1, ly0, C.ink3, 0.8 * a, 'right', 10.5, 500);
+  if (L.two) tag('AFTER DONELLA MEADOWS', L.lx, fy, C.ink3, 0.8 * a, 'left', 10.5, 500);
+  else if (!L.wide) { ctx.font = F(400, L.short ? 11.5 : 12.5); ctx.fillStyle = rgba(C.ink, 0.92 * a); ctx.fillText('"' + row[1] + '"', L.lx, fy); }
+  else tag('AFTER DONELLA MEADOWS, "THINKING IN SYSTEMS"', L.bx1, fy, C.ink3, 0.8 * a, 'right', 10.5, 500);
+  if (link) {
+    const hot = !!hover && hover.kind === 'leverGo', yc = fy - 5;
+    if (hot) additive(() => glow((link[0] + link[1]) / 2, yc, 30, C.ink, (0.16 + 0.1 * pulse) * a));
+    rr(link[0], link[2], link[1] - link[0], link[3] - link[2], 10); ctx.fillStyle = rgba('#08161c', 0.7 * a); ctx.fill();
+    ctx.strokeStyle = rgba(hot ? C.ink : C.ink3, (hot ? 0.9 : 0.55) * a); ctx.lineWidth = 1; ctx.stroke();
+    tag('← SCENE ' + (row[3] + 1), link[0] + 12, yc + 0.5, hot ? C.ink : C.ink2, a, 'left', 10.5, 600);
+  }
+}
+
+// ---------- gallery: stocks are everywhere
+const GAL = [
+  ['Reservoir', 'water stored', 55, (t) => (t < 11 ? [5.5, 3] : t < 22 ? [2.5, 6.5] : [5, 5])],
+  ['Savings', 'money set aside', 30, (t) => (t < 14 ? [5, 1.5] : [3.5, 3.5])],
+  ['Carbon', 'carbon in the air', 62, () => [2.6, 1.9]],
+  ['Fish stock', 'fish in a sea', 48, (t) => (t < 9 ? [3, 6] : [3.2, 2])],
+  ['Trust', 'trust in a team', 70, (t) => (t < 18 ? [4, 4] : [1.6, 3.4])],
+  ['Body heat', 'heat in a body', 50, () => [3, 3]],
+];
+const gal = GAL.map((g) => ({ l: g[2], fin: 0, fout: 0, pin: [], pout: [], ai: { v: 0 }, ao: { v: 0 } }));
+let galLay = null;
+function resetGallery() {
+  GAL.forEach((g, i) => { const q = gal[i]; q.l = g[2]; q.fin = q.fout = 0; q.pin.length = q.pout.length = 0; q.ai.v = q.ao.v = 0; });
+}
+function galleryLayout() {
+  const st = R.stage, key = Math.round(st.w) + 'x' + Math.round(st.h);
+  if (galLay && galLay.key === key) return galLay;
+  let best = null;
+  for (const [cols, rows] of [[3, 2], [6, 1], [2, 3]]) {
+    const cw = st.w / cols, ch = st.h / rows, th = clamp(ch - 68, 40, 190), tw = th * 0.62, pl = clamp(cw * 0.2, 18, 90);
+    const score = tw + 2 * pl <= cw - 8 && th + 52 <= ch ? th : 0;
+    if (!best || score > best.score) best = { key, cols, rows, cw, ch, th, tw, pl, score };
+  }
+  galLay = best;
+  return best;
+}
+function stepGallery(dt) {
+  const L = galleryLayout(), sp = 122 / L.pl;
+  GAL.forEach((g, i) => {
+    const q = gal[i], f = g[3](sceneT);
+    q.l = clamp(q.l + (f[0] - f[1]) * dt, 0, 100);
+    q.fin = approach(q.fin, f[0], 6, dt); q.fout = approach(q.fout, f[1], 6, dt);
+    flowStep(q.pin, q.ai, q.fin, dt, sp); flowStep(q.pout, q.ao, q.fout, dt, sp);
+  });
+}
+function drawGallery() {
+  const a = v.gallery, st = R.stage, L = galleryLayout(), s = L.th / 190;
+  GAL.forEach((g, i) => {
+    const q = gal[i], cx = st.x + ((i % L.cols) + 0.5) * L.cw, cy = st.y + (((i / L.cols) | 0) + 0.5) * L.ch + 6;
+    const tw = L.tw, th = L.th, x0 = cx - tw / 2, ty = cy - th / 2, yIn = ty + th * 0.24, yOut = ty + th * 0.76;
+    const open = (r) => clamp(r / 6, 0, 1), inP = [[x0 - L.pl, yIn], [x0, yIn]], outP = [[x0 + tw, yOut], [x0 + tw + L.pl, yOut]];
+    additive(() => glow(cx, cy, th * 1.3, C.stock, 0.07 * a));
+    pipeStroke(inP, C.inflow, a * (0.3 + 0.7 * Math.min(1, open(q.fin) * 2.2)), s);
+    pipeStroke(outP, C.outflow, a * (0.3 + 0.7 * Math.min(1, open(q.fout) * 2.2)), s);
+    drawTank(x0, ty, tw, th, q.l, C.stock, TONE_TEAL, a, s, (0.5 + 0.25 * open(q.fin) + 0.25 * open(q.fout)) * Math.max(0.6, s), NONE);
+    flowDots(q.pin, inP, C.inflow, a, 4.5 * Math.max(0.8, s)); flowDots(q.pout, outP, C.outflow, a, 4.5 * Math.max(0.8, s));
+    ctx.textAlign = 'center';
+    ctx.font = F(600, 13); ctx.fillStyle = rgba(C.ink, a); ctx.fillText(g[0], cx, ty - 24);
+    ctx.font = F(400, 11.5); ctx.fillStyle = rgba(C.ink3, a); ctx.fillText(g[1], cx, ty - 9);
+    if (th >= 90) {
+      ctx.font = F(600, 15); ctx.fillStyle = rgba(C.ink, 0.92 * a); ctx.fillText(String(Math.round(q.l)), cx, ty + th / 2 + 5);
+      ctx.font = F(400, 11); ctx.fillStyle = rgba(C.ink2, a);
+      ctx.fillText(q.fin.toFixed(1) + '/s', x0 - L.pl / 2, yIn - 9); ctx.fillText(q.fout.toFixed(1) + '/s', x0 + tw + L.pl / 2, yOut + 17);
+    }
+    const d = g[3](sceneT), word = Math.abs(d[0] - d[1]) < 0.05 ? 'STEADY' : d[0] > d[1] ? 'RISING' : 'FALLING', wy = ty + th + 20, xs = cx - (trackW(word, 1.6) + 14) / 2;
+    tag(word, xs + 17, wy, C.ink, 0.95 * a);
+    ctx.fillStyle = rgba(C.ink, 0.95 * a); ctx.beginPath();
+    if (word === 'STEADY') ctx.rect(xs, wy - 5, 11, 3);
+    else if (word === 'RISING') { ctx.moveTo(xs + 5.5, wy - 10); ctx.lineTo(xs, wy); ctx.lineTo(xs + 11, wy); }
+    else { ctx.moveTo(xs, wy - 10); ctx.lineTo(xs + 11, wy - 10); ctx.lineTo(xs + 5.5, wy); }
+    ctx.fill(); ctx.textAlign = 'left';
+  });
+}
+
+// ---------- iceberg
+const CAMS = [-0.42, 0.5, 1.5, 2.5];
+const LAYERS = [
+  ['EVENTS', 'What just happened?', '"The bus is late again."', 0.24],
+  ['PATTERNS', 'What keeps happening?', 'It is late most Mondays.', 0.47],
+  ['STRUCTURE', 'What produces the pattern?', 'Late buses collect more riders, so they run later.', 0.4],
+  ['MENTAL MODELS', 'What beliefs keep it going?', '"We plan for the average day."', 0.17],
+];
+const BERG = [[0.1, -0.92], [0.26, -0.42], [0.22, -0.1], [0.44, 0.38], [0.47, 0.98], [0.36, 1.7], [0.2, 2.46], [0.03, 2.96], [-0.12, 2.7], [-0.27, 1.98], [-0.45, 1.18], [-0.41, 0.34], [-0.21, -0.28], [-0.02, -0.6]];
+const EDGE_L = [[-0.92, 0.1], [-0.6, -0.02], [-0.28, -0.21], [0.34, -0.41], [1.18, -0.45], [1.98, -0.27], [2.7, -0.12], [2.96, 0.03]];
+const EDGE_R = [[-0.92, 0.1], [-0.42, 0.26], [-0.1, 0.22], [0.38, 0.44], [0.98, 0.47], [1.7, 0.36], [2.46, 0.2], [2.96, 0.03]];
+const FACET = [0.27, 0.15, 0.31, 0.18, 0.28, 0.13];
+const BREAKS = [-0.92, -0.25, 0.5, 1.25, 2, 2.96];
+const BOKEH = Array.from({ length: reduced ? 6 : 14 }, (_, i) => ({ x: hash(i * 3 + 40), y: hash(i * 5 + 41), r: 18 + hash(i * 7 + 42) * 30, sp: 0.01 + hash(i * 11 + 43) * 0.02, ph: hash(i * 13 + 44) * TAU }));
+let depth = 0, depthTarget = 0, camY = CAMS[0], sparks = [], sparkT = 0;
+function camAt(d) { const i = Math.min(2, Math.floor(d)); return lerp(CAMS[i], CAMS[i + 1], d - i); }
+function edgeAt(e, y) {
+  for (let i = 1; i < e.length; i++) if (y <= e[i][0]) return lerp(e[i - 1][1], e[i][1], (y - e[i - 1][0]) / (e[i][0] - e[i - 1][0]));
+  return e[e.length - 1][1];
+}
+function updateSparks(dt) {
+  sparkT += dt;
+  if (sparkT > 1.7 && depth < 0.7 && !reduced) { sparkT = 0; sparks.push(0); }
+  for (let i = sparks.length - 1; i >= 0; i--) { sparks[i] += dt; if (sparks[i] > 1.4) sparks.splice(i, 1); }
+}
+function drawSea() {
+  const st = R.stage, a = v.sea, Hh = st.h * 0.78, wide = st.w > 620, Wb = wide ? Math.min(st.w * 0.52, 380) : st.w * 0.44, bx = wide ? st.w * 0.36 : st.w * 0.33;
+  const moonX = st.w * (wide ? 0.78 : 0.8), moonY = -0.5 * Hh, xa = -st.x, bw = W;
+  const top = camY * Hh - (st.y + st.h / 2), bottom = camY * Hh + (H - st.y - st.h / 2);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 0, W, R.nav.y + 6); ctx.clip();
+  ctx.translate(st.x, st.y + st.h / 2 - camY * Hh);
+  ctx.globalAlpha = a;
+
+  const sg = ctx.createLinearGradient(0, 0, 0, 3.4 * Hh);
+  sg.addColorStop(0, 'rgba(24,104,124,0.55)'); sg.addColorStop(0.3, 'rgba(8,40,58,0.84)'); sg.addColorStop(1, 'rgba(1,4,8,0.98)');
+  ctx.fillStyle = sg; ctx.fillRect(xa, Math.max(0, top), bw, Math.max(0, bottom - Math.max(0, top)) + 2);
+  additive(() => {
+    if (top < 0) {
+      const hg = ctx.createLinearGradient(0, -0.3 * Hh, 0, 0);
+      hg.addColorStop(0, 'rgba(120,205,215,0)'); hg.addColorStop(1, 'rgba(120,205,215,0.18)');
+      ctx.fillStyle = hg; ctx.fillRect(xa, -0.3 * Hh, bw, 0.3 * Hh);
+    }
+    if (top < 1.5 * Hh) {
+      for (let i = 0; i < 6; i++) {
+        const x = bx - Wb * 0.3 + i * Wb * 0.26, w = 26 + 18 * hash(i + 2), sk = 0.34 + 0.1 * hash(i + 9);
+        const gr = ctx.createLinearGradient(0, 0, 0, 1.5 * Hh);
+        gr.addColorStop(0, 'rgba(150,225,235,' + (0.09 * (0.8 + 0.2 * Math.sin(T * 0.3 + i))).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(150,225,235,0)');
+        ctx.fillStyle = gr;
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + w, 0); ctx.lineTo(x + w + sk * 1.5 * Hh, 1.5 * Hh); ctx.lineTo(x + sk * 1.5 * Hh, 1.5 * Hh); ctx.closePath(); ctx.fill();
+      }
+    }
+    if (moonY > top - 80) { glow(moonX, moonY, 130, '#e9e3cf', 0.3); glow(moonX, moonY, 46, '#f6f1e2', 0.85); }
+    for (const b of BOKEH) {
+      const wy = (-0.3 + ((b.y + T * b.sp) % 3.7)) * Hh;
+      if (wy < top - 60 || wy > bottom + 60) continue;
+      ctx.globalAlpha = 0.09 * (0.7 + 0.3 * Math.sin(T * 0.4 + b.ph));
+      ctx.drawImage(sprite('#7fd0dc', true), b.x * st.w + Math.sin(T * 0.1 + b.ph) * 22 - b.r, wy - b.r, b.r * 2, b.r * 2);
+    }
+    ctx.globalAlpha = 1;
+  });
+  if (moonY > top - 20) { ctx.beginPath(); ctx.arc(moonX, moonY, 12, 0, TAU); ctx.fillStyle = rgba('#f6f1e2', 0.92); ctx.fill(); }
+
+  if (top < 20) {
+    const surf = () => {
+      ctx.beginPath(); ctx.moveTo(xa, Math.sin(T * 1.1) * 1.6);
+      for (let p = xa + 6; p <= xa + bw + 6; p += 6) ctx.lineTo(p, Math.sin(p * 0.028 + T * 1.1) * 1.6 + Math.sin(p * 0.061 - T * 1.7) * 1.1);
+    };
+    surf(); ctx.lineTo(xa + bw + 6, 16); ctx.lineTo(xa, 16); ctx.closePath(); ctx.fillStyle = rgba('#9fe0e8', 0.09); ctx.fill();
+    additive(() => { ctx.lineWidth = 7; ctx.strokeStyle = rgba('#bff0f4', 0.2); surf(); ctx.stroke(); });
+    surf(); ctx.strokeStyle = rgba('#d8f7f9', 0.8); ctx.lineWidth = 1.2; ctx.stroke();
+  }
+
+  const tip = [bx + BERG[0][0] * Wb, BERG[0][1] * Hh];
+  if (bottom > tip[1] - 20 && top < 3 * Hh + 20) {
+    const berg = BERG.map((p) => [bx + p[0] * Wb, p[1] * Hh]);
+    const bergPath = () => { ctx.beginPath(); ctx.moveTo(berg[0][0], berg[0][1]); for (let i = 1; i < berg.length; i++) ctx.lineTo(berg[i][0], berg[i][1]); ctx.closePath(); };
+    const node = (k, j) => {
+      const y = BREAKS[j] + (j > 0 && j < BREAKS.length - 1 ? (hash(k * 7.3 + j * 13.1 + 3) - 0.5) * 0.22 : 0), f = clamp(k / 6 + (hash(k * 31.7 + j * 17.3 + 5) - 0.5) * 0.12, 0.02, 0.98);
+      return [bx + lerp(edgeAt(EDGE_L, y), edgeAt(EDGE_R, y), f) * Wb, y * Hh];
+    };
+    const cell = (k, j) => { ctx.beginPath(); ctx.moveTo(...node(k, j)); ctx.lineTo(...node(k + 1, j)); ctx.lineTo(...node(k + 1, j + 1)); ctx.lineTo(...node(k, j + 1)); ctx.closePath(); };
+    ctx.save(); bergPath(); ctx.clip();
+    for (let k = 0; k < 6; k++) for (let j = 0; j < BREAKS.length - 1; j++) {
+      cell(k, j); ctx.fillStyle = rgba('#d5f2f7', clamp(FACET[k] * (0.5 + hash(k * 9.1 + j * 3.7 + 5)), 0.04, 0.36)); ctx.fill();
+    }
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = rgba('#eefcff', 0.1);
+    for (let k = 0; k < 6; k++) for (let j = 1; j < BREAKS.length - 1; j++) { ctx.beginPath(); ctx.moveTo(...node(k, j)); ctx.lineTo(...node(k + 1, j)); ctx.stroke(); }
+    ctx.strokeStyle = rgba('#eefcff', 0.24);
+    for (let k = 1; k < 6; k++) { ctx.beginPath(); for (let j = 0; j < BREAKS.length; j++) { const q = node(k, j); if (j) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); } ctx.stroke(); }
+    ctx.strokeStyle = rgba('#06141b', 0.3);
+    for (let k = 0; k < 6; k++) {
+      const y1 = -0.5 + k * 0.56, f1 = 0.05 + 0.9 * hash(k * 3 + 60), f2 = clamp(f1 + (hash(k * 3 + 61) - 0.45) * 0.5, 0.02, 0.98), y2 = y1 + (hash(k * 5 + 62) - 0.3) * 0.3;
+      ctx.beginPath(); ctx.moveTo(bx + lerp(edgeAt(EDGE_L, y1), edgeAt(EDGE_R, y1), f1) * Wb, y1 * Hh);
+      ctx.lineTo(bx + lerp(edgeAt(EDGE_L, y2), edgeAt(EDGE_R, y2), f2) * Wb, y2 * Hh); ctx.stroke();
+    }
+    ctx.fillStyle = rgba('#f4feff', 0.36); ctx.fillRect(bx - Wb, -1.3 * Hh, 2 * Wb, 1.3 * Hh);
+    LAYERS.forEach((_, i) => {
+      const lo = i === 0 ? -Hh : (i - 1) * Hh, on = clamp(1 - Math.abs(depth - i), 0, 1);
+      ctx.fillStyle = rgba('#8fe9ef', 0.02 + 0.15 * on); ctx.fillRect(bx - Wb, lo, 2 * Wb, Hh);
+    });
+    const dg = ctx.createLinearGradient(0, 0, 0, 3 * Hh);
+    dg.addColorStop(0, 'rgba(2,10,16,0)'); dg.addColorStop(1, 'rgba(2,10,16,0.4)');
+    ctx.fillStyle = dg; ctx.fillRect(bx - Wb, 0, 2 * Wb, 3.2 * Hh);
+    ctx.strokeStyle = rgba('#06141b', 0.6); ctx.lineWidth = 1.2;
+    for (const yy of [Hh, 2 * Hh]) { ctx.beginPath(); ctx.moveTo(bx - Wb, yy); ctx.lineTo(bx + Wb, yy); ctx.stroke(); }
+    ctx.restore();
+    additive(() => { ctx.lineWidth = 9; ctx.strokeStyle = rgba('#9fe6ee', 0.1); bergPath(); ctx.stroke(); });
+    bergPath(); ctx.strokeStyle = rgba('#daf7fa', 0.72); ctx.lineWidth = 1.2; ctx.lineJoin = 'round'; ctx.stroke();
+    if (top < 10) { additive(() => { ctx.lineWidth = 3; ctx.strokeStyle = rgba('#eafcff', 0.55); ctx.beginPath(); ctx.moveTo(bx + edgeAt(EDGE_L, 0) * Wb, 0); ctx.lineTo(bx + edgeAt(EDGE_R, 0) * Wb, 0); ctx.stroke(); }); }
+  }
+
+  additive(() => {
+    if (bottom > tip[1] - 40) {
+      glow(tip[0], tip[1] + 6, 34, '#eafcff', 0.4 + 0.3 * pulse);
+      for (const t of sparks) { const k = t / 1.4; glow(tip[0] + Math.sin(k * 9) * 5, tip[1] - 8 - 30 * k, 20 * (1 - k * 0.5), '#f3fbff', (1 - k) * 0.9); }
+    }
+    for (const m of motes) {
+      const wy = (-0.5 + m.y * 3.9) * Hh, above = wy < 0;
+      if (wy < top - 20 || wy > bottom + 20) continue;
+      ctx.globalAlpha = (above ? 0.55 : 0.32) * (0.45 + 0.55 * Math.sin(T * 0.9 + m.ph * 3));
+      ctx.fillStyle = above ? '#dff7f5' : '#a9dbe4';
+      ctx.beginPath(); ctx.arc(m.x * W + Math.sin(T * 0.21 + m.ph) * 9 - st.x, wy, m.r * (above ? 1 : 0.8), 0, TAU); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  });
+  ctx.restore();
+
+  // labels
+  ctx.textAlign = 'left';
+  const sy = (u) => st.y + st.h / 2 + (u - camY) * Hh;
+  LAYERS.forEach((L, i) => {
+    const edgeX = st.x + bx + L[3] * Wb, x = edgeX + (wide ? 40 : 16), y = sy(CAMS[i]) + 2, maxW = st.x + st.w - x - 14;
+    if (y < st.y || y > st.y + st.h + 70) return;
+    const on = clamp(1 - Math.abs(depth - i) * 1.25, 0, 1);
+    ctx.font = F(400, wide ? 15 : 14); const q = wrapText(L[1], maxW);
+    ctx.font = F(400, 12.5); const q2 = wrapText(L[2], maxW);
+    const f = clamp((y - st.y) / 16, 0, 1) * clamp((R.nav.y - y - 19 - q.length * 20 - q2.length * 16) / 18, 0, 1);
+    if (f < 0.01) return;
+    ctx.strokeStyle = rgba(C.ink3, (0.35 + 0.5 * on) * f); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(edgeX + 4, y - 4); ctx.lineTo(x - (wide ? 16 : 8), y - 4); ctx.stroke();
+    ctx.font = F(600, wide ? 11.5 : 10.5); ctx.fillStyle = rgba(on > 0.5 ? C.ink : C.ink3, (0.6 + 0.4 * on) * f); tracked(L[0], x, y - 4, 2);
+    ctx.font = F(400, wide ? 15 : 14); ctx.fillStyle = rgba(C.ink2, (0.45 + 0.55 * on) * f);
+    q.forEach((ln, k) => ctx.fillText(ln, x, y + 17 + k * 20));
+    ctx.font = F(400, 12.5); ctx.fillStyle = rgba(C.ink3, (0.3 + 0.7 * on) * f);
+    q2.forEach((ln, k) => ctx.fillText(ln, x, y + 17 + q.length * 20 + 15 + k * 16));
+  });
+
+  // depth rail
+  const rx = st.x + (wide ? 30 : 15), ry0 = st.y + st.h * 0.22, ry1 = st.y + st.h * 0.78;
+  ctx.strokeStyle = rgba(C.ink3, 0.35); ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(Math.round(rx) + 0.5, ry0); ctx.lineTo(Math.round(rx) + 0.5, ry1); ctx.stroke();
+  for (let i = 0; i < 4; i++) {
+    const on = i === Math.round(depth);
+    ctx.beginPath(); ctx.arc(rx, lerp(ry0, ry1, i / 3), on ? 3.5 : 2, 0, TAU); ctx.fillStyle = rgba(on ? C.ink : C.ink3, on ? 1 : 0.6); ctx.fill();
+  }
+  additive(() => glow(rx, lerp(ry0, ry1, depth / 3), 16, C.ink, 0.5 * v.sea));
+}
+// ---------- chart
+const chart = { hover: null, cursor: null };
+const chartSrc = () => (VIS[cur].zoo ? Z : sim);
+function drawChart() {
+  const r = R.chart, main = ctx;
+  ctx = chartCtx;
+  ctx.setTransform(DPR, 0, 0, DPR, -r.x * DPR, -r.y * DPR);
+  ctx.clearRect(r.x - 1, r.y - 1, r.w + 2, r.h + 2);
+  if (v.chart > 0.01 && r.w > 80) drawChartCard(r, v.chart);
+  ctx = main;
+}
+function drawChartCard(r, a) {
+  const small = r.h < 130, tiny = r.h < 90, ty = r.y + (tiny ? 13 : small ? 18 : 21);
+  const f = { x0: r.x + 36, x1: r.x + r.w - 44, y0: r.y + (tiny ? 18 : small ? 29 : 36), y1: r.y + r.h - (tiny ? 17 : 21) };
+  const pw = f.x1 - f.x0, ph = f.y1 - f.y0, cfg = chartCfg(), win = cfg.win || WINDOW, src = chartSrc(), h = src.hist;
+  const ser = cfg.s, refs = cfg.r || [], multi = ser.length > 1;
+  const yOf = (val) => f.y1 - (clamp(val, 0, 100) / 100) * ph, xOf = (t) => f.x1 - ((src.t - t) / win) * pw;
+  ctx.save(); ctx.globalAlpha = a;
+  rr(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, 12); ctx.fillStyle = C.surface; ctx.fill();
+  ctx.strokeStyle = 'rgba(185,200,204,0.15)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.textBaseline = 'alphabetic';
+  const sideRefs = tiny || (refs.length > 1 && ph < 68), legend = multi ? ser.map((q) => [q.n, C[q.c], 'line']) : [];
+  if (cfg.rug) legend.push(['inflow bursts', C.inflow, 'tick']);
+  if (sideRefs) for (const rf of refs) legend.push([(tiny && rf.sn ? rf.sn : rf.n) + ' ' + Math.round(src[rf.v || rf.k]), C[rf.c], 'dash']);
+  ctx.font = F(400, 11);
+  const room = r.x + r.w - 12 - legend.reduce((sum, q) => sum + ctx.measureText(q[0]).width + (q[2] === 'tick' ? 16 : 24), 0), title = r.w < 560 ? 'OVER TIME' : 'BEHAVIOR OVER TIME';
+  ctx.font = F(500, 11);
+  if (!legend.length || r.x + 16 + trackW(title, 1.5) + 14 <= room) { ctx.fillStyle = C.ink3; tracked(title, r.x + 16, ty, 1.5); }
+  ctx.font = F(400, 11); ctx.textAlign = 'right';
+  if (legend.length) {
+    let lx = r.x + r.w - 12;
+    for (let k = legend.length - 1; k >= 0; k--) {
+      const [name, col, kind] = legend[k], w = ctx.measureText(name).width;
+      ctx.fillStyle = C.ink2; ctx.fillText(name, lx, ty); lx -= w + 7;
+      if (kind === 'tick') { ctx.fillStyle = col; ctx.fillRect(lx - 3, ty - 9, 3, 9); lx -= 9; }
+      else { ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.setLineDash(kind === 'dash' ? [3, 3] : []); ctx.beginPath(); ctx.moveTo(lx - 10, ty - 3.5); ctx.lineTo(lx, ty - 3.5); ctx.stroke(); ctx.setLineDash([]); lx -= 17; }
+    }
+  } else ctx.fillText('last ' + win + ' s', r.x + r.w - 14, ty);
+  for (const val of [0, 50, 100]) {
+    const y = Math.round(f.y1 - (val / 100) * ph) + 0.5;
+    ctx.beginPath(); ctx.moveTo(f.x0, y); ctx.lineTo(f.x1, y);
+    ctx.strokeStyle = val === 0 ? 'rgba(185,200,204,0.3)' : 'rgba(185,200,204,0.11)'; ctx.stroke();
+    ctx.font = F(400, 11); ctx.fillStyle = C.ink3; ctx.textAlign = 'right'; ctx.fillText(String(val), f.x0 - 8, y + 3.5);
+  }
+  ctx.textAlign = 'left'; ctx.fillText('−' + win + ' s', f.x0, f.y1 + (tiny ? 13 : 15));
+  ctx.textAlign = 'right'; ctx.fillText('now', f.x1, f.y1 + (tiny ? 13 : 15)); ctx.textAlign = 'left';
+
+  ctx.save(); ctx.beginPath(); ctx.rect(f.x0 - 0.5, f.y0 - 6, pw + 1, ph + 6); ctx.clip();
+  ctx.font = F(400, 10.5);
+  const markLabels = [];
+  if (!small) {
+    const rows = [[], []], vis = src.marks.map((m) => ({ m, x: xOf(m.t) })).filter((q) => q.x >= f.x0 - 1);
+    for (const q of vis) { ctx.beginPath(); ctx.moveTo(Math.round(q.x) + 0.5, f.y0); ctx.lineTo(Math.round(q.x) + 0.5, f.y1); ctx.strokeStyle = 'rgba(147,166,171,0.45)'; ctx.lineWidth = 1; ctx.stroke(); }
+    // Newest mark first: it gets the top row. An older label that has no free row is left out.
+    for (let k = vis.length - 1; k >= 0; k--) {
+      const q = vis[k], w = ctx.measureText(q.m.label).width;
+      const x = q.x + w + 10 > f.x1 ? q.x - 5 - w : q.x + 5;
+      if (x < f.x0 + 2) continue;
+      const row = rows.findIndex((rw) => rw.every(([a, b]) => x + w + 8 < a || x > b + 8));
+      if (row < 0) continue;
+      rows[row].push([x, x + w]); markLabels.push([q.m.label, x, f.y0 + 11 + row * 13]);
+    }
+  }
+  if (cfg.rug) {
+    const bw = Math.max(2, (RAIN[1] / win) * pw);
+    ctx.fillStyle = rgba(C.inflow, 0.75);
+    for (const t of sim.rug) { const x = xOf(t); if (x > f.x0) ctx.fillRect(x - bw, f.y1 - 7, bw, 7); }
+  }
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const path = (key, close) => {
+    ctx.beginPath(); let first = true, sx = 0;
+    for (const p of h) {
+      const x = xOf(p.t); if (x < f.x0 - 2) continue;
+      const y = yOf(p[key]);
+      if (first) { ctx.moveTo(x, y); sx = x; first = false; } else ctx.lineTo(x, y);
+    }
+    if (close) { ctx.lineTo(f.x1, f.y1); ctx.lineTo(sx, f.y1); ctx.closePath(); }
+  };
+  const placed = [], labels = [];
+  ctx.font = F(400, 11);
+  refs.forEach((rf) => {
+    const key = rf.k, cv = rf.c;
+    ctx.setLineDash([4, 4]); path(key, false); ctx.strokeStyle = rgba(C[cv], 0.8); ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]);
+    if (sideRefs) return;
+    const val = src[rf.v || key], gy = yOf(val), gl = rf.n + ' ' + Math.round(val), gw = ctx.measureText(gl).width;
+    let lo = Infinity, hi = -Infinity;
+    for (let k = h.length - 1; k >= 0; k--) {
+      const x = xOf(h[k].t); if (x < f.x0) break; if (x > f.x0 + 18 + gw) continue;
+      for (const sr of ser) { const y = yOf(h[k][sr.k]); if (y < lo) lo = y; if (y > hi) hi = y; }
+    }
+    const inside = (y) => y - 9 >= f.y0 - 5 && y + 3 <= f.y1 + 1, busy = (y) => placed.some((q) => Math.abs(q - y) < 13), crossed = (y) => lo < y + 7 && hi > y - 13;
+    const opts = (gy > f.y0 + 30 ? [gy - 6, gy + 14] : [gy + 14, gy - 6]).filter(inside);
+    let ly = opts.find((y) => !busy(y) && !crossed(y)) ?? opts.find((y) => !busy(y));
+    if (ly === undefined) { ly = opts[0]; if (ly === undefined) return; for (let g = 0; g < 4 && busy(ly) && inside(ly + 13); g++) ly += 13; }
+    placed.push(ly); labels.push([gl, clamp(f.x0 + 6, f.x0, f.x1 - gw), ly, C[cv]]);
+  });
+  if (h.length > 1) {
+    ser.forEach((sr) => {
+      const key = sr.k, cv = sr.c;
+      const col = C[cv];
+      if (!multi) { path(key, true); ctx.fillStyle = rgba(col, 0.08); ctx.fill(); }
+      path(key, false); ctx.strokeStyle = multi ? C.surface : rgba(col, 0.2); ctx.lineWidth = 7; ctx.stroke();
+      path(key, false); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
+    });
+  }
+  ctx.font = F(400, 11); ctx.lineJoin = 'round';
+  ctx.font = F(400, 10.5);
+  for (const [ml, x, ly] of markLabels) { ctx.strokeStyle = rgba(C.surface, 0.92); ctx.lineWidth = 3.5; ctx.strokeText(ml, x, ly); ctx.fillStyle = C.ink3; ctx.fillText(ml, x, ly); }
+  ctx.font = F(400, 11);
+  for (const [gl, x, ly, col] of labels) { ctx.strokeStyle = rgba(C.surface, 0.9); ctx.lineWidth = 3; ctx.strokeText(gl, x, ly); ctx.fillStyle = col; ctx.fillText(gl, x, ly); }
+  ctx.restore();
+
+  const ends = ser.map((sr) => ({ y: yOf(src[sr.k]), ly: yOf(src[sr.k]), col: C[sr.c], val: src[sr.k] })).sort((p, q) => p.y - q.y);
+  for (let k = 1; k < ends.length; k++) ends[k].ly = Math.max(ends[k].ly, ends[k - 1].ly + 14);
+  for (const e of ends) {
+    ctx.beginPath(); ctx.arc(f.x1, e.y, multi ? 5.5 : 6, 0, TAU); ctx.fillStyle = C.surface; ctx.fill();
+    ctx.beginPath(); ctx.arc(f.x1, e.y, multi ? 3.5 : 4, 0, TAU); ctx.fillStyle = e.col; ctx.fill();
+    ctx.font = F(600, 12); ctx.fillStyle = C.ink; ctx.fillText(String(Math.round(e.val)), f.x1 + 11, e.ly + 4);
+  }
+
+  let hx = null, idx = null;
+  if (chart.cursor !== null && h.length) { idx = clamp(chart.cursor, 0, h.length - 1); hx = xOf(h[idx].t); }
+  else if (chart.hover !== null && h.length) {
+    hx = clamp(r.x + chart.hover, f.x0, f.x1);
+    const tt = src.t - ((f.x1 - hx) / pw) * win;
+    let best = 0; h.forEach((p, k) => { if (Math.abs(p.t - tt) < Math.abs(h[best].t - tt)) best = k; });
+    idx = best;
+  }
+  if (hx !== null) {
+    const p = h[idx], cx2 = clamp(xOf(p.t), f.x0, f.x1);
+    ctx.beginPath(); ctx.moveTo(Math.round(cx2) + 0.5, f.y0); ctx.lineTo(Math.round(cx2) + 0.5, f.y1); ctx.strokeStyle = 'rgba(238,244,244,0.45)'; ctx.lineWidth = 1; ctx.stroke();
+    const rows = ser.map((sr) => [C[sr.c], String(Math.round(p[sr.k])), sr.n, false]).concat(refs.map((rf) => [C[rf.c], String(Math.round(p[rf.k])), rf.n, true]));
+    for (const sf of [...ser, ...refs]) {
+      ctx.beginPath(); ctx.arc(cx2, yOf(p[sf.k]), 5.5, 0, TAU); ctx.fillStyle = C.surface; ctx.fill();
+      ctx.beginPath(); ctx.arc(cx2, yOf(p[sf.k]), 3.5, 0, TAU); ctx.fillStyle = C[sf.c]; ctx.fill();
+    }
+    const bw = 132, r0 = tiny ? 27 : 36, rs = tiny ? 15 : 21, bh = r0 + (rows.length - 1) * rs + (tiny ? 8 : 16);
+    const bx2 = cx2 + 14 + bw > f.x1 ? cx2 - 14 - bw : cx2 + 14, by = r.y + Math.min(tiny ? 2 : 26, Math.max(0, r.h - bh - 6));
+    rr(bx2, by, bw, bh, 8); ctx.fillStyle = '#09141a'; ctx.fill(); ctx.strokeStyle = 'rgba(185,200,204,0.22)'; ctx.lineWidth = 1; ctx.stroke();
+    const ago = src.t - p.t;
+    ctx.font = F(400, 11); ctx.fillStyle = C.ink3; ctx.fillText(ago < 0.05 ? 'now' : '−' + ago.toFixed(1) + ' s', bx2 + 12, by + (tiny ? 15 : 17));
+    rows.forEach(([col, val, name, dash], k) => {
+      const ry = by + r0 + k * rs;
+      ctx.lineCap = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.setLineDash(dash ? [3, 3] : []);
+      ctx.beginPath(); ctx.moveTo(bx2 + 12, ry); ctx.lineTo(bx2 + 22, ry); ctx.stroke(); ctx.setLineDash([]);
+      ctx.font = F(600, 13); ctx.fillStyle = dash ? C.ink2 : C.ink; ctx.fillText(val, bx2 + 28, ry + 4);
+      ctx.font = F(400, 11); ctx.fillStyle = C.ink3; ctx.fillText(name, bx2 + 28 + ctx.measureText(val).width + 6, ry + 4);
+    });
+  }
+  ctx.restore();
+}
+let tableT = 0, tableCfg = null;
+function updateTable(dt) {
+  tableT += dt;
+  const cfg = VIS[cur].ch;
+  if (tableT < 1 || !VIS[cur].chart || !cfg) return;
+  tableT = 0;
+  const src = chartSrc();
+  if (!src.hist.length) return;
+  const cols = cfg.s.concat(cfg.r || []);
+  if (tableCfg !== cfg) {
+    tableCfg = cfg;
+    const tr = document.createElement('tr');
+    for (const name of ['Seconds ago'].concat(cols.map((c) => c.n))) { const th = document.createElement('th'); th.scope = 'col'; th.textContent = name; tr.appendChild(th); }
+    el.head.replaceChildren(tr);
+    el.head.parentNode.parentNode.querySelector('caption').textContent = 'Behavior over time: ' + cols.map((c) => c.n).join(', ');
+  }
+  const rows = [];
+  for (let k = 12; k >= 0; k--) {
+    const p = src.hist[Math.max(0, src.hist.length - 1 - Math.round(k / SAMPLE))], tr = document.createElement('tr');
+    for (const cell of [k ? k + ' s ago' : 'now'].concat(cols.map((c) => p[c.k].toFixed(1)))) { const td = document.createElement('td'); td.textContent = cell; tr.appendChild(td); }
+    rows.push(tr);
+  }
+  el.rows.replaceChildren(...rows);
+}
+
+// ---------- atmosphere
+const FOG = [
+  { x: 0.05, y: 0.0, r: 0.6, c: '#1f8a90', a: 0.17, p: 0 },
+  { x: 0.96, y: 0.04, r: 0.55, c: '#3a4fa8', a: 0.14, p: 2.1 },
+  { x: 0.5, y: 0.52, r: 0.75, c: '#146a70', a: 0.06, p: 4 },
+  { x: 0.24, y: 0.96, r: 0.6, c: '#6b5420', a: 0.08, p: 1.2 },
+  { x: 0.9, y: 0.9, r: 0.55, c: '#2a8f7a', a: 0.1, p: 3.3 },
+];
+const motes = Array.from({ length: reduced ? 36 : 96 }, (_, i) => ({ x: hash(i * 2 + 1), y: hash(i * 2 + 2), r: 0.6 + hash(i * 4 + 3) * 1.3, sp: 0.006 + hash(i * 5 + 4) * 0.012, ph: hash(i * 7 + 5) * TAU }));
+function updateMotes(dt) {
+  const sea = !!VIS[cur].sea, dir = sea ? 0.5 : -1;
+  for (const m of motes) {
+    m.y += dir * m.sp * dt * (reduced ? 0.4 : 1);
+    if (m.y < -0.02 || m.y > 1.02) { m.y = sea ? -0.02 : 1.02; m.x = Math.random(); }
+  }
+}
+function drawMotes() {
+  additive(() => {
+    ctx.fillStyle = '#bfeee8';
+    for (const m of motes) {
+      ctx.globalAlpha = 0.42 * (0.45 + 0.55 * Math.sin(T * 0.9 + m.ph * 3));
+      ctx.beginPath(); ctx.arc(m.x * W + Math.sin(T * 0.21 + m.ph) * 9, m.y * H, m.r, 0, TAU); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  });
+}
+function drawFog() {
+  const fw = fog.width, fh = fog.height, m = Math.min(fw, fh);
+  fctx.setTransform(1, 0, 0, 1, 0, 0); fctx.globalCompositeOperation = 'source-over'; fctx.globalAlpha = 1;
+  fctx.fillStyle = baseGrad; fctx.fillRect(0, 0, fw, fh);
+  fctx.globalAlpha = 1 - 0.9 * v.stock; fctx.fillStyle = topGlow; fctx.fillRect(0, 0, fw, fh); fctx.globalAlpha = 1;
+  fctx.globalCompositeOperation = 'lighter';
+  for (const b of FOG) {
+    const x = (b.x + 0.06 * Math.sin(T * 0.031 + b.p)) * fw, y = (b.y + 0.04 * Math.cos(T * 0.026 + b.p * 1.7)) * fh, r = b.r * m;
+    fctx.globalAlpha = b.a * (0.85 + 0.15 * Math.sin(T * 0.05 + b.p));
+    fctx.drawImage(sprite(b.c, true), x - r, y - r, r * 2, r * 2);
+  }
+  ctx.drawImage(fog, 0, 0, W, H);
+}
+function drawGrain() {
+  if (!grainPattern) grainPattern = ctx.createPattern(grain, 'repeat');
+  if (!reduced && gframe % 2 === 0) grainOff = [Math.random() * 160, Math.random() * 160];
+  ctx.save();
+  ctx.globalAlpha = 0.055; ctx.globalCompositeOperation = 'overlay';
+  ctx.translate(-Math.floor(grainOff[0]), -Math.floor(grainOff[1]));
+  ctx.fillStyle = grainPattern; ctx.fillRect(0, 0, W + 160, H + 160);
+  ctx.restore();
+}
+function makeGrain() {
+  grain = document.createElement('canvas'); grain.width = grain.height = 160;
+  const g = grain.getContext('2d'), img = g.createImageData(160, 160), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const n = 128 + (Math.random() - 0.5) * 70; d[i] = d[i + 1] = d[i + 2] = n; d[i + 3] = 255; }
+  g.putImageData(img, 0, 0);
+}
+
+// ---------- frame
+let drag = null, press = null, gframe = 0;
+const MARK = { in: 'inflow', out: 'drain', goal: 'goal', delay: 'delay', growth: 'growth' };
+let QUALITY = [], qi = 0;
+const qWin = { n: 0, sum: 0, min: 1e9, t0: 0 }, qStart = performance.now() + 3000;
+// Lowers the drawing resolution one step when frames are skipped for more than a second.
+function autoQuality(now, prev) {
+  const d = now - prev, w = qWin;
+  if (now < qStart) return;
+  if (d > 250) { w.n = 0; w.sum = 0; w.min = 1e9; return; }
+  if (!w.n) w.t0 = now;
+  w.n++; w.sum += d; if (d < w.min) w.min = d;
+  if (w.n < 24 || now - w.t0 < 1200) return;
+  const avg = w.sum / w.n;
+  if (qi < QUALITY.length && (avg > 40 || (w.min >= 5 && avg > w.min * 1.3))) { qi++; resize(); }
+  w.n = 0; w.sum = 0; w.min = 1e9;
+}
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  QUALITY = [2, 1.5, 1, 0.75].filter((e) => e < DPR - 0.01 && e >= 0.75);
+  if (qi > QUALITY.length) qi = 0;
+  SCALE = qi ? QUALITY[qi - 1] : DPR;
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * SCALE); canvas.height = Math.round(H * SCALE);
+  canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+  fog.width = Math.max(4, Math.round(W * 0.2)); fog.height = Math.max(4, Math.round(H * 0.2));
+  const fw = fog.width, fh = fog.height;
+  baseGrad = fctx.createLinearGradient(0, 0, 0, fh);
+  baseGrad.addColorStop(0, '#081820'); baseGrad.addColorStop(0.5, '#06121a'); baseGrad.addColorStop(1, '#03080b');
+  topGlow = fctx.createRadialGradient(fw * 0.5, -fh * 0.1, 0, fw * 0.5, -fh * 0.1, Math.max(fw, fh) * 0.74);
+  topGlow.addColorStop(0, 'rgba(40,150,150,0.2)'); topGlow.addColorStop(1, 'rgba(40,150,150,0)');
+  vig = ctx.createRadialGradient(W * 0.5, H * 0.46, Math.min(W, H) * 0.36, W * 0.5, H * 0.46, Math.max(W, H) * 0.9);
+  vig.addColorStop(0, 'rgba(1,4,6,0)'); vig.addColorStop(1, 'rgba(1,4,6,0.55)');
+  grainPattern = null;
+  measure();
+}
+function render() {
+  ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  drawFog();
+  if (v.sea < 0.98) drawMotes();
+  if (v.hero > 0.01) drawRipples();
+  if (v.orbs > 0.01 || v.links > 0.01) drawOrbs();
+  if (v.sea > 0.01) drawSea();
+  if (v.stock > 0.01) drawDiagram();
+  drawScenes();
+  drawChart();
+  drawGrain();
+  ctx.fillStyle = vig; ctx.fillRect(0, 0, W, H);
+}
+function frame(now) {
+  autoQuality(now, last);
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; gframe++;
+  if (auto && SCENES[cur].dur && sceneT >= SCENES[cur].dur) go(cur + 1, false);
+  step(dt); render(); updateMotes(dt); updateTable(dt);
+  const d = SCENES[cur].dur, p = auto && d ? clamp(sceneT / d, 0, 1) : 0, ch = SCENES[cur].ch;
+  fills[cur].style.transform = 'scaleX(' + p.toFixed(3) + ')';
+  chapFills[ch].style.transform = 'scaleX(' + clamp((cur - chapStart[ch] + p) / (chapEnd[ch] - chapStart[ch]), 0, 1).toFixed(3) + ')';
+  requestAnimationFrame(frame);
+}
+
+// ---------- input
+canvas.addEventListener('pointerdown', (e) => {
+  const h = hitHandle(e.clientX, e.clientY);
+  if (h) {
+    drag = Object.assign({}, h, { y0: e.clientY, x0p: e.clientX }); canvas.setPointerCapture(e.pointerId); setAuto(false); touched = true;
+    if (MARK[h.kind]) mark(MARK[h.kind]); applyDrag(drag, e.clientX, e.clientY); canvas.style.cursor = 'grabbing';
+    scenePress(drag);
+  } else if (divable()) {
+    const m = VIS[cur].m;
+    drag = { kind: 'dive', from: m === 'nest' ? nz.target : m === 'lever' ? lv.target : depthTarget, y0: e.clientY };
+    if (m === 'lever') lv.hold = true;
+    canvas.setPointerCapture(e.pointerId); setAuto(false); touched = true;
+  }
+  press = { x: e.clientX, y: e.clientY, t: performance.now() };
+});
+canvas.addEventListener('pointermove', (e) => {
+  pointer.x = e.clientX; pointer.y = e.clientY; pointer.t = T;
+  if (drag) { applyDrag(drag, e.clientX, e.clientY); return; }
+  hover = hitHandle(e.clientX, e.clientY);
+  canvas.style.cursor = hover ? (hover.kind === 'leverGo' ? 'pointer' : 'grab') : divable() ? 'ns-resize' : 'default';
+});
+canvas.addEventListener('pointerup', (e) => {
+  if (drag) { sceneRelease(drag); drag = null; press = null; canvas.style.cursor = 'default'; return; }
+  if (press && !divable()) {
+    const dx = e.clientX - press.x, dy = e.clientY - press.y;
+    if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.5 && performance.now() - press.t < 700) go(cur + (dx < 0 ? 1 : -1), true);
+    else if (Math.hypot(dx, dy) < 10 && performance.now() - press.t < 450 && v.flock > 0.5) { setAuto(false); touched = true; startle(e.clientX, e.clientY); }
+  }
+  press = null;
+});
+canvas.addEventListener('pointercancel', () => { if (drag) sceneRelease(drag); drag = null; press = null; });
+canvas.addEventListener('pointerleave', () => { pointer.t = -9; });
+window.addEventListener('wheel', (e) => {
+  if (!divable() || v.sea + v.nest + v.lever < 0.5) return;
+  e.preventDefault(); setAuto(false); touched = true;
+  const d = (e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY) * 0.0035;
+  if (VIS[cur].m === 'nest') nz.target = clamp(nz.target + d, 0, 2);
+  else if (VIS[cur].m === 'lever') { lv.target = clamp(lv.target + d * 3.2, 0, LEVERS.length - 1); lv.snapAt = T + 0.4; }
+  else depthTarget = clamp(depthTarget + d, 0, 3);
+}, { passive: false });
+els.chart.addEventListener('pointermove', (e) => { chart.hover = e.clientX - R.chart.x; });
+els.chart.addEventListener('pointerleave', () => { chart.hover = null; });
+els.chart.addEventListener('focus', () => { chart.cursor = Math.max(0, chartSrc().hist.length - 1); });
+els.chart.addEventListener('blur', () => { chart.cursor = null; });
+window.addEventListener('keydown', (e) => {
+  if (e.target === els.chart && chartSrc().hist.length > 1 && VIS[cur].chart && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+    e.preventDefault();
+    const end = chartSrc().hist.length - 1, win = chartCfg().win || WINDOW;
+    if (chart.cursor === null) chart.cursor = end;
+    else if (e.key === 'ArrowLeft') chart.cursor = Math.max(0, chart.cursor - 10);
+    else if (e.key === 'ArrowRight') chart.cursor = Math.min(end, chart.cursor + 10);
+    else if (e.key === 'Home') chart.cursor = Math.max(0, end - Math.round(win / SAMPLE));
+    else chart.cursor = end;
+    return;
+  }
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && divable() && !e.target.closest('button')) {
+    const d = e.key === 'ArrowDown' ? 1 : -1, m = VIS[cur].m;
+    e.preventDefault(); setAuto(false); touched = true;
+    if (m === 'nest') nz.target = clamp(Math.round(nz.target) + d, 0, 2);
+    else if (m === 'lever') lv.target = clamp(Math.round(lv.target) + d, 0, LEVERS.length - 1);
+    else depthTarget = clamp(Math.round(depthTarget) + d, 0, 3);
+  }
+  else if (e.key === 'ArrowRight' || e.key === 'PageDown') { go(cur + 1, true); e.preventDefault(); }
+  else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { go(cur - 1, true); e.preventDefault(); }
+  else if (e.key === 'Home') { go(0, true); e.preventDefault(); }
+  else if (e.key === 'End') { go(SCENES.length - 1, true); e.preventDefault(); }
+  else if (e.key === ' ' && !e.target.closest('button')) {
+    if (auto) setAuto(false); else if (cur === SCENES.length - 1) replay(); else setAuto(true);
+    e.preventDefault();
+  }
+});
+el.next.addEventListener('click', () => go(cur + 1, true));
+el.prev.addEventListener('click', () => go(cur - 1, true));
+el.auto.addEventListener('click', () => { if (auto) setAuto(false); else if (cur === SCENES.length - 1) replay(); else setAuto(true); });
+function replay() { setAuto(true); go(0, false); }
+window.addEventListener('resize', resize);
+
+// ---------- start
+window.__primer = {
+  go: (i) => go(i, true),
+  setAuto,
+  state: () => ({ scene: cur, auto, scale: SCALE, level: sim.level, goal: sim.goal, inflow: sim.fin, outflow: sim.fout, delay: sim.delay, inStep: osc.r, depth, stage: { x: R.stage.x, y: R.stage.y, w: R.stage.w, h: R.stage.h }, valley: { u: +va.u.toFixed(3), v: +va.v.toFixed(3), res: +va.res.toFixed(3), n: va.n, tip: va.tip, hold: va.hold }, flock: { order: +fl.order.toFixed(3), on: fl.on.slice(), n: fl.birds.length, scare: +fl.scare.toFixed(2) }, nest: { z: +nz.z.toFixed(3), target: nz.target }, lever: { row: +lv.row.toFixed(2), target: +lv.target.toFixed(2), cam: +lv.cam.toFixed(1) }, zoo: { m: VIS[cur].m, t: +Z.t.toFixed(2), a: +Z.a.toFixed(1), b: +Z.b.toFixed(1), share: +zoo.share.toFixed(3), per: zoo.per, rule: +zoo.rule.toFixed(3), split: +zoo.split.toFixed(3), outA: zoo.outA, outB: zoo.outB, drag: zoo.drag }, causal: { k: cl.k, dev: cl.dev.map((d) => +d.toFixed(1)), pulses: cl.pulses.map((p) => [p.i, +p.amt.toFixed(1), +p.u.toFixed(2)]), run: +cl.run.toFixed(2), t: +sceneT.toFixed(2) } }),
+  tick: (sec, play) => {
+    for (let t = 0; t < sec; t += STEP) {
+      if (play && auto && SCENES[cur].dur && sceneT >= SCENES[cur].dur) go(cur + 1, false);
+      step(STEP);
+    }
+    render();
+  },
+};
+resize(); makeGrain(); buildBar();
+for (let i = 0; i < N; i++) { const t = orbTarget(i); orbs[i].x = t.x; orbs[i].y = t.y; }
+go(0, false);
+requestAnimationFrame((now) => { last = now; requestAnimationFrame(frame); });
+})();
+</script>
+</body>
+</html>

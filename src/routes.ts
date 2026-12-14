@@ -1,6 +1,6 @@
 import { examplePage, gallery } from "./examples";
 import type { Env } from "./index";
-import { read, readLink, publish } from "./handlers/publish";
+import { read, readLink, publish, upload } from "./handlers/publish";
 import { asset, view } from "./handlers/view";
 import { code, page } from "./core/ui";
 import { brand } from "./brand";
@@ -23,6 +23,14 @@ const schema = {
             type: "object",
             properties: { base64: { type: "string" } },
             required: ["base64"],
+          },
+          {
+            type: "object",
+            properties: {
+              sha256: { type: "string", pattern: "^[a-f0-9]{64}$" },
+              size: { type: "integer", minimum: 0 },
+            },
+            required: ["sha256", "size"],
           },
         ],
       },
@@ -68,7 +76,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
       req.method === "GET" &&
       ["/pdf.min.mjs", "/pdf.worker.min.mjs"].includes(path)
     ) {
-      const file = await env.PDF_ASSETS.fetch(req.url);
+      const file = await env.ASSETS.fetch(req.url);
       if (!file.ok) return missing();
       return new Response(file.body, {
         headers: {
@@ -106,7 +114,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
   if (!localPage && origin !== env.APP_ORIGIN) return missing();
   const markdown = req.headers.get("Accept")?.includes("text/markdown");
   const example = `curl -sS ${env.APP_ORIGIN}/v1/publish -H 'Content-Type: application/json' -d '{"files":{"index.html":"<h1>Hello, world!</h1>"}}'`;
-  const skill = `---\nname: ploplet\ndescription: Publish small UTF-8 files to an unlisted link.\n---\n# Ploplet\n\nUse only with permission. Anyone with the URL can read all files for 72 hours. Keep write_token and retry_key private. Share only url when status is ready. Use the complete returned link. Do not construct it from id.\n\n${example}\n\nLocal bootstrap supports ${limits.inline_bytes} bytes. Use the CLI for small images and PDFs. Staged uploads and claims are unavailable. For updates include id, write_token, expected_version and a fresh random retry_key.\n`;
+  const skill = `---\nname: ploplet\ndescription: Publish files to an unlisted link.\n---\n# Ploplet\n\nUse only with permission. Anyone with the URL can read all files for ${limits.hours} hours. Keep write_token and retry_key private. Share only url when status is ready. Use the complete returned link. Do not construct it from id.\n\n${example}\n\n## Larger files\n\nInline content is limited to ${limits.inline_bytes} bytes per request. A version can hold up to ${limits.files} files and ${limits.version_bytes / 1048576} MiB. Never print a large file into the request. If you can run commands, use the CLI or this flow:\n\n1. Describe each large file as {"sha256":"<hex digest>","size":<bytes>} in files. Send a random retry_key.\n2. The response has status pending and an uploads list. For each item run: curl -sS -T <file> <url>\n3. Send the same request again with the same retry_key. The response has status ready and the url.\n\nIf you cannot read local files, ask the user to run the CLI. For updates include id, write_token, expected_version and a fresh random retry_key. Claims are unavailable.\n`;
   if (req.method === "POST" && (path === "/v1/publish" || path === "/mcp")) {
     if (req.headers.has("Origin") && req.headers.get("Origin") !== origin)
       return missing();
@@ -140,7 +148,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
       {
         name: "ploplet_publish",
         description:
-          "Publish UTF-8 files via POST /v1/publish. Max 30720 bytes. No staged uploads yet. Keep write_token private.",
+          "Publish files via POST /v1/publish. Inline content max 30720 bytes. For larger files send { sha256, size }, PUT the bytes to each returned upload url, then repeat with the same retry_key. Keep write_token private.",
         inputSchema: schema,
         run,
       },
@@ -164,6 +172,11 @@ export async function route(req: Request, env: Env): Promise<Response> {
         },
       },
     ]);
+  }
+  if (req.method === "PUT" && path.startsWith("/v1/uploads/")) {
+    if (req.headers.has("Origin") && req.headers.get("Origin") !== origin)
+      return missing();
+    return upload(env, path.slice("/v1/uploads/".length), req);
   }
   if (req.method !== "GET") return error(405, "method", "Method unavailable.");
   if (path === "/" && !markdown)
@@ -230,7 +243,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
     return page(brand, {
       status: 404,
       title: "Link unavailable",
-      body: `<section class="wrap" style="max-width:640px;padding-block:12vh"><span class="eyebrow">Ploplet · 404</span><h1 style="font-size:clamp(38px,6vw,68px);margin:26px 0">This link is <em>unavailable.</em></h1><p class="lede">The link may have expired or been copied only in part. Check the full address or ask the sender for a fresh link.</p><div class="row" style="margin-top:30px"><a class="btn primary" href="/">Make a Plop</a><a class="btn secondary" href="/examples/rayuka">See an example</a></div></section>`,
+      body: `<section class="wrap"><p class="small muted">404</p><h1 style="margin-top:8px">This link is unavailable.</h1><p class="lede">The link may have expired or been copied only in part. Check the full address or ask the sender for a fresh link.</p><div class="row" style="margin-top:28px"><a class="btn primary" href="/">Make a Plop</a><a class="btn secondary" href="/examples/rayuka">See an example</a></div></section>`,
     });
   if (!row) return missing();
   if (match[4]) {
@@ -242,36 +255,19 @@ export async function route(req: Request, env: Env): Promise<Response> {
   return view(env, row, match[3] ?? (markdown ? "md" : ""));
 }
 
-const bars = [38, 62, 48, 80, 66, 92]
-  .map(
-    (h, i) => `<i style="height:${h}%;animation-delay:${2.5 + i * 0.07}s"></i>`,
-  )
-  .join("");
 const home = (prompt: string) => `
-<section class="wrap hero">
-  <div>
-    <div class="rise"><span class="eyebrow"><i class="dot"></i><b>${brand.verb}</b> from any agent</span></div>
-    <h1 class="rise" style="font-size:clamp(48px,7vw,96px);margin:26px 0 22px">One file.<br>One <em>live</em> link.</h1>
-    <p class="lede rise rise-2">Your agent made a report, a chart or a small site. Turn it into a link you can open on your phone or send to anyone.</p>
-    <div class="rise rise-2" style="margin-top:30px;max-width:560px">${code(prompt, "Paste this into your agent")}</div>
-    <p class="small muted rise rise-2" style="margin-top:12px">No account · Unlisted · ${limits.hours} hours<br>Anyone with the full link can read the files.</p>
-  </div>
-  <a class="scene" href="/examples/rayuka" aria-label="Open the weekly churn report example">
-    <div class="term">
-      <div class="term-bar"><i></i><i></i><i></i></div>
-      <p><span class="dim">you ›</span> <span class="type">Share the churn report</span></p>
-      <p class="later dim">agent · reads SKILL.md</p>
-      <p class="later later-2 ok">✓ <span class="hl">ploplet.xyz/rayuka…</span></p>
-    </div>
-    <div class="phone"><div class="screen">
-      <div class="addr">ploplet.xyz/rayuka…</div>
-      <span class="pill" style="align-self:flex-start;min-height:24px;font-size:12px"><i class="dot"></i>Example</span>
-      <h4>Weekly churn report</h4>
-      <div class="ln" style="width:92%"></div><div class="ln" style="width:74%"></div>
-      <div class="bars">${bars}</div>
-      <span class="sample-link">Open report ↗</span>
-    </div></div>
-  </a>
-</section>
-<section class="wrap"><h2 style="margin-bottom:20px">Explore a Plop</h2><div class="grid">${gallery}</div></section>
-<p class="wrap small muted" style="margin-top:24px">Update a Plop and readers see the changes at the same link. Publish up to ${limits.files} files and ${limits.inline_bytes / 1024} KB per request.</p>`;
+<section class="wrap">
+  <h1>Share a file from your agent with a single link.</h1>
+  <p class="lede">Your agent made a report, a chart or a small site. Publish it, then open it on your phone or send it to anyone.</p>
+  ${code(prompt, "Paste this into your agent")}
+  <p class="meta">No account · Unlisted · ${limits.hours} hours. Anyone with the full link can read the files.</p>
+  <h2>Examples</h2>
+  <ul class="list">${gallery}</ul>
+  <h2>How it works</h2>
+  <ol class="steps">
+    <li>Paste the prompt into your agent.</li>
+    <li>The agent reads the instructions and uploads your files.</li>
+    <li>You get a link. When the agent publishes again, readers see the update at the same link.</li>
+  </ol>
+  <p class="meta">Up to ${limits.files} files and ${limits.version_bytes / 1048576} MB per Plop.</p>
+</section>`;

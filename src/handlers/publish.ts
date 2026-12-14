@@ -70,12 +70,19 @@ export async function publish(
       "invalid_files",
       "Supply a map of relative paths to UTF-8 text or base64 objects for images and PDFs.",
     );
-  if (data.total > limits.inline_bytes)
+  if (data.inline > limits.inline_bytes)
     return error(
       413,
       "too_large",
-      "Inline limit is 30,720 bytes.",
-      "Reduce the bundle. Staged uploads are unavailable locally.",
+      "Inline content is limited to 30,720 bytes.",
+      "Send larger files as { sha256, size }, upload them, then repeat the request.",
+    );
+  if (data.total > limits.version_bytes)
+    return error(
+      413,
+      "too_large",
+      "A version is limited to 20 MiB.",
+      "Reduce the bundle.",
     );
   const paths = data.assets.map((a) => a.path);
   const md = paths.filter((p) => p.endsWith(".md"));
@@ -92,7 +99,9 @@ export async function publish(
     return error(400, "entry", "Specify an entry file from the bundle.");
   const name = title(input.title, entry);
   const manifest = JSON.stringify(data.assets);
-  const resource = current?.id ?? old?.id ?? crypto.randomUUID();
+  // A new Plop takes its id from the retry key, so the pending call and
+  // the commit after the uploads refer to the same storage prefix.
+  const resource = current?.id ?? old?.id ?? (await derivedId(key));
   const slug = current ? current.slug : old ? old.slug : newSlug();
   const token = current ? undefined : "plp_w_" + (await hash("write:" + key));
   const expires =
@@ -111,21 +120,53 @@ export async function publish(
         "Retry key already used for a different request.",
       );
   } else {
-    if (!current) {
-      const hour = Math.floor(Date.now() / 3600000);
-      const bucket = await hash(ip + ":" + hour);
-      const hits = await env.DB.prepare(
-        "INSERT INTO rate_buckets VALUES (?,1,?) ON CONFLICT(bucket) DO UPDATE SET hits=hits+1 RETURNING hits",
-      )
-        .bind(bucket, (hour + 1) * 3600000)
-        .first<number>("hits");
-      if (!hits || hits > limits.creates_per_hour)
-        return error(
-          429,
-          "limited",
-          "Creation limit reached.",
-          "Try again next hour.",
+    const absent = [];
+    for (const asset of data.staged) {
+      const head = await env.FILES.head(resource + "/" + asset.digest);
+      if (head?.size !== asset.size) absent.push(asset);
+    }
+    const staging = await env.DB.prepare(
+      "SELECT 1 FROM uploads WHERE id=? LIMIT 1",
+    )
+      .bind(resource)
+      .first();
+    if (!current && !staging && (await limited(env, ip)))
+      return error(
+        429,
+        "limited",
+        "Creation limit reached.",
+        "Try again next hour.",
+      );
+    if (absent.length) {
+      const until = Date.now() + limits.upload_hours * 3600000;
+      const uploads = [];
+      const statements = [];
+      for (const asset of absent) {
+        const ticket = await hash("upload:" + key + ":" + asset.digest);
+        statements.push(
+          env.DB.prepare(
+            "INSERT OR IGNORE INTO uploads VALUES(?,?,?,?,?)",
+          ).bind(await hash(ticket), resource, asset.digest, asset.size, until),
         );
+        uploads.push({
+          path: asset.path,
+          size: asset.size,
+          url: env.APP_ORIGIN + "/v1/uploads/" + ticket,
+        });
+      }
+      await env.DB.batch(statements);
+      return Response.json(
+        {
+          status: "pending",
+          code: "upload_required",
+          message: `Upload ${uploads.length} file${uploads.length === 1 ? "" : "s"}, then repeat this request.`,
+          next_action:
+            "PUT the raw bytes of each file to its url. Then send this request again with the same retry_key.",
+          retry_key: key,
+          uploads,
+        },
+        { status: 202, headers: { "Cache-Control": "no-store" } },
+      );
     }
     for (const [digest, body] of data.bodies)
       await env.FILES.put(resource + "/" + digest, body);
@@ -145,6 +186,9 @@ export async function publish(
         manifest,
         retry,
       ),
+    );
+    statements.push(
+      env.DB.prepare("DELETE FROM uploads WHERE id=?").bind(resource),
     );
     try {
       await env.DB.batch(statements);
@@ -170,6 +214,61 @@ export async function publish(
       expires_at: new Date(expires).toISOString(),
       write_token: token,
     },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}
+
+async function derivedId(key: string) {
+  const h = await hash("id:" + key);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+async function limited(env: Env, ip: string) {
+  const hour = Math.floor(Date.now() / 3600000);
+  const bucket = await hash(ip + ":" + hour);
+  const hits = await env.DB.prepare(
+    "INSERT INTO rate_buckets VALUES (?,1,?) ON CONFLICT(bucket) DO UPDATE SET hits=hits+1 RETURNING hits",
+  )
+    .bind(bucket, (hour + 1) * 3600000)
+    .first<number>("hits");
+  return !hits || hits > limits.creates_per_hour;
+}
+
+/** Stores the bytes for one staged file after checking size and digest. */
+export async function upload(env: Env, ticket: string, req: Request) {
+  if (!/^[a-f0-9]{64}$/.test(ticket)) return missing();
+  const row = await env.DB.prepare(
+    "SELECT id,digest,size FROM uploads WHERE token_hash=? AND expires>?",
+  )
+    .bind(await hash(ticket), Date.now())
+    .first<{ id: string; digest: string; size: number }>();
+  if (!row) return missing();
+  const declared = req.headers.get("Content-Length");
+  if (declared !== null && Number(declared) !== row.size)
+    return error(400, "size_mismatch", "Upload size does not match.");
+  const bytes = new Uint8Array(row.size);
+  let size = 0;
+  const reader = req.body?.getReader();
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (size + value.length > row.size)
+      return error(400, "size_mismatch", "Upload size does not match.");
+    bytes.set(value, size);
+    size += value.length;
+  }
+  if (size !== row.size)
+    return error(400, "size_mismatch", "Upload size does not match.");
+  if ((await hash(bytes)) !== row.digest)
+    return error(
+      400,
+      "digest_mismatch",
+      "Upload does not match its sha256.",
+      "Send the exact file bytes.",
+    );
+  await env.FILES.put(row.id + "/" + row.digest, bytes);
+  return Response.json(
+    { status: "uploaded", sha256: row.digest },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

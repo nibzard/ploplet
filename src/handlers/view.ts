@@ -1,4 +1,4 @@
-import { mediaType, media } from "../core/media";
+import { mediaType, media, video } from "../core/media";
 import { viewerPath } from "../core/links";
 import type { Env } from "../index";
 import type { Version } from "./publish";
@@ -60,6 +60,34 @@ export async function asset(
     (a) => a.path === path,
   );
   if (!file) return missing();
+  const type = mediaType(path);
+  if (
+    type?.startsWith("video/") &&
+    request.headers.get("Sec-Fetch-Dest") !== null &&
+    new URL(request.url).searchParams.get("download") !== "1"
+  ) {
+    const ranged = await env.FILES.get(row.id + "/" + file.digest, {
+      range: request.headers,
+    });
+    if (!ranged) return missing();
+    const range =
+      ranged.range && "offset" in ranged.range && request.headers.has("Range")
+        ? {
+            offset: ranged.range.offset ?? 0,
+            length:
+              ranged.range.length ?? file.size - (ranged.range.offset ?? 0),
+          }
+        : null;
+    return video(
+      ranged.body,
+      type,
+      file.size,
+      range,
+      request.headers.get("Sec-Fetch-Dest"),
+      request.url.split("?")[0],
+      env.APP_ORIGIN,
+    );
+  }
   const obj = await env.FILES.get(row.id + "/" + file.digest);
   if (!obj) return missing();
   if (new URL(request.url).searchParams.get("download") === "1") {
@@ -77,7 +105,6 @@ export async function asset(
       },
     });
   }
-  const type = mediaType(path);
   if (type)
     return media(
       await obj.arrayBuffer(),

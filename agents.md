@@ -43,6 +43,7 @@ Read the [shared account and publication contract](../letware/spec.md) before im
 
 Follow the [Letware design system](../letware/design.md). This product's accent is `#B93A14` persimmon. Keep brand values in `src/brand.ts`.
 
-* **Warm daylight light mode:** `#FBFBF9` canvas (`--bg`), `#FFFFFF` cards (`--card`), `#F4F1E9` soft chips (`--soft`), `#181715` ink (`--ink`), `#E6E2D8` warm borders (`--line`), plus one single committed AA-compliant accent color.
-* **Typography:** Serif display headings (`ui-serif, Georgia, serif`), humanist sans body (`system-ui, sans-serif`, never cold monospace chrome), and an **inline SVG vector wordmark** (zero external font requests, 100% CSP-immune).
+* **Plain document layout:** one 640 px text column. No landing-page hero, mockups or card grids. Hierarchy comes from type size and weight, not boxes.
+* **Neutral light and dark themes:** `light-dark()` tokens in `palette()` (`src/core/ui.ts`). Light is white with `#1c1c1c` ink; dark is `#111112` with `#ececec` ink. Users pick System, Light or Dark; `letware.theme` in localStorage stores the choice. Use the accent only for links and the mark.
+* **Typography:** one sans stack for everything (`-apple-system, "Segoe UI", Inter, Roboto, Arial`), monospace for prompts and code, and an **inline SVG mark** (zero external font requests). Do not lead with `system-ui`; on Linux it renders DejaVu Sans.
 * **UX discipline:** 44 × 44 px minimum interactive target size, load-triggered CSS transitions that end visible by default (`prefers-reduced-motion` safe), plain human language (no internal jargon or HTTP verbs in primary UI), and honest retention copy.

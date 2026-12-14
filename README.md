@@ -22,9 +22,21 @@ Run `npm run build && npm test && npm run lint`. Tests use SQLite and the local 
 
 ## Local scope
 
-Links work only on this computer. The bootstrap accepts up to 100 files and 30,720 decoded bytes per version. It keeps ten versions for up to 72 hours from creation. Reads enforce expiry even if scheduled cleanup has not run. The local database identifier is a placeholder.
+Links work only on this computer. A version holds up to 100 files and 20 MiB. One request carries at most 30,720 bytes of inline content. Larger files use staged uploads (see below). It keeps ten versions for up to 72 hours from creation. Reads enforce expiry even if scheduled cleanup has not run. The local database identifier is a placeholder.
 
-Before public deployment, implement staged uploads, abandoned-object cleanup, creator claims, Letware accounts, Polar billing, complete agent authorization, abuse controls and launch policies. Provision separate production origins and storage. The current development configuration is local only.
+Before public deployment, move staged uploads to presigned R2 URLs, and implement creator claims, Letware accounts, Polar billing, complete agent authorization, abuse controls and launch policies. Provision separate production origins and storage. The current development configuration is local only.
+
+## Staged uploads
+
+1. Send `POST /v1/publish` with a private `retry_key`. Describe each large file as `{ "sha256": "<hex>", "size": <bytes> }`.
+2. A `202` response has `status: "pending"` and an `uploads` list. Send each file's raw bytes with `PUT` to its `url`, for example `curl -T file <url>`. The server checks the size and the SHA-256 digest.
+3. Repeat the first request with the same `retry_key`. The response has `status: "ready"` and the link.
+
+`ploplet ./folder` runs all three steps. The Worker receives the bytes locally. In production the `url` can become a presigned R2 URL with no client change. Upload URLs expire after 24 hours. The hourly cron deletes bytes that no committed version uses. Apply `0003_uploads.sql` first.
+
+## Examples
+
+The three home page examples live in `public/examples/<key>/` and ship as static assets. `npm run assets` copies the PDF.js files into `public/`. The `dev`, `test` and `deploy` scripts run it first.
 
 ## Viewer links
 
@@ -39,4 +51,4 @@ Open a viewer link to see the artifact fill the viewport. The Ploplet button ope
 - Press `F` for browser full screen where available. Press `H` to hide the controls. Press `Esc` to dismiss the menu or restore the button.
 - Shortcuts apply while the viewer has focus. Embedded apps keep their own keyboard events. Use browser Back after hiding the controls on a touch screen.
 - Append `?clean=1` for a presentation with no button. Remove the parameter to restore the controls.
-- Use the command line for PNG, JPEG, GIF, WebP, AVIF or PDF files. It encodes each as a `{ "base64": "…" }` file value. The total limit is still 30,720 decoded bytes. Click an image to zoom. The local PDF.js reader renders up to 100 pages. Download the original for the complete file.
+- Use the command line for PNG, JPEG, GIF, WebP, AVIF, PDF, MP4 or WebM files. Small bundles go inline. Bundles over 30,720 bytes use staged uploads. Videos play with byte ranges. Click an image to zoom. The local PDF.js reader renders up to 100 pages. Download the original for the complete file.
