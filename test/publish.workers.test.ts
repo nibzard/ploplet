@@ -1,4 +1,5 @@
 import links from "../migrations/0002_links.sql?raw";
+import uploads from "../migrations/0003_uploads.sql?raw";
 import { env, SELF } from "cloudflare:test";
 import { beforeAll, test, expect } from "vitest";
 import sql from "../migrations/0001_publish.sql?raw";
@@ -12,7 +13,7 @@ const post = (input: unknown, path = "/v1/publish") =>
   });
 const files = { "index.html": "<h1>Hi</h1>", "a.css": "p{color:red}" };
 beforeAll(async () => {
-  for (const statement of (sql + links)
+  for (const statement of (sql + links + uploads)
     .split(";")
     .filter((s: string) => s.trim()))
     await env.DB.prepare(statement).run();
@@ -281,4 +282,76 @@ test("unavailable links show recovery only for HTML and generic cards for unlist
       ),
     ).toContain("application/json");
   }
+});
+
+const sha256 = async (bytes: Uint8Array) =>
+  Array.from(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
+    (b) => b.toString(16).padStart(2, "0"),
+  ).join("");
+
+test("staged uploads commit once, check bytes and serve video ranges", async () => {
+  const big = new TextEncoder().encode("<h1>Big</h1>" + "x".repeat(60000));
+  const clip = new Uint8Array(4096).map((_, i) => i % 251);
+  const input = {
+    files: {
+      "index.html": { sha256: await sha256(big), size: big.length },
+      "clip.mp4": { sha256: await sha256(clip), size: clip.length },
+      "a.css": "p{color:red}",
+    },
+    retry_key: crypto.randomUUID(),
+  };
+  expect(
+    (await post({ files: { "big.html": "x".repeat(40000) } })).status,
+  ).toBe(413);
+  const pending = await post(input);
+  expect(pending.status).toBe(202);
+  const plan = await pending.json();
+  expect(plan.status).toBe("pending");
+  expect(plan.url).toBeUndefined();
+  expect(plan.uploads.map((u: { path: string }) => u.path).sort()).toEqual([
+    "clip.mp4",
+    "index.html",
+  ]);
+  const again = await (await post(input)).json();
+  expect(again.uploads).toEqual(plan.uploads);
+  const target = (path: string) =>
+    plan.uploads.find((u: { path: string }) => u.path === path).url;
+  const put = (url: string, body: Uint8Array) =>
+    SELF.fetch(url, { method: "PUT", body });
+  expect((await put(target("index.html"), clip)).status).toBe(400);
+  const wrong = new Uint8Array(big);
+  wrong[0] = 0;
+  expect((await put(target("index.html"), wrong)).status).toBe(400);
+  expect((await put(target("index.html"), big)).status).toBe(200);
+  const partial = await (await post(input)).json();
+  expect(partial.uploads.map((u: { path: string }) => u.path)).toEqual([
+    "clip.mp4",
+  ]);
+  expect((await put(target("clip.mp4"), clip)).status).toBe(200);
+  const ready = await (await post(input)).json();
+  expect(ready.status).toBe("ready");
+  expect(await (await post(input)).json()).toEqual(ready);
+  expect((await put(target("clip.mp4"), clip)).status).toBe(404);
+  const slug = new URL(ready.url).pathname.slice(1);
+  const base = preview + "/v/" + slug + "/1/";
+  const html = await SELF.fetch(base + "index.html", {
+    headers: { "Sec-Fetch-Dest": "iframe" },
+  });
+  expect((await html.text()).length).toBe(big.length);
+  expect(html.headers.get("Content-Security-Policy")).toContain(
+    "media-src " + base,
+  );
+  const range = await SELF.fetch(base + "clip.mp4", {
+    headers: { "Sec-Fetch-Dest": "video", Range: "bytes=100-199" },
+  });
+  expect(range.status).toBe(206);
+  expect(range.headers.get("Content-Range")).toBe("bytes 100-199/4096");
+  expect(new Uint8Array(await range.arrayBuffer())).toEqual(
+    clip.slice(100, 200),
+  );
+  const player = await SELF.fetch(base + "clip.mp4", {
+    headers: { "Sec-Fetch-Dest": "iframe" },
+  });
+  expect(await player.text()).toContain("<video");
 });

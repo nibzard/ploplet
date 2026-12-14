@@ -3,7 +3,7 @@ import { route } from "./routes";
 import { error } from "./core/ax";
 
 export interface Env {
-  PDF_ASSETS: Fetcher;
+  ASSETS: Fetcher;
   APP_ORIGIN: string;
   PREVIEW_ORIGIN: string;
   DB: D1Database;
@@ -54,6 +54,23 @@ export default {
         await env.DB.prepare("DELETE FROM plops WHERE id=? AND expires<=?")
           .bind(id, now)
           .run();
+    }
+    // Abandoned uploads: delete bytes that no committed version references.
+    const stale = await env.DB.prepare(
+      "SELECT token_hash,id,digest FROM uploads WHERE expires<=? LIMIT 50",
+    )
+      .bind(now)
+      .all<{ token_hash: string; id: string; digest: string }>();
+    for (const { token_hash, id, digest } of stale.results) {
+      const kept = await env.DB.prepare(
+        "SELECT 1 FROM plop_versions WHERE id=? AND instr(manifest,?)>0 UNION ALL SELECT 1 FROM uploads WHERE id=? AND digest=? AND expires>? LIMIT 1",
+      )
+        .bind(id, `"digest":"${digest}"`, id, digest, now)
+        .first();
+      if (!kept) await env.FILES.delete(id + "/" + digest);
+      await env.DB.prepare("DELETE FROM uploads WHERE token_hash=?")
+        .bind(token_hash)
+        .run();
     }
     await env.DB.prepare("DELETE FROM rate_buckets WHERE expires<=?")
       .bind(now)

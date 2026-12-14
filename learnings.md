@@ -27,3 +27,28 @@ Keep the frame at viewport size and let each reader scroll internally. Keyboard 
 The [interface review](notes/ui-review.md) covers the homepage and mobile sharing menu. Test first-time readers with the controls collapsed.
 
 Local examples need to redirect from the preview hostname to the app. Keep example assets on the preview origin. See [manual checks](DOGFOODING.md).
+
+## 2026-12-14 · Home page redesign
+
+- Recoloring the landing-page template (big headline, fake terminal and
+  phone, card grid) did not fix it. The layout was the problem. The home
+  page is now one 640px text column: heading, prompt block, example list,
+  three steps.
+- Theme: `palette()` in `src/core/ui.ts` holds the `light-dark()` tokens.
+  Both the full pages and the standalone viewer use it. `data-theme` on
+  `<html>` overrides the system setting. `letware.theme` in localStorage
+  stores the choice. `#theme` is a button that cycles System, Light, Dark.
+- Do not put Ploplet on a blue accent. Passlet uses `#3D4DB0`, and the
+  footer dots then look the same. Ploplet stays `#B93A14`.
+- `system-ui` renders as DejaVu Sans on Linux. List named fonts first.
+- Local dev: example links go to `APP_ORIGIN` (127.0.0.1:8787). Test on
+  that origin, or localStorage looks lost between pages.
+- Open: generated previews (`src/core/preview.ts`) stay light. The
+  manual theme cannot reach the sandboxed iframe without postMessage.
+
+## 2026-12-14 · Staged uploads and examples
+
+- 30,720 bytes caps inline content only, because inline bytes are model output. Larger files use `{ sha256, size }` plus a `PUT` per file, then the same request again. The pending call returns the same upload URLs on repeat, because each URL derives from the retry key and digest.
+- A new Plop's id now derives from the retry key, so the pending call and the commit write under one R2 prefix.
+- Static examples share the `ASSETS` binding with PDF.js. `run_worker_first` keeps `public/` private; only the Worker serves it.
+- The `public/` PDF.js copies are build output. ESLint must ignore `public/`, or it reports thousands of errors in `pdf.min.mjs`.

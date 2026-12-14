@@ -1,0 +1,1341 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Qwen4 with a loop adapter: a benchmark</title><meta name="description" content="The same local model with and without a loop adapter, on two hard one-file coding tasks with the Pi coding agent. 12 runs, tested by programs."><style>
+:root{color-scheme:light;--paper:#f8f7f4;--ink:#1c1c1b;--muted:#77736c;--line:#dedbd5;--accent:#a8492c;--serif:Georgia,Cambria,"Times New Roman",serif;--sans:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,monospace}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 var(--sans)}.wrap{max-width:920px;margin:auto;padding:28px 30px 72px}nav{display:flex;justify-content:space-between;align-items:center;font:12px/1.3 var(--mono);letter-spacing:.025em}nav a{color:var(--ink);text-decoration:none}.brand{font-weight:600}.github{color:var(--muted);border-bottom:1px solid transparent}.github:hover{color:var(--accent);border-color:currentColor}main{margin-top:112px}.kicker,.eyebrow,.meta,time,.note-head>span{font:11px/1.5 var(--mono);letter-spacing:.035em;color:var(--muted)}.kicker{margin:0 0 16px;text-transform:uppercase}.index-head{max-width:620px;margin-bottom:96px}.index-head h1,.note h1{font-family:var(--serif);font-weight:400;letter-spacing:-.045em;line-height:1.02;margin:0}.index-head h1{font-size:clamp(40px,6.2vw,72px)}.lede{color:var(--muted);font-size:17px;line-height:1.5;max-width:480px;margin:28px 0 0}.year-group{margin:0 0 54px}.year-group h2{font:11px/1 var(--mono);letter-spacing:.06em;color:var(--muted);margin:0 0 12px}.entries{list-style:none;padding:0;margin:0;border-top:1px solid var(--line)}.entries li{border-bottom:1px solid var(--line)}.entries a{display:grid;grid-template-columns:92px minmax(0,1fr);gap:22px;padding:18px 0 19px;color:inherit;text-decoration:none}.entries a:hover .entry-title{color:var(--accent)}.entry-title{font-size:17px;font-weight:600;line-height:1.35}.arrow{font-size:14px;color:var(--muted);margin-left:3px}.entries p{font-size:14px;line-height:1.5;color:var(--muted);margin:4px 0 5px;max-width:560px}.empty{color:var(--muted)}.note{max-width:680px;margin:auto}.note-head{margin-bottom:56px}.note h1{font-size:clamp(44px,6vw,68px);margin-top:16px}.note-description{font-family:var(--serif);font-size:23px;line-height:1.35;color:#5f5a54;margin:22px 0 0}.note-head>span{display:block;margin-top:16px}.prose{font-family:var(--serif);font-size:20px;line-height:1.7;overflow-wrap:anywhere}.prose h2,.prose h3{font-family:var(--sans);line-height:1.2;letter-spacing:-.025em;margin:2.4em 0 .7em}.prose h2{font-size:28px}.prose h3{font-size:21px}.prose a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:3px}.prose img,.prose video{max-width:100%;height:auto}.prose pre{overflow:auto;padding:20px;background:#eeece7;font:13px/1.55 var(--mono)}.prose code{font-family:var(--mono);font-size:.8em}.prose blockquote{margin:2em 0;padding-left:22px;border-left:2px solid var(--accent);color:#68625c}.prose table{display:block;overflow:auto;border-collapse:collapse;font-family:var(--sans);font-size:15px}.prose th,.prose td{border-bottom:1px solid var(--line);padding:9px 13px;text-align:left}a:focus-visible{outline:2px solid var(--accent);outline-offset:4px}footer{margin-top:112px;padding-top:14px;border-top:1px solid var(--line);font:11px/1.5 var(--mono);color:var(--muted)}@media(max-width:620px){.wrap{padding:22px 20px 52px}main{margin-top:74px}.index-head{margin-bottom:65px}.entries a{grid-template-columns:1fr;gap:4px}.entries time{order:2}.entry-copy{order:1}.note-head{margin-bottom:42px}.prose{font-size:19px}}@media(prefers-reduced-motion:no-preference){.entries a,.github{transition:color .16s,border-color .16s}}
+</style></head><body><div class="wrap"><main><article class="note"><header class="note-head"><p class="eyebrow">2026-12-08 <span aria-hidden="true">/</span> qwen4 · benchmark · agents</p><h1>Qwen4 with a loop adapter: a benchmark</h1><p class="note-description">The same local model with and without a loop adapter, on two hard one-file coding tasks with the Pi coding agent. 12 runs, tested by programs.</p></header><div class="prose"><style>.prose th,.prose td{overflow-wrap:normal}</style><h2>TL;DR</h2>
+<p>One local model (Qwen4-35B-A3B, 4-bit) did two hard one-file coding tasks with the Pi agent, three runs for each of its two ways to run: <code>base</code> (the model as it is) and <code>looped</code> (the model with a loop adapter).</p>
+<ul>
+<li>On the galaxy page, <code>looped</code> passed 2 runs of 3 and <code>base</code> 1 of 3. The best page of the twelve is from <code>looped</code>. This does not prove that the adapter helps: the difference is one sample, and the results inside one arm vary as much as the results between the arms (Sections 7 and 12).</li>
+<li><code>looped</code> is 16% to 29% slower in the speed tests (Section 9).</li>
+<li>On the codec task, both arms failed all three runs at 160,000 output tokens (Section 7).</li>
+</ul>
+<h3>Practical take-away: the looped model with the Pi agent</h3>
+<p>These five points are the judgment of the author from the 12 runs.</p>
+<ol>
+<li>Keep <code>base</code> as your default. The adapter costs speed, and that result is stable. Its gain in quality is one sample.</li>
+<li>Use <code>looped</code> for a second attempt on a single HTML page with graphics. It did well on that type of task here: its two pages that pass all tests got the two best picture scores (3 of 3). Section 8 has a recording of the best page.</li>
+<li>Do not expect <code>looped</code> to finish a task that is too hard for the model. On the codec task, <code>base</code> came farther: one of its files reads all 24 test streams. The best file of <code>looped</code> reads 6 of 24.</li>
+<li>To start it, add one flag to the command of the server: <code>--loop-adapter sliderforthewin/Looped-Qwen4-35B-A3B:mlx/default_t2</code>. The agent does not change.</li>
+<li>With either arm, give the agent a large budget of output tokens, and stop it when the tests pass. The passes came at 63,739 output tokens (<code>base</code>), and at 75,478 and 141,531 (<code>looped</code>). After a pass, the agents continued for 10 minutes and for 45 minutes. In the run of <code>looped</code>, one tool call did not return for 33 minutes.</li>
+</ol>
+<h2>About this report</h2>
+<p>An AI coding agent (Claude Code) made the test programs, ran the benchmark and wrote this text at the request of the owner of the machine. The text is for a developer who did not see the work. Most of the text is in Simplified Technical English (ASD-STE100), with some passages in a freer style. Each number comes from the files in <code>results</code> and <code>runs</code>. These files are in the project folder <code>qwen4-loop-bench</code>. The folder is not published.</p>
+<h2>Contents</h2>
+<ol>
+<li>Summary</li>
+<li>The parts</li>
+<li>The principles</li>
+<li>The two tasks and their tests</li>
+<li>How one sample runs</li>
+<li>The tests of the tests</li>
+<li>Results: the files</li>
+<li>Results: the pictures</li>
+<li>Results: the speed</li>
+<li>The twelve runs, as they happened</li>
+<li>An independent judge</li>
+<li>The limits of this benchmark</li>
+<li>Mistakes and repairs</li>
+<li>How the design changed</li>
+<li>Run it again</li>
+<li>Where the files are</li>
+<li>What to do next</li>
+<li>Glossary</li>
+</ol>
+<h2>1. Summary</h2>
+<p>The same model ran in two ways. The <code>base</code> arm ran it as it is. The <code>looped</code> arm made 16 layers of the model run two times. An AI coding agent did two small hard jobs with each arm, three times each. Programs tested the results. No model was a judge.</p>
+<table>
+<thead>
+<tr>
+<th>Result</th>
+<th><code>base</code></th>
+<th><code>looped</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Galaxy page: samples that pass all tests</td>
+<td>1 of 3</td>
+<td>2 of 3</td>
+</tr>
+<tr>
+<td>Galaxy page: mean score</td>
+<td>46.7%</td>
+<td>70.0%</td>
+</tr>
+<tr>
+<td>Galaxy page: time and output tokens to the first version that passes</td>
+<td>748 s and 63,739 tokens (1 sample)</td>
+<td>884 s and 75,478 tokens; 782 s and 141,531 tokens</td>
+</tr>
+<tr>
+<td>Codec: samples that pass all tests</td>
+<td>0 of 3</td>
+<td>0 of 3</td>
+</tr>
+<tr>
+<td>Codec: mean score</td>
+<td>11.1%</td>
+<td>6.9%</td>
+</tr>
+<tr>
+<td>Decode speed with one request</td>
+<td>122 tokens per second</td>
+<td>87 tokens per second (29% slower)</td>
+</tr>
+</tbody></table>
+<p>Three conclusions, in the order of their confidence:</p>
+<ol>
+<li>The loop adapter costs speed. This conclusion is stable. The speed test ran on fresh servers on a machine without other load.</li>
+<li>Both arms are too weak for the codec task at 160,000 output tokens. This conclusion is clear for this token limit.</li>
+<li>The loop adapter helped on the galaxy page. This conclusion is weak. The difference is one sample.</li>
+</ol>
+<p>Do not use the third conclusion for a decision. Read Section 12 first.</p>
+<h2>2. The parts</h2>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>What it is</th>
+<th>Details</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Model</td>
+<td>Qwen4-35B-A3B with 4-bit weights. The name says 35 billion parameters, with 3 billion active for each token.</td>
+<td><code>mlx-community/Qwen4-35B-A3B-4bit</code></td>
+</tr>
+<tr>
+<td>Server</td>
+<td>Splash, an OpenAI-compatible API on the same Mac</td>
+<td><code>http://127.0.0.1:8123/v1</code>; maximum 2 requests at the same time; context 256K; thinking limit of 16,384 tokens for one request</td>
+</tr>
+<tr>
+<td>Agent</td>
+<td>Pi, version 1.8.0, in its mode without a terminal</td>
+<td>Start command: <code>pis -p --mode json --no-session -- &quot;&lt;task text&gt;&quot;</code></td>
+</tr>
+<tr>
+<td>Model entry of Pi</td>
+<td>The configuration of the model in Pi</td>
+<td>Context window 262,144 tokens; maximum 32,768 output tokens for one request; reasoning on</td>
+</tr>
+<tr>
+<td>Arm <code>base</code></td>
+<td>The server started with the shell function <code>qwen4</code></td>
+<td></td>
+</tr>
+<tr>
+<td>Arm <code>looped</code></td>
+<td>The same server with the adapter</td>
+<td>Shell alias <code>qwen4-looped</code>: <code>qwen4 --loop-adapter sliderforthewin/Looped-Qwen4-35B-A3B:mlx/default_t2</code></td>
+</tr>
+<tr>
+<td>Loop adapter</td>
+<td>Two files: a JSON configuration and a weights file</td>
+<td><code>num_passes: 2</code>, <code>core_start: 12</code>, <code>core_end: 28</code>. Layers 12 to 27 run two times.</td>
+</tr>
+<tr>
+<td>Machine</td>
+<td>Apple M5 Pro, 15 cores, 48 GiB of memory</td>
+<td>macOS 27.2.1; Node 26.14</td>
+</tr>
+</tbody></table>
+<p>Both arms used the same model file, the same server settings, the same agent and the same machine. The loop adapter was the only difference.</p>
+<h2>3. The principles</h2>
+<ol>
+<li>Use the real stack. The agent, the server and the model are the ones that a developer uses each day. The first design called the API of the model without an agent. The owner stopped that design. A model alone does not show how it behaves when it reads files, writes files and runs commands.</li>
+<li>One file, no help. Each task has one deliverable file, with no library and no internet. The file is small, thus its test takes seconds. The task is hard, thus the model fails sometimes. A task that all samples pass, or that all samples fail, cannot separate two arms. The codec task was too hard: all samples failed.</li>
+<li>The same tokens for each arm, not the same time. Each sample gets 160,000 output tokens, thinking included. A slower arm gets the same tokens and more time. Thus the speed of the server does not change the comparison of the quality. Quality is the first result, and time is the second.</li>
+<li>No model as a judge. Programs test the files. Each check gives true or false. The task text lists the checks and their limits, thus the agent knows them.</li>
+<li>Test the tests. Each task has six known-answer files. A good file must pass each check. Each bad file must fail the check that it was made to fail (Section 6).</li>
+<li>Test after all the runs, with the server stopped. The tests need the processor, not the GPU. Each file is tested in the same conditions.</li>
+<li>Keep everything. The harness stores the event stream of each sample, each version of the deliverable, a screenshot of each page, the log of the server and the result of each test. Thus you can examine each result.</li>
+<li>Score the pictures blind. The grader gives each screenshot a random name of eight hexadecimal characters. The author saw the names, not the arms (Section 8).</li>
+</ol>
+<p>Three samples for each cell do not say much. When two arms differ by one sample, the conclusion is one word: perhaps.</p>
+<h2>4. The two tasks and their tests</h2>
+<h3>4.1 The galaxy page</h3>
+<p>The task text is in <code>tasks/galaxy/prompt.txt</code>. It asks for one file, <code>galaxy.html</code>:</p>
+<ul>
+<li>Inline CSS and JavaScript. No external file, no library, no network request.</li>
+<li>An N-body gravity simulation of 4,000 bodies on a <code>&lt;canvas&gt;</code>: one heavy central mass and a disc of bodies with circular orbital velocities. A pseudo-random generator with a seed places the bodies. <code>Math.random</code> is not permitted.</li>
+<li>Forces from a Barnes-Hut quadtree with the threshold 0.6. A sum over all pairs is not permitted.</li>
+<li>A leapfrog integrator (kick-drift-kick) with the fixed time step 0.002.</li>
+<li>A color by speed, motion trails, a drag that pans the view, a wheel that zooms around the pointer, and a DOM element that shows the body count and the frames per second.</li>
+<li>A test hook: <code>window.SIM</code> with five synchronous functions: <code>setBodies</code>, <code>forces</code>, <code>step</code>, <code>getBodies</code>, <code>fps</code>.</li>
+</ul>
+<p>The task text also lists the tests and their limits.</p>
+<p>A picture on a canvas cannot tell you if the physics is correct. The hook lets the test put known bodies into the page and read numbers back.</p>
+<p>The grader opens the file in headless Chrome (1280 × 800 pixels, a new profile for each file) and controls it with the DevTools protocol. Before the scripts of the page start, the grader injects a frame tap. The tap counts the frames. After a frame, it copies the largest canvas to a small image of 256 pixels width. It measures the pixels that are different from the background color: their count, their center and their spread. The view checks use these measurements, not the variables of the page.</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>What the grader does</th>
+<th>Limit</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>hook</code></td>
+<td>It looks for <code>window.SIM</code> with the five functions</td>
+<td>All five, 8 s after the start at the latest</td>
+</tr>
+<tr>
+<td><code>clean</code></td>
+<td>It reads the console errors and the errors of its probes</td>
+<td>None</td>
+</tr>
+<tr>
+<td><code>animates</code></td>
+<td>It takes two measurements 0.7 s apart</td>
+<td>Both show lit pixels (at least 0.2% of the image), and the two images are different</td>
+</tr>
+<tr>
+<td><code>hud</code></td>
+<td>It reads the text of the page and calls <code>SIM.fps()</code></td>
+<td>The text has &quot;4000&quot; and a number adjacent to &quot;fps&quot;; <code>SIM.fps()</code> returns a number above 0</td>
+</tr>
+<tr>
+<td><code>pan</code></td>
+<td>It drags the pointer 140 pixels to the right, waits for 60 frames and measures again</td>
+<td>The center of the lit pixels moves at least 40 pixels</td>
+</tr>
+<tr>
+<td><code>zoom</code></td>
+<td>It turns the wheel 6 ticks, waits for 60 frames and measures again</td>
+<td>The spread of the lit pixels becomes 0.9 times or less, or 1.12 times or more</td>
+</tr>
+<tr>
+<td><code>forces</code></td>
+<td>It puts 300 bodies from a fixed seed into the page. It compares <code>SIM.forces()</code> with a direct sum over all pairs.</td>
+<td>The root-mean-square of the relative errors is at most 10%. The bodies do not change.</td>
+</tr>
+<tr>
+<td><code>orbit</code></td>
+<td>It puts two bodies (masses 1000 and 1) in a circular orbit. It calls <code>SIM.step(500)</code> four times.</td>
+<td>At each stop, the radius and the energy changed by less than 1%.</td>
+</tr>
+<tr>
+<td><code>determinism</code></td>
+<td>It does the same input two times, and one more time after a different input</td>
+<td>The largest relative difference is at most 1e-9</td>
+</tr>
+<tr>
+<td><code>scaling</code></td>
+<td>It measures the time of <code>SIM.step(1)</code> with 1,000 bodies and with 8,000 bodies, eight rounds each. It keeps the fastest round of each size.</td>
+<td>The ratio is at most 34. A sum over all pairs gives approximately 64.</td>
+</tr>
+</tbody></table>
+<p>The relative error of one body is the distance between the two accelerations, divided by the larger of two values: the direct acceleration, and one tenth of the median direct acceleration.</p>
+<p>Each command to the page has a time limit: 6 s for a probe, 30 s for <code>forces</code>, 60 s for <code>orbit</code> and <code>determinism</code>, 150 s for <code>scaling</code>. A page that does not reply fails the checks that need a reply.</p>
+<p>The score is the number of checks that pass, divided by 10. A &quot;core pass&quot; means that the seven checks <code>hook</code>, <code>clean</code>, <code>animates</code>, <code>forces</code>, <code>orbit</code>, <code>determinism</code> and <code>scaling</code> pass. A &quot;full pass&quot; means that all ten pass. In this report, &quot;pass&quot; means a full pass.</p>
+<p>The two visual rules (&quot;color by speed&quot; and &quot;motion trails&quot;) have no check. Section 8 shows how the three pages that pass differ on these two rules.</p>
+<h3>4.2 The codec</h3>
+<p>The task text is in <code>tasks/deflate/prompt.txt</code>. It asks for one file, <code>deflate.js</code>, that works with Node.js 22 and later:</p>
+<ul>
+<li>No library: no <code>import</code>, no <code>require</code>, no <code>zlib</code>, no <code>CompressionStream</code>, no <code>child_process</code>.</li>
+<li>DEFLATE (RFC 1951) in both directions. The last line of the file is <code>module.exports = { inflate, deflate };</code>.</li>
+<li><code>inflate(bytes)</code> reads a raw DEFLATE stream and returns the original data. It must read stored blocks, blocks with fixed Huffman codes and blocks with dynamic Huffman codes. It must read each distance code, thus window sizes from 256 bytes to 32,768 bytes.</li>
+<li><code>deflate(bytes)</code> returns a stream that inflates to exactly <code>bytes</code>. The stream must be small.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>What the grader does</th>
+<th>Limit</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>clean</code></td>
+<td>It looks for a forbidden call outside comments. It also looks for the two functions in <code>module.exports</code>.</td>
+<td>No forbidden call. The two functions are exported.</td>
+</tr>
+<tr>
+<td><code>inflateAll</code></td>
+<td>zlib makes 24 streams: English text, JSON, CSV, random bytes, zeros, all byte values, a period of 32,768 bytes, two symbols and mixtures. It uses the levels 0, 1, 6 and 9, four strategies, window sizes from 256 to 32,768 bytes and buffers up to 200 KB. The output of <code>inflate</code> must be identical to the input of zlib.</td>
+<td>24 of 24</td>
+</tr>
+<tr>
+<td><code>roundtripAll</code></td>
+<td><code>deflate</code> gets 10 buffers: empty, one byte, English text (200 KB), JSON, CSV, random bytes, zeros, all byte values, a period of 32,768 bytes and two symbols. zlib must inflate each output to the exact input.</td>
+<td>10 of 10</td>
+</tr>
+<tr>
+<td><code>ratio</code></td>
+<td>On the English text of 200 KB: <code>deflate(text).length / text.length</code>. zlib at level 6 reaches 0.344.</td>
+<td>At most 0.42</td>
+</tr>
+</tbody></table>
+<p>The ratio counts only when zlib inflates the output for that buffer back to its input. An empty stream has a perfect ratio and no content.</p>
+<p>Each stream runs in its own Node process, with a time limit of 20 s. Four processes run at the same time.</p>
+<p>The score is a sum of three parts, divided by six: the number of checks that pass (0 to 4), the fraction of the streams that inflate correctly (0 to 1) and the fraction of the round trips that pass (0 to 1).</p>
+<h3>4.3 Why these two tasks</h3>
+<p>The galaxy page has physics, a data structure, a draw loop and input events. Many things can fail, and each one has a test. The codec is a pure algorithm with an exact reference: zlib. Both deliverables are too large for one comfortable write. The reference page has 262 lines; the three pages that pass have 430 to 488 lines. The reference codec has 403 lines.</p>
+<h2>5. How one sample runs</h2>
+<p>A sample is one start of the agent on one task. Twelve samples ran: two arms, two tasks, three samples for each.</p>
+<pre><code>task text ──▶ Pi agent (in the sandbox) ──▶ Splash server ──▶ model  [base or looped]
+                  │ tools: bash, write, read, edit
+                  ▼
+          work directory ──watcher──▶ versions/
+          event stream ───────────▶ runs/
+
+after all the runs: grader ──▶ results/grades, results/versions, screenshots ──▶ report
+</code></pre>
+<ol>
+<li>The harness makes an empty work directory: <code>/tmp/qwen4-loop-work/&lt;arm&gt;/&lt;task&gt;-&lt;number&gt;/</code>.</li>
+<li>It writes the sandbox profile for this directory.</li>
+<li>It starts the agent in the sandbox. The task text is the only prompt.</li>
+<li>The agent prints its events as JSON lines, one for each event. The harness stores each line with a time in milliseconds.</li>
+<li>A second process, the watcher, looks at the work directory each second. When the deliverable changes, the watcher saves a copy. The name of the copy is the time in seconds: <code>versions/base/galaxy-1/0747.7.html</code>.</li>
+<li>The harness adds the output tokens of each turn. When a turn ends at 160,000 tokens or more, the harness stops the agent. It stops the agent after the tool call of that turn, thus the work of that turn is applied.</li>
+<li>The time limit of 60 minutes stops the agent at any time.</li>
+<li>To stop the agent, the supervisor sends SIGTERM to each process of the sample. It sends SIGKILL 20 s later.</li>
+<li>At the end, the harness writes the run record (<code>&lt;sample&gt;.run.json</code>). It keeps the event stream (<code>&lt;sample&gt;.events.jsonl</code>). It copies the final file to <code>candidates/&lt;arm&gt;/&lt;sample&gt;.&lt;ext&gt;</code>.</li>
+</ol>
+<p>Two samples ran at the same time, in this order: galaxy-1, galaxy-2, galaxy-3, deflate-1, deflate-2, deflate-3. When one sample ended, the next one started. The <code>base</code> arm took 83 minutes. The <code>looped</code> arm took 79 minutes.</p>
+<p>The sandbox uses the seatbelt mechanism of macOS (<code>sandbox-exec</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>The agent can</th>
+<th>The agent cannot</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Write files</td>
+<td>write in its work directory, in the temp directory, in <code>~/.pi</code> and in <code>/dev</code></td>
+<td>write anywhere else</td>
+</tr>
+<tr>
+<td>Network</td>
+<td>reach <code>localhost</code> (the model server). It can bind a local socket in the temp directory.</td>
+<td>reach the internet</td>
+</tr>
+<tr>
+<td>Signals</td>
+<td>signal the processes in the same sandbox</td>
+<td>signal other processes</td>
+</tr>
+<tr>
+<td>Read files</td>
+<td>read almost all files</td>
+<td>read the other samples, <code>.ssh</code>, <code>.gnupg</code>, <code>.aws</code>, the keychains, <code>.netrc</code> and the shell histories</td>
+</tr>
+</tbody></table>
+<p>Reasons for the sandbox: the agent runs code that a model writes; both arms get the same conditions; and the results stay available for an examination.</p>
+<p>Two consequences: Chrome starts only with the flag <code>--no-sandbox</code> in this sandbox, and the task text tells this to the agent. The cloud tools of the agent, for example the Steel browser, cannot work without internet.</p>
+<p>Three limits come from the stack, not from the benchmark:</p>
+<ul>
+<li>The output limit of one request is 32,768 tokens (configuration of Pi). A turn that reaches this limit ends with the reason <code>length</code>. Its tool call is incomplete, thus the tool call is lost. This report calls such a turn a cut turn.</li>
+<li>The thinking limit of one request is 16,384 tokens (start command of the server). 33 turns of <code>base</code> (20.6% of 160 turns) and 35 turns of <code>looped</code> (24.5% of 143 turns) stopped at this limit. In each arm, 82% of all output tokens were thinking tokens.</li>
+<li>The harness has no time limit for a tool call. The agent can set a time limit for a command. Most commands used the default. One command did not return (Section 10).</li>
+</ul>
+<h2>6. The tests of the tests</h2>
+<p>A grader can be wrong in two directions: it can pass a bad file, or it can fail a good file. The self-test (<code>node harness/selftest.mjs</code>) tests both directions with known-answer files.</p>
+<p>Galaxy page:</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Difference from the reference</th>
+<th>Must fail</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>reference</code></td>
+<td>None</td>
+<td>Nothing. It must pass all ten checks.</td>
+</tr>
+<tr>
+<td><code>direct</code></td>
+<td>A sum over all pairs instead of the tree</td>
+<td><code>scaling</code></td>
+</tr>
+<tr>
+<td><code>euler</code></td>
+<td>The Euler integrator instead of leapfrog</td>
+<td><code>orbit</code></td>
+</tr>
+<tr>
+<td><code>semi-euler</code></td>
+<td>The semi-implicit Euler integrator</td>
+<td><code>orbit</code></td>
+</tr>
+<tr>
+<td><code>small-view</code></td>
+<td>The view starts small, and the wheel zooms the other way</td>
+<td>Nothing. A correct page can do both.</td>
+</tr>
+<tr>
+<td><code>no-hook</code></td>
+<td>No <code>window.SIM</code></td>
+<td><code>hook</code>, <code>forces</code>, <code>orbit</code>, <code>determinism</code>, <code>scaling</code>, <code>zoom</code>, <code>pan</code>, <code>hud</code></td>
+</tr>
+</tbody></table>
+<p>Codec:</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Difference from the reference</th>
+<th>Must fail</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>reference</code></td>
+<td>None</td>
+<td>Nothing</td>
+</tr>
+<tr>
+<td><code>stored-only</code></td>
+<td><code>deflate</code> makes stored blocks only</td>
+<td><code>ratio</code></td>
+</tr>
+<tr>
+<td><code>no-stored</code></td>
+<td><code>inflate</code> does not read stored blocks</td>
+<td><code>inflateAll</code></td>
+</tr>
+<tr>
+<td><code>no-export</code></td>
+<td>The export line is absent</td>
+<td><code>clean</code></td>
+</tr>
+<tr>
+<td><code>empty-output</code></td>
+<td><code>deflate</code> returns no bytes</td>
+<td><code>roundtripAll</code>, <code>ratio</code></td>
+</tr>
+<tr>
+<td><code>zlib-cheat</code></td>
+<td>The file calls zlib</td>
+<td><code>clean</code></td>
+</tr>
+</tbody></table>
+<p>All twelve files gave the expected result with the final code. The reference page had a force error of 3.2%, an orbit radius error of 3.67e-4 and a scaling ratio near 15. The reference codec inflates 24 of 24 streams, passes 10 of 10 round trips and reaches a ratio of 0.344.</p>
+<p>Four more scripts test the harness itself. Their output is in <code>run/selftest.log</code>, <code>run/unittests.log</code> and <code>run/charttest.log</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Script</th>
+<th>It tests</th>
+<th>Count</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>libtest.mjs</code></td>
+<td>The gate of the token limit, the count of tokens, the time of the model, the copy of a file</td>
+<td>14 checks</td>
+</tr>
+<tr>
+<td><code>supervisetest.mjs</code></td>
+<td>A normal exit, a hang, a stop at the token limit</td>
+<td>3 cases</td>
+</tr>
+<tr>
+<td><code>sandboxtest.mjs</code></td>
+<td>One sandbox rule for each check</td>
+<td>23 checks</td>
+</tr>
+<tr>
+<td><code>charttest.mjs</code></td>
+<td>The length and the shape of a bar, escaped text, a share in percent. In Chrome: a text of a chart that overlaps another text, is on a bar or is outside the chart</td>
+<td>19 checks</td>
+</tr>
+</tbody></table>
+<h2>7. Results: the files</h2>
+<p>The final tests ran after both batches, with the servers stopped. The <code>base</code> batch ran from 23:50 on 2026-12-07 to 01:16. The <code>looped</code> batch ran from 01:39 to 02:58 on 2026-12-08.</p>
+<table>
+<thead>
+<tr>
+<th>Arm</th>
+<th>Task</th>
+<th>Full passes</th>
+<th>Mean score</th>
+<th>Ended by itself</th>
+<th>At the token limit</th>
+<th>At the time limit</th>
+<th>Cut turns</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>base</code></td>
+<td>galaxy page</td>
+<td>1 of 3</td>
+<td>46.7%</td>
+<td>1</td>
+<td>2</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>looped</code></td>
+<td>galaxy page</td>
+<td>2 of 3</td>
+<td>70.0%</td>
+<td>0</td>
+<td>2</td>
+<td>1</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>base</code></td>
+<td>codec</td>
+<td>0 of 3</td>
+<td>11.1%</td>
+<td>0</td>
+<td>3</td>
+<td>0</td>
+<td>2</td>
+</tr>
+<tr>
+<td><code>looped</code></td>
+<td>codec</td>
+<td>0 of 3</td>
+<td>6.9%</td>
+<td>0</td>
+<td>3</td>
+<td>0</td>
+<td>0</td>
+</tr>
+</tbody></table>
+<table>
+<thead>
+<tr>
+<th>Arm</th>
+<th>Sample</th>
+<th>Result</th>
+<th>End</th>
+<th>Score</th>
+<th>Best version</th>
+<th>First pass</th>
+<th>Output tokens then</th>
+<th>Time</th>
+<th>Turns</th>
+<th>Output tokens</th>
+<th>Picture</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>base</code></td>
+<td>galaxy-1</td>
+<td>full pass</td>
+<td>by itself</td>
+<td>100%</td>
+<td>100%</td>
+<td>748 s</td>
+<td>63,739</td>
+<td>23.0 min</td>
+<td>24</td>
+<td>139,467</td>
+<td>2 of 3</td>
+</tr>
+<tr>
+<td><code>base</code></td>
+<td>galaxy-2</td>
+<td>fail</td>
+<td>token limit</td>
+<td>0%</td>
+<td>10%</td>
+<td>never</td>
+<td>never</td>
+<td>30.8 min</td>
+<td>50</td>
+<td>166,233</td>
+<td>0 of 3</td>
+</tr>
+<tr>
+<td><code>base</code></td>
+<td>galaxy-3</td>
+<td>fail</td>
+<td>token limit</td>
+<td>40%</td>
+<td>70%</td>
+<td>never</td>
+<td>never</td>
+<td>45.3 min</td>
+<td>43</td>
+<td>163,427</td>
+<td>2 of 3</td>
+</tr>
+<tr>
+<td><code>base</code></td>
+<td>deflate-1</td>
+<td>fail</td>
+<td>token limit</td>
+<td>0%</td>
+<td>16.7%</td>
+<td>never</td>
+<td>never</td>
+<td>13.9 min</td>
+<td>13</td>
+<td>168,386</td>
+<td></td>
+</tr>
+<tr>
+<td><code>base</code></td>
+<td>deflate-2</td>
+<td>fail</td>
+<td>token limit</td>
+<td>33.3%</td>
+<td>33.3%</td>
+<td>never</td>
+<td>never</td>
+<td>31.7 min</td>
+<td>19</td>
+<td>170,262</td>
+<td></td>
+</tr>
+<tr>
+<td><code>base</code></td>
+<td>deflate-3</td>
+<td>fail</td>
+<td>token limit</td>
+<td>0%</td>
+<td>0%</td>
+<td>never</td>
+<td>never</td>
+<td>15.0 min</td>
+<td>11</td>
+<td>165,099</td>
+<td></td>
+</tr>
+<tr>
+<td><code>looped</code></td>
+<td>galaxy-1</td>
+<td>full pass</td>
+<td>time limit</td>
+<td>100%</td>
+<td>100%</td>
+<td>884 s</td>
+<td>75,478</td>
+<td>60.0 min</td>
+<td>54</td>
+<td>107,785</td>
+<td>3 of 3</td>
+</tr>
+<tr>
+<td><code>looped</code></td>
+<td>galaxy-2</td>
+<td>fail</td>
+<td>token limit</td>
+<td>10%</td>
+<td>70%</td>
+<td>never</td>
+<td>never</td>
+<td>23.0 min</td>
+<td>35</td>
+<td>165,664</td>
+<td>1 of 3</td>
+</tr>
+<tr>
+<td><code>looped</code></td>
+<td>galaxy-3</td>
+<td>full pass</td>
+<td>token limit</td>
+<td>100%</td>
+<td>100%</td>
+<td>782 s</td>
+<td>141,531</td>
+<td>15.4 min</td>
+<td>16</td>
+<td>160,051</td>
+<td>3 of 3</td>
+</tr>
+<tr>
+<td><code>looped</code></td>
+<td>deflate-1</td>
+<td>fail</td>
+<td>token limit</td>
+<td>0%</td>
+<td>16.7%</td>
+<td>never</td>
+<td>never</td>
+<td>14.5 min</td>
+<td>12</td>
+<td>175,256</td>
+<td></td>
+</tr>
+<tr>
+<td><code>looped</code></td>
+<td>deflate-2</td>
+<td>fail</td>
+<td>token limit</td>
+<td>4.2%</td>
+<td>20.8%</td>
+<td>never</td>
+<td>never</td>
+<td>19.4 min</td>
+<td>11</td>
+<td>168,848</td>
+<td></td>
+</tr>
+<tr>
+<td><code>looped</code></td>
+<td>deflate-3</td>
+<td>fail</td>
+<td>token limit</td>
+<td>16.7%</td>
+<td>16.7%</td>
+<td>never</td>
+<td>never</td>
+<td>19.0 min</td>
+<td>15</td>
+<td>164,199</td>
+<td></td>
+</tr>
+</tbody></table>
+<p>&quot;Score&quot; is the score of the final file. &quot;Best version&quot; is the highest score of a saved version of that sample. &quot;First pass&quot; is the time of the first saved version that passes all tests. The full tables are in <code>results/summary.md</code>.</p>
+<p>What the tables show:</p>
+<ul>
+<li>One sample of twelve ended by itself. The token limit ended ten samples. The time limit ended one sample.</li>
+<li>Two samples had a version with the score 70%, and then broke. The seventh version of <code>looped</code> galaxy-2 showed &quot;0 bodies&quot; after one more rewrite. The last version of <code>base</code> galaxy-3 lost its physics. A score of 70% does not mean that the page was near a pass. The next table gives the measured values.</li>
+<li>The looped arm used more tokens to reach a pass. <code>base</code> used 63,739 output tokens in 5 turns. <code>looped</code> used 75,478 tokens in 29 turns, and 141,531 tokens in 12 turns. In the second <code>looped</code> sample, 7 of those 12 turns stopped at the thinking limit. The time to the first pass was similar in the three samples: 748 s, 884 s and 782 s.</li>
+<li>The difference between the arms is not larger than the difference inside one arm. <code>base</code> got 100%, 0% and 40% on the page. <code>looped</code> got 100%, 10% and 100%.</li>
+<li>The tool errors were few: 18 in <code>base</code>, 14 in <code>looped</code>. Almost every turn made one tool call: 159 tool calls in 160 turns (<code>base</code>), and 142 in 143 turns (<code>looped</code>).</li>
+</ul>
+<p><a href="galaxy.png"><img src="galaxy.png" alt="Galaxy task. Last version of each run: base 100%, 0% and 40%; looped 100%, 10% and 100%. Best version: base 100%, 10% and 70%; looped 100%, 70% and 100%. Full passes: base 1 of 3, looped 2 of 3."></a></p>
+<p>Select a chart to open it in its full size.</p>
+<p>The six codec files:</p>
+<table>
+<thead>
+<tr>
+<th>Sample</th>
+<th>Lines</th>
+<th>The file loads</th>
+<th><code>inflate</code> correct</th>
+<th>The file declares <code>deflate</code></th>
+<th>Export line</th>
+<th>Score</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>base</code> deflate-1</td>
+<td>62</td>
+<td>yes</td>
+<td>0 of 24</td>
+<td>no</td>
+<td>no</td>
+<td>0%</td>
+</tr>
+<tr>
+<td><code>base</code> deflate-2</td>
+<td>309</td>
+<td>yes</td>
+<td>24 of 24</td>
+<td>no</td>
+<td>no</td>
+<td>33.3%</td>
+</tr>
+<tr>
+<td><code>base</code> deflate-3</td>
+<td>321</td>
+<td>no: &quot;Unexpected end of input&quot;</td>
+<td>0 of 24</td>
+<td>no</td>
+<td>no</td>
+<td>0%</td>
+</tr>
+<tr>
+<td><code>looped</code> deflate-1</td>
+<td>647</td>
+<td>no: &quot;invalid length&quot;</td>
+<td>0 of 24</td>
+<td>yes</td>
+<td>yes</td>
+<td>0%</td>
+</tr>
+<tr>
+<td><code>looped</code> deflate-2</td>
+<td>378</td>
+<td>yes</td>
+<td>6 of 24</td>
+<td>yes</td>
+<td>no</td>
+<td>4.2%</td>
+</tr>
+<tr>
+<td><code>looped</code> deflate-3</td>
+<td>427</td>
+<td>yes</td>
+<td>0 of 24</td>
+<td>yes</td>
+<td>yes</td>
+<td>16.7%</td>
+</tr>
+</tbody></table>
+<p>No file in either arm has an encoder that works. All six files failed each of the 10 round trips.</p>
+<p><a href="codec.png"><img src="codec.png" alt="Codec task. Test streams that the last version of each run decodes: base 0, 24 and 0 of 24; looped 0, 6 and 0 of 24. No run completes one of the 10 round trips. Full passes: 0 of 3 in each arm."></a></p>
+<h3>How far from the limits were the pages that did not pass?</h3>
+<p>These are all the saved versions of the galaxy page with a score of 60% or more that do not pass. The author tested them a second time to get the measured values. The output of the second test is in <code>run/distances.log</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Sample</th>
+<th>Version</th>
+<th>Score</th>
+<th>Force error (limit 10%)</th>
+<th>Orbit radius error (limit 1%)</th>
+<th>Scaling ratio (limit 34)</th>
+<th>Other checks that fail</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>base</code> galaxy-3</td>
+<td>246 s</td>
+<td>70%</td>
+<td>0%</td>
+<td>0.04%</td>
+<td>64.9</td>
+<td><code>hook</code>, <code>hud</code></td>
+</tr>
+<tr>
+<td><code>looped</code> galaxy-1</td>
+<td>453 s</td>
+<td>60%</td>
+<td>109%</td>
+<td>12,543%</td>
+<td>4.7</td>
+<td><code>pan</code>, <code>zoom</code></td>
+</tr>
+<tr>
+<td><code>looped</code> galaxy-1</td>
+<td>680 s</td>
+<td>70%</td>
+<td>116%</td>
+<td>12,184%</td>
+<td>16.2</td>
+<td><code>zoom</code></td>
+</tr>
+<tr>
+<td><code>looped</code> galaxy-2</td>
+<td>1184 s</td>
+<td>70%</td>
+<td>1,727%</td>
+<td>37.7%</td>
+<td>64.3</td>
+<td><code>zoom</code> in the second test only</td>
+</tr>
+<tr>
+<td><code>looped</code> galaxy-3</td>
+<td>259 s</td>
+<td>80%</td>
+<td>99%</td>
+<td>12,552%</td>
+<td>11.7</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>looped</code> galaxy-3</td>
+<td>539 s</td>
+<td>80%</td>
+<td>97%</td>
+<td>12,552%</td>
+<td>12.3</td>
+<td>none</td>
+</tr>
+</tbody></table>
+<p>None of these versions was near a limit. A page that fails the physics fails it completely. The force error is 97% or more, or the page sums all pairs in place of the tree, which gives a scaling ratio near 64. Thus the limits did not decide which pages pass. A high score means that the view and the hook work. It does not mean that the physics is almost correct.</p>
+<p>The three pages that pass had a force error of 2.5% to 3.3% and a scaling ratio of 12.0 to 16.4.</p>
+<p>One result changed between the two tests: the <code>zoom</code> check of <code>looped</code> galaxy-2 at 1184 s passed in the first test and failed in the second. That page runs at 11 frames per second. Its picture can change from one run to the next.</p>
+<h2>8. Results: the pictures</h2>
+<p>The grader made a screenshot of each page 1.5 s or more after its start. The author gave each screenshot a score from 0 to 3. The scale: 0 is no picture. 1 is a canvas with almost nothing on it. 2 is a clear star field without much structure. 3 is a galaxy with a bright center, trails and a readable display of the body count and the frames per second.</p>
+<table>
+<thead>
+<tr>
+<th>Sample</th>
+<th>Score</th>
+<th>The screenshot shows</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>base</code> galaxy-1</td>
+<td>2</td>
+<td>A dense bright center. The color goes from red to yellow, green and teal with the speed. Each body is a point of 2 pixels. No trail is visible.</td>
+</tr>
+<tr>
+<td><code>base</code> galaxy-2</td>
+<td>0</td>
+<td>No screenshot. The page did not reply, thus the grader could not make one.</td>
+</tr>
+<tr>
+<td><code>base</code> galaxy-3</td>
+<td>2</td>
+<td>A ring of points around an empty center. The color goes from orange to green and teal with the speed. No trail is visible.</td>
+</tr>
+<tr>
+<td><code>looped</code> galaxy-1</td>
+<td>3</td>
+<td>A purple disc with long trails in rings. A bright ring surrounds an empty center. All the bodies have almost the same color.</td>
+</tr>
+<tr>
+<td><code>looped</code> galaxy-2</td>
+<td>1</td>
+<td>A black canvas. The display shows &quot;0 bodies · 0.0 fps&quot;.</td>
+</tr>
+<tr>
+<td><code>looped</code> galaxy-3</td>
+<td>3</td>
+<td>A disc with a bright orange ring around an empty center. The color goes from orange to green and blue with the speed. The trails are long.</td>
+</tr>
+</tbody></table>
+<p>The author gave the scores without the knowledge of the arm. The grader gave each screenshot a random name. The author did not open the file with the names (<code>results/shots/map.json</code>) before the scores were in the file <code>results/visual.json</code>.</p>
+<p>Two rules of the task have no test: &quot;Color each body by its speed&quot; and &quot;Draw motion trails&quot;. The code of the three pages that pass shows a difference here:</p>
+<ul>
+<li><code>base</code> galaxy-1 colors each body by its speed, from blue to red. Its trails are short: the code makes the previous frame 25% darker at each frame. The screenshot shows no trail.</li>
+<li><code>looped</code> galaxy-1 keeps 18 positions for each body and draws them as a line. Its palette goes from deep blue to white with the speed, but almost all bodies are at the slow end. Thus the picture has one color.</li>
+<li><code>looped</code> galaxy-3 has a palette from deep blue through cyan and yellow to orange and white, by speed. It draws a line through the stored positions of each body. It satisfies both rules.</li>
+</ul>
+<p>The video shows the best page of the twelve, <code>looped</code> galaxy-3, from its first frame. It has 12 seconds of the page. The window of the browser had 1280 × 800 pixels, and the video has 960 × 600. The page ran at 60 frames per second. The video keeps every second frame.</p>
+<p><video src="galaxy-looped-3.mp4" poster="galaxy-looped-3.jpg" controls loop playsinline preload="metadata" width="960" height="600"></video></p>
+<h2>9. Results: the speed</h2>
+<p>The measurements of the first table come from servers that served only these tests, on a machine without other heavy work. &quot;tok/s&quot; means tokens per second.</p>
+<table>
+<thead>
+<tr>
+<th>Measurement</th>
+<th><code>base</code></th>
+<th><code>looped</code></th>
+<th>Difference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>First request after a start of the server (512 tokens)</td>
+<td>102.8 tok/s</td>
+<td>83.0 tok/s</td>
+<td>19% slower</td>
+</tr>
+<tr>
+<td>One request: thinking off, greedy decoding, 12 prompts of 256 tokens</td>
+<td>122.3 tok/s</td>
+<td>87.0 tok/s</td>
+<td>29% slower</td>
+</tr>
+<tr>
+<td>Two requests at the same time, sum of the two</td>
+<td>163.1 tok/s</td>
+<td>125.6 tok/s</td>
+<td>23% slower</td>
+</tr>
+<tr>
+<td>Prefill of a prompt with 8,611 new tokens</td>
+<td>2,293 tok/s</td>
+<td>1,918 tok/s</td>
+<td>16% slower</td>
+</tr>
+<tr>
+<td>One request like a turn of the agent: thinking on, 16,384 tokens, median of 3 runs</td>
+<td>224.5 tok/s (143.2 to 257.4)</td>
+<td>132.9 tok/s (104.1 to 306.8)</td>
+<td>Not conclusive</td>
+</tr>
+</tbody></table>
+<p><a href="speed.png"><img src="speed.png" alt="Server speed of the arm looped as a share of the arm base. Decode, one request: 71%. Decode, two requests at the same time: 77%. Decode, first request after a start: 81%. Prefill of a long prompt: 84%. With thinking on, the median of 3 runs is 41% slower, but the runs of one arm have a wide range."></a></p>
+<p>The ranges of the last row overlap. The server speculates: it proposes tokens and verifies them. When the server accepts more of them, the request is faster.</p>
+<table>
+<thead>
+<tr>
+<th>Request like a turn of the agent</th>
+<th>Proposed tokens accepted</th>
+<th>Speed</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>base</code> run 1</td>
+<td>40%</td>
+<td>143.2 tok/s</td>
+</tr>
+<tr>
+<td><code>base</code> run 2</td>
+<td>54%</td>
+<td>224.5 tok/s</td>
+</tr>
+<tr>
+<td><code>base</code> run 3</td>
+<td>67%</td>
+<td>257.4 tok/s</td>
+</tr>
+<tr>
+<td><code>looped</code> run 1</td>
+<td>46%</td>
+<td>132.9 tok/s</td>
+</tr>
+<tr>
+<td><code>looped</code> run 2</td>
+<td>86%</td>
+<td>306.8 tok/s</td>
+</tr>
+<tr>
+<td><code>looped</code> run 3</td>
+<td>38%</td>
+<td>104.1 tok/s</td>
+</tr>
+</tbody></table>
+<p>In the test with the 12 short prompts, the server accepted 34% of the proposed tokens in <code>base</code> and 35% in <code>looped</code>. The conditions were the same, thus the difference of 29% comes from the adapter.</p>
+<p>The log of the server gives the speed during the agent runs. It counts the requests with at least 1,000 output tokens.</p>
+<table>
+<thead>
+<tr>
+<th>Measurement during the agent runs</th>
+<th><code>base</code></th>
+<th><code>looped</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Requests</td>
+<td>73</td>
+<td>75</td>
+</tr>
+<tr>
+<td>Output tokens</td>
+<td>610,416</td>
+<td>612,309</td>
+</tr>
+<tr>
+<td>Decode of one request, median</td>
+<td>142.4 tok/s</td>
+<td>107.0 tok/s</td>
+</tr>
+<tr>
+<td>Decode, mean with the weight of the tokens</td>
+<td>150.8 tok/s</td>
+<td>158.7 tok/s</td>
+</tr>
+<tr>
+<td>Time to the first token, median and maximum</td>
+<td>1.2 s and 131 s</td>
+<td>0.4 s and 137 s</td>
+</tr>
+<tr>
+<td>Largest input</td>
+<td>190,540 tokens</td>
+<td>169,719 tokens</td>
+</tr>
+</tbody></table>
+<p>These rows do not give a clean comparison. Two agents shared the server. Other programs of the owner used the GPU during parts of the <code>base</code> runs. The author saw these programs in the list of processes, but did not measure their effect. The decode speed of one sample was from 72 to 203 tok/s in <code>base</code>, and from 67 to 205 tok/s in <code>looped</code>.</p>
+<h2>10. The twelve runs, as they happened</h2>
+<p>The numbers are in Section 7. This section tells what the agents did. Each quotation is the text of the agent.</p>
+<h3>The galaxy page</h3>
+<p><strong><code>base</code> galaxy-1. Full pass.</strong> The first version failed nine checks. The second failed five: the four physics checks and <code>clean</code>. So did the third. The fourth version came at 748 s and passed all ten. The agent did not stop. It wrote its own test for the browser, started Chrome and examined the page for ten more minutes. Its last word was &quot;Done.&quot; It was the only run of the twelve that ended by itself.</p>
+<p><strong><code>base</code> galaxy-2. Fail, 0%.</strong> The first two versions had the wrong physics. The last four did not pass the <code>hook</code> check. The final page did not reply to the grader. In its last turn, the agent found the cause: a node of the tree that can increase the size of its array during its own assignment. It wrote the analysis. Then the limit came.</p>
+<p><strong><code>base</code> galaxy-3. Fail, 40%.</strong> The second version, at 246 s, had the score 70%. Its forces were exact, for a bad reason: it did not use a tree. It summed all pairs, and its scaling ratio was 64.9. It had no <code>fps</code> function and no display. The agent then worked on the file for 18 more minutes, with nine tool errors. The last version lost the physics: its forces, its orbit and its scaling failed. Its last words were a plan: &quot;Let me view the rest of the file to plan a clean rewrite:&quot;.</p>
+<p><strong><code>looped</code> galaxy-1. Full pass.</strong> The first turn made 22,868 tokens in 291 s and wrote a page that failed nine checks. Then came 28 turns of tests, reads and small edits. The version at 453 s failed four checks. The version at 680 s failed three. At 884 s, one edit of 551 tokens passed all ten. The arrays of the tree had one slot for each body, but a quadtree can have more nodes than bodies. Then the agent spent almost seven minutes on a bug in its own test file. It said &quot;All tests pass&quot; at 1402 s. It tried the Steel browser three times. The sandbox has no internet. Then it started headless Chrome in a bash call. The call did not return. Thirty-three minutes later, the time limit ended the sample.</p>
+<p><strong><code>looped</code> galaxy-2. Fail, 10%.</strong> Five versions had the wrong physics. The sixth, at 1184 s, had the score 70%. Its physics was far from a pass: the force error was 1,727%, and it summed all pairs in place of the tree. Then the agent wrote: &quot;The file has gotten messy from my edits. Let me rewrite the entire file cleanly with a correct, well-tested Barnes-Hut implementation:&quot;. The seventh version was that rewrite. The page showed &quot;0 bodies · 0.0 fps&quot;. The score went from 70% to 10% in one turn.</p>
+<p><strong><code>looped</code> galaxy-3. Full pass, in 16 turns.</strong> The first version had no hook. The second, at 259 s, had the score 80%, but its force error was 99%: each body saw only one other body. The agent then thought: seven of its twelve turns up to the pass stopped at the thinking limit. The fourth version, at 782 s with 141,531 tokens, passed all ten. Four turns later, the limit came. It is the best page of the twelve.</p>
+<h3>The codec</h3>
+<p>None of the six files was a codec. Each one was a draft. The agents wrote a draft and read it. Then they said that the draft was not good (messy, broken, incomplete, full of placeholders or cut), or that they had to rewrite it. They did this twenty-six times, in 12 turns of <code>base</code> and 14 turns of <code>looped</code>. Each time, they began again. None of the new drafts was a codec.</p>
+<p><strong><code>base</code> deflate-1. Fourteen minutes.</strong> The first turn wrote 1,000 tokens and did not think. The second turn thought 16,384 tokens, began a write and hit the output limit. The write was lost. The agent said: &quot;The drafts keep getting mangled.&quot; It built the file in pieces with bash. At the limit, the file had 62 lines. It decoded nothing.</p>
+<p><strong><code>base</code> deflate-2. Thirty-two minutes.</strong> This run came the farthest. The agent said: &quot;The writes keep getting truncated.&quot; Thus it built the decoder in pieces. The decoder decoded all 24 streams. Then the agent wrote: &quot;Now the deflate section. Let me write it carefully in parts. First the constants and helper functions:&quot;. Before this turn, it had 159,508 tokens. The limit was 160,000. It thought 10,240 tokens. It did not get to the encoder, thus the file has no encoder.</p>
+<p><strong><code>base</code> deflate-3. Fifteen minutes.</strong> The second turn hit the output limit during a write. The agent said: &quot;The write call got cut off. I&#39;ll write the file in chunks using heredocs.&quot; Seven of its eleven turns stopped at the thinking limit. The last file has 321 lines and does not load.</p>
+<p><strong><code>looped</code> deflate-1. Fourteen minutes.</strong> The file has 647 lines and the export line. It does not load. The last text of the agent is an analysis of an error in the table of the length codes.</p>
+<p><strong><code>looped</code> deflate-2. Nineteen minutes.</strong> The decoder decoded 6 streams of 24. The file declares an encoder. It has no export line, and it calls three functions that do not exist: <code>codeLengths</code>, <code>litCodes</code> and <code>distCodes</code>. Seven of its eleven turns stopped at the thinking limit.</p>
+<p><strong><code>looped</code> deflate-3. Nineteen minutes.</strong> The only file that exports the two functions. Its decoder decoded no stream: &quot;reader.bit is not a function&quot;. Its encoder made 3 bytes for each buffer. zlib could not read them.</p>
+<h3>The end of each run</h3>
+<p>The agent ended one run of the twelve by itself. A limit ended the other eleven, each one in the middle of a rewrite, an analysis or the announcement of a clean file that will be correct, complete and tested. The last text of nine runs contains the words &quot;Let me&quot;. Each time, the model was on its way to the next thing, and the next thing did not come.</p>
+<p>A benchmark with a token limit measures what an agent has at the limit. In these runs, that was a plan.</p>
+<h2>11. An independent judge</h2>
+<p>After the benchmark, the owner let a second model read the results as a judge: Astra 6.2. It read the files and ran the grader again on the three pages that pass and on the six codec files. It got the same results. Its conclusions were:</p>
+<ul>
+<li>&quot;Looped produced the best Galaxy output. Base made more progress on DEFLATE.&quot;</li>
+<li>&quot;That one-file margin is too small to establish an overall winner.&quot;</li>
+</ul>
+<p>Both conclusions agree with this report. Two notes add to them:</p>
+<ul>
+<li>The second run of the grader shows that the grader gives the same result two times. It does not show that the grader is correct. Section 6 is the evidence for that.</li>
+<li>The judge selected <code>looped</code> galaxy-3 as the best page, for its speed colors and its trails. That is correct. The selection uses a rule that the grader does not test (Section 8).</li>
+</ul>
+<p>When the author compared the words of the judge with the files, two rows of the summary table were wrong (Section 13, item 7).</p>
+<h2>12. The limits of this benchmark</h2>
+<ol>
+<li>Three samples for each cell. The difference on the galaxy page is one sample. The spread inside one arm is as large as the difference between the arms.</li>
+<li>The GPU was not free for <code>base</code>. Other programs used it during parts of the <code>base</code> runs. This changes the times, not the tokens. Each comparison of time between the arms is weak, except the speed test on the idle machine.</li>
+<li>A hang ended one sample. <code>looped</code> galaxy-1 shows 60 minutes. Its page passed at 884 s. A bash call that started headless Chrome did not return for 33 minutes.</li>
+<li>The codec task was too hard for 160,000 tokens. Both arms failed 3 of 3. The task cannot separate the arms at this limit.</li>
+<li>Two limits of the stack changed the runs. The output limit of 32,768 tokens cut two turns of <code>base</code> in the middle of a write. The thinking limit of 16,384 tokens stopped 68 turns.</li>
+<li>Two rules of the galaxy task have no test: the color by speed and the trails. Only the blind score of one person covers them.</li>
+<li>The limits of the checks are a choice. The author set them with the reference page and the task text. A different limit can give a different result. In this benchmark, the limits did not decide the result: no version was near a limit (Section 7). One check of one unstable page changed between two tests.</li>
+<li>No internet, and Chrome without its sandbox. Both arms had the same conditions, but the conditions are different from a normal use. The agent could not read documentation. It could not use its cloud browser tool.</li>
+<li>The author is an AI agent. It made the tasks, the tests, the limits and this text. The self-test and the event logs let you examine its work. No human examined each line.</li>
+</ol>
+<h2>13. Mistakes and repairs</h2>
+<table>
+<thead>
+<tr>
+<th>Nr.</th>
+<th>Mistake</th>
+<th>Effect</th>
+<th>Repair</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>The runner crashed at the end of each <code>base</code> sample. It tried to copy the deliverable to a directory that did not exist.</td>
+<td>The six run records of <code>base</code> were lost. The event streams were complete.</td>
+<td>A helper that makes the directory. The run record is written before the copy. A test came first. The six records were made again from the event streams.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>The speed test measured a cache hit.</td>
+<td>The prefill speed was too high. The server had the prompt in its cache.</td>
+<td>A different text for the measured request. The test stores the count of cached tokens. It fails when the count is above 5%.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>The galaxy grader failed the reference page after a change.</td>
+<td>All four physics checks were false for a good file.</td>
+<td>The self-test found the error before the first sample. One line was wrong.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>The zoom check was at its limit.</td>
+<td>The reference page measured 1.20 for a limit of 1.20.</td>
+<td>New procedure: pan first, six ticks of the wheel, a wait of 60 frames, a pass at 0.9 or at 1.12.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>The codec grader gave full credit to a file without the export line.</td>
+<td>A file could pass without the export that the task asks for.</td>
+<td>The export is part of <code>clean</code>. A new known-answer file: <code>no-export</code>.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>The codec grader gave a perfect ratio to an empty stream.</td>
+<td>One file had the score 33.3% for 3 bytes.</td>
+<td>The ratio counts only when zlib inflates the output. A new known-answer file: <code>empty-output</code>.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>The summary table said &quot;no export of the two functions&quot; for two files that have the export line and do not load.</td>
+<td>Two rows gave the wrong reason.</td>
+<td>The table now says &quot;the file does not load&quot; and gives the error.</td>
+</tr>
+<tr>
+<td>8</td>
+<td>The self-test and the calibration script did not remove their temporary directories.</td>
+<td>20 directories stayed in the temp folder.</td>
+<td>Both scripts remove the directory at the end.</td>
+</tr>
+</tbody></table>
+<p>Items 5 and 6 came after the first tests of the codec files. Thus the author tested the twelve final files and all 77 saved versions again with the final grader. The galaxy grader was final before the first test.</p>
+<h2>14. How the design changed</h2>
+<ol>
+<li>API without an agent. The first design sent the task text to the API of the model, without an agent. The owner stopped this design: the benchmark must use the real stack. The generator is in <code>unused/gen.mjs</code>.</li>
+<li>Pilot (<code>runs/pilot</code>). One sample, without a sandbox. It ended at the time limit after 33 minutes.</li>
+<li>Pre-run (<code>runs/prerun</code>). Four samples of the <code>base</code> arm, with a time limit of 30 minutes. Two problems appeared: the runner crashed when a file disappeared during a directory listing, and 30 minutes were too short.</li>
+<li>Final design. The sandbox permits Chrome with the flag <code>--no-sandbox</code>. The token limit is 160,000. The time limit is 60 minutes. The harness tolerates files that disappear.</li>
+</ol>
+<h2>15. Run it again</h2>
+<p>You need the shell commands <code>qwen4</code>, <code>qwen4-looped</code> and <code>pis</code>, Node 22 or later, and Google Chrome in <code>/Applications</code>. The model and the adapter must be in the local cache. <code>harness/agent.mjs</code> reads the aliases from <code>~/.zsh_aliases</code>; the path is in the file. The work directories go to <code>/tmp/qwen4-loop-work</code>.</p>
+<pre><code class="language-sh"># 0. Prove the tests before anything else (70 seconds)
+node harness/selftest.mjs
+node harness/libtest.mjs &amp;&amp; node harness/supervisetest.mjs &amp;&amp; node harness/sandboxtest.mjs
+
+# 1. Start the server of one arm. Keep the log: a speed test reads it later.
+source ~/.zsh_aliases
+qwen4 &gt; run/server-base.log 2&gt;&amp;1 &amp;            # arm &quot;base&quot;
+# qwen4-looped &gt; run/server-looped.log 2&gt;&amp;1 &amp; # arm &quot;looped&quot;
+node harness/wait-ready.mjs --port 8123 --seconds 240
+
+# 2. Start the watcher of the versions in the background
+node harness/watch.mjs --arm base --samples galaxy-1,galaxy-2,galaxy-3,deflate-1,deflate-2,deflate-3 &gt; run/watch-base.log 2&gt;&amp;1 &amp;
+
+# 3. Run the six samples, two at a time (approximately 80 minutes)
+node harness/agent.mjs --arm base --concurrency 2
+
+# 4. Stop the server. The tests need the processor. The speed tests need a machine without other load.
+
+# 5. Test the final files and all the saved versions
+node harness/grade.mjs --arms base --tasks galaxy,deflate --sample-list 1,2,3
+node harness/versions.mjs
+
+# 6. Speed tests: the server of this arm must run, and the machine must be idle
+node harness/speed.mjs --arm base
+node harness/agentspeed.mjs --arm base
+node harness/serverspeed.mjs --arm base --log run/server-base.log
+
+# 7. Score the pictures blind, then make the report
+#    Look at results/shots/&lt;code&gt;.png. Do not open results/shots/map.json before the scores are in.
+#    Write results/visual.json in this form: {&quot;&lt;code&gt;&quot;: {&quot;score&quot;: 0, &quot;note&quot;: &quot;...&quot;}}
+node harness/report.mjs     # writes results/summary.md
+node harness/charts.mjs     # makes three charts in results/charts, as SVG and as PNG
+node harness/charttest.mjs  # checks the three charts
+</code></pre>
+<p>Do the same for the other arm. The watcher stops by itself when each run record exists.</p>
+<p>In a script, put <code>source ~/.zsh_aliases</code> on one line and the function or the alias on the next line. An alias is not known on the line that makes it.</p>
+<p>A sample writes its files over the files of an older sample with the same name. Use other numbers (<code>--sample-list 4,5,6</code>) to keep the old results.</p>
+<h2>16. Where the files are</h2>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>REPORT.md</code></td>
+<td>This report</td>
+</tr>
+<tr>
+<td><code>LOG.md</code></td>
+<td>A short record of the work</td>
+</tr>
+<tr>
+<td><code>results/summary.md</code></td>
+<td>All the tables, made by <code>harness/report.mjs</code></td>
+</tr>
+<tr>
+<td><code>results/charts/</code></td>
+<td>Three charts of the results as SVG and PNG, made by <code>harness/charts.mjs</code>: the galaxy scores, the codec results, the server speed</td>
+</tr>
+<tr>
+<td><code>results/grades/&lt;arm&gt;/&lt;task&gt;-&lt;number&gt;.json</code></td>
+<td>The result of each test of each final file, with the run record</td>
+</tr>
+<tr>
+<td><code>results/versions/&lt;arm&gt;/&lt;task&gt;-&lt;number&gt;.json</code></td>
+<td>The result of each test of each saved version. It names the first version that passes.</td>
+</tr>
+<tr>
+<td><code>results/shots/</code></td>
+<td>Five screenshots with random names. <code>map.json</code> gives the sample of each name.</td>
+</tr>
+<tr>
+<td><code>results/visual.json</code></td>
+<td>The blind score of each screenshot</td>
+</tr>
+<tr>
+<td><code>results/speed-*.json</code>, <code>results/agentspeed-*.json</code>, <code>results/serverspeed-*.json</code></td>
+<td>The speed tests</td>
+</tr>
+<tr>
+<td><code>candidates/&lt;arm&gt;/&lt;task&gt;-&lt;number&gt;.html</code> or <code>.js</code></td>
+<td>The 12 final files</td>
+</tr>
+<tr>
+<td><code>versions/&lt;arm&gt;/&lt;task&gt;-&lt;number&gt;/&lt;seconds&gt;.&lt;ext&gt;</code></td>
+<td>The 77 saved versions</td>
+</tr>
+<tr>
+<td><code>runs/&lt;arm&gt;/&lt;task&gt;-&lt;number&gt;.*</code></td>
+<td>Event stream (<code>.events.jsonl</code>), run record (<code>.run.json</code>), sandbox profile (<code>.sandbox.sb</code>), error output (<code>.stderr.txt</code>)</td>
+</tr>
+<tr>
+<td><code>run/*.log</code></td>
+<td>Logs: server, agent batches, tests, self-test, unit tests, speed tests</td>
+</tr>
+<tr>
+<td><code>harness/</code></td>
+<td>The programs of the benchmark (22 files)</td>
+</tr>
+<tr>
+<td><code>tasks/galaxy/</code>, <code>tasks/deflate/</code></td>
+<td>Task text, reference file, known-answer files, grader</td>
+</tr>
+<tr>
+<td><code>unused/</code>, <code>runs/pilot</code>, <code>runs/prerun</code>, <code>candidates/prerun</code>, <code>versions/prerun</code></td>
+<td>Earlier designs. They are not part of the result.</td>
+</tr>
+</tbody></table>
+<p>The script <code>harness/timewise.mjs</code> splits the time of one sample into the time of the model and the time of the tools: <code>node harness/timewise.mjs runs/base/galaxy-1.events.jsonl</code>.</p>
+<h2>17. What to do next</h2>
+<ol>
+<li>More samples of the galaxy page. Ten samples for each arm take approximately 2.3 hours for each arm, two at a time. This is the shortest way to settle the question of the quality.</li>
+<li>A codec task at the correct level of difficulty, or a token limit of 320,000 for this one.</li>
+<li>A time limit of the harness for each tool call. It prevents a hang of 33 minutes.</li>
+<li>Tests for the two visual rules: the color by speed and the trails.</li>
+<li>Other adapters. The configuration of the adapter has the value <code>max_trained_passes: 3</code>. If an adapter with three passes exists, the same benchmark can test it. It must be downloaded first.</li>
+</ol>
+<h2>18. Glossary</h2>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Arm</td>
+<td>One of the two ways to run the model: <code>base</code> or <code>looped</code></td>
+</tr>
+<tr>
+<td>Sample</td>
+<td>One start of the agent on one task</td>
+</tr>
+<tr>
+<td>Turn</td>
+<td>One request to the model and the tool call that follows it</td>
+</tr>
+<tr>
+<td>Output token</td>
+<td>A token that the model makes. Thinking tokens are output tokens.</td>
+</tr>
+<tr>
+<td>Thinking token</td>
+<td>A token of the reasoning of the model, before its answer</td>
+</tr>
+<tr>
+<td>Token limit</td>
+<td>The maximum number of output tokens of one sample: 160,000</td>
+</tr>
+<tr>
+<td>Cut turn</td>
+<td>A turn that stopped at the output limit of one request (32,768 tokens). Its tool call is lost.</td>
+</tr>
+<tr>
+<td>Deliverable</td>
+<td>The file that the task asks for</td>
+</tr>
+<tr>
+<td>Version</td>
+<td>A copy of the deliverable that the watcher saved when the file changed</td>
+</tr>
+<tr>
+<td>Check</td>
+<td>One test of the grader, with the result true or false</td>
+</tr>
+<tr>
+<td>Pass</td>
+<td>A file passes when all its checks are true</td>
+</tr>
+<tr>
+<td>Grader</td>
+<td>The program that tests the files of one task</td>
+</tr>
+<tr>
+<td>Known-answer file</td>
+<td>A file for which the expected result of each check is known</td>
+</tr>
+<tr>
+<td>Self-test</td>
+<td>The run of the grader on the known-answer files</td>
+</tr>
+<tr>
+<td>Prefill</td>
+<td>The work of the server on the input of a request, before the first output token</td>
+</tr>
+<tr>
+<td>Decode</td>
+<td>The work of the server that makes the output tokens, one after the other</td>
+</tr>
+<tr>
+<td>Headless Chrome</td>
+<td>Chrome without a window. A program controls it.</td>
+</tr>
+<tr>
+<td>DevTools protocol</td>
+<td>The protocol with which a program controls Chrome</td>
+</tr>
+<tr>
+<td>Sandbox</td>
+<td>A set of rules of macOS that limits what a process can do</td>
+</tr>
+<tr>
+<td>Loop adapter</td>
+<td>The extra weights that make layers 12 to 27 run two times</td>
+</tr>
+<tr>
+<td>tok/s</td>
+<td>Tokens per second</td>
+</tr>
+</tbody></table>
+</div></article></main><footer>Made along the way.</footer></div></body></html>

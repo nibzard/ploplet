@@ -20,3 +20,10 @@
 
 - Checked the homepage at 1366 × 800 and 390 × 844. Opened the report from the phone illustration. Checked the document through localhost, the sortable table and the unavailable link page.
 - Verified that Chromium hides Share without native support. A simulated share received the full Nuroka link. The operating system share sheet remains untested.
+
+## 2026-12-14 staged uploads and new examples
+
+- Published the 3.2 MB Qwen4 folder (HTML, three PNG, one JPEG poster, one 2.7 MB MP4) with `node cli/ploplet.mjs`. The CLI uploaded six files and printed a live link. Images, the poster and the video frame rendered inside the sandboxed frame.
+- Checked the three static examples in the viewer: the systems-thinking primer, the Qwen4 report and the two-page market model. The model's link to `report.html` resolves.
+- The browser test tool cannot reach inside the sandboxed frame. Scroll with the keyboard after clicking the frame to check embedded media.
+- Video playback past the first frame and seeking are untested in a real browser. The Workers test covers `206` range responses.

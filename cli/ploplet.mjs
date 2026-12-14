@@ -8,6 +8,7 @@ import {
   rename,
 } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 
 async function main() {
@@ -16,7 +17,7 @@ async function main() {
     throw Error("Usage: ploplet <file-or-folder> [existing-id]");
   const root = "http://127.0.0.1:8787";
   const dir = process.env.PLOPLET_HOME || join(homedir(), ".ploplet", "local");
-  const files = Object.create(null);
+  const found = [];
   let size = 0;
   async function visit(file, path) {
     const info = await lstat(file);
@@ -29,19 +30,26 @@ async function main() {
     }
     if (!info.isFile()) throw Error("Only regular files are supported.");
     size += info.size;
-    if (size > 30720 || Object.keys(files).length >= 100)
-      throw Error("Limit is 100 files and 30,720 bytes.");
-    const bytes = await readFile(file);
-    files[path || basename(file)] = /\.(png|jpe?g|gif|webp|avif|pdf)$/i.test(
-      file,
-    )
-      ? { base64: bytes.toString("base64") }
-      : new TextDecoder("utf8", {
-          fatal: true,
-          ignoreBOM: true,
-        }).decode(bytes);
+    if (size > 20 * 1024 * 1024 || found.length >= 100)
+      throw Error("Limit is 100 files and 20 MiB.");
+    found.push({ path: path || basename(file), bytes: await readFile(file) });
   }
   await visit(source, "");
+  // Small bundles go inline. Larger ones are staged: the server lists the
+  // files it still needs, the CLI uploads them, then commits once.
+  const staged = size > 30720;
+  const files = Object.create(null);
+  for (const { path, bytes } of found)
+    files[path] = staged
+      ? {
+          sha256: createHash("sha256").update(bytes).digest("hex"),
+          size: bytes.length,
+        }
+      : /\.(png|jpe?g|gif|webp|avif|pdf|mp4|webm)$/i.test(path)
+        ? { base64: bytes.toString("base64") }
+        : new TextDecoder("utf8", { fatal: true, ignoreBOM: true }).decode(
+            bytes,
+          );
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const previous = id
     ? JSON.parse(await readFile(join(dir, id + ".json"), "utf8"))
@@ -60,8 +68,19 @@ async function main() {
       headers: { "Content-Type": "application/json" },
       body: payload,
     });
-  const response = await send().catch(send);
-  const data = await response.json();
+  let response = await send().catch(send);
+  let data = await response.json();
+  if (response.status === 202 && data.status === "pending") {
+    for (const item of data.uploads) {
+      const { bytes } = found.find((f) => f.path === item.path);
+      const put = await fetch(item.url, { method: "PUT", body: bytes });
+      if (!put.ok)
+        throw Error((await put.json()).message || "Upload did not complete.");
+      console.error("Uploaded " + item.path);
+    }
+    response = await send().catch(send);
+    data = await response.json();
+  }
   if (
     !response.ok ||
     data.status !== "ready" ||

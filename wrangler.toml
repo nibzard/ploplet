@@ -29,6 +29,6 @@ new_sqlite_classes = ["LiveRoom"]
 crons = ["17 * * * *"]
 
 [assets]
-directory = "./node_modules/pdfjs-dist/build"
-binding = "PDF_ASSETS"
+directory = "./public"
+binding = "ASSETS"
 run_worker_first = true
