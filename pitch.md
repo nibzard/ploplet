@@ -8,7 +8,7 @@
 Your coding agent, cron job, or research script just generated an HTML report, a chart, or a Markdown bundle. Now you have to figure out how to look at it on your phone or send it to someone without setting up Vercel, logging into an org-locked Claude workspace, or emailing a broken `.html` file.
 
 ## The product
-One command—`ploplet ./out` or a single MCP call—drops your files onto an isolated, fast URL (`ploplet.xyz/p/…`). No account required. When your agent pushes a fix, every open browser tab live-reloads in place. Any other agent hitting the same URL gets clean Markdown.
+Run `ploplet ./out` for folders or use one tool call for small inline files. You get a live link (`ploplet.xyz/p/…`). No account required. When your agent pushes a fix, every open browser tab live-reloads in place. Agents can request a Markdown summary.
 
 ## Why labs don't kill it
 Labs build walled gardens inside their own chat UIs and orgs. Ploplet is the dumb, fast, vendor-neutral pipe that works from *any* terminal, CI job, Claude Code, Codex, or Gemini session—and stays under 5,000 lines of code forever.

@@ -1,0 +1,22 @@
+# Ploplet manual checks
+
+## 2026-12-14
+
+- Applied the first local D1 migration. Published HTML and CSS from a folder through the command line. Verified that standard output contained only the viewer link.
+- Opened a WebSocket and updated the folder. Received version 2 at the same link.
+- Opened the viewer in headless Chrome. Updated to version 3 with a relative stylesheet and script. The open page changed to version 3 and displayed the script-generated heading. All three asset requests used the version 3 path.
+- Chrome required the container launch option `--no-sandbox` for this local fixture. The preview iframe retained its own HTML sandbox. No public deployment or external account services were tested.
+
+- Reproduced the 404 at Wrangler's localhost root and skill link. Verified that both and an existing viewer link now redirect to the app and return 200. Preview assets remain on the separate origin.
+- Reproduced 404 with Host localhost:51767. After the routing change, Chrome displayed both the home page and skill through a temporary local forward from 51767 to 8787 without redirects.
+
+## 2026-12-14 full-screen viewer
+
+- Checked a legacy link and a new short link. Chrome reported frame dimensions equal to the viewport at 1280 × 577 and 375 × 667.
+- Verified full screen, hiding and restoring controls, direct clean mode, file switching, a live version swap, CSV sorting and JSON disclosure controls.
+- Rendered a one-page PDF and an image locally. The downloaded PNG matched the source bytes. Chrome acknowledged the clipboard write but denied readback.
+
+## 2026-12-14 homepage and examples
+
+- Checked the homepage at 1366 × 800 and 390 × 844. Opened the report from the phone illustration. Checked the document through localhost, the sortable table and the unavailable link page.
+- Verified that Chromium hides Share without native support. A simulated share received the full Nuroka link. The operating system share sheet remains untested.

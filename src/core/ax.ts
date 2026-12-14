@@ -1,0 +1,28 @@
+export const limits = {
+  inline_bytes: 30720,
+  files: 100,
+  versions: 10,
+  hours: 72,
+  creates_per_hour: 10,
+};
+export function error(
+  status: number,
+  code: string,
+  message: string,
+  next_action = "Check the request against the skill and try again.",
+) {
+  return Response.json(
+    { code, message, next_action, docs_url: "/SKILL.md" },
+    { status, headers: { "Cache-Control": "no-store" } },
+  );
+}
+export const missing = () => error(404, "not_found", "Resource unavailable.");
+export function title(input: unknown, fallback: string) {
+  return (
+    (typeof input === "string" ? input : "")
+      .normalize("NFC")
+      .replace(/[\p{Cc}\p{Cf}]/gu, " ")
+      .trim()
+      .slice(0, 120) || fallback
+  );
+}

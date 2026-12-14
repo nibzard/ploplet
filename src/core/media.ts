@@ -1,0 +1,93 @@
+const types: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif",
+  avif: "image/avif",
+  pdf: "application/pdf",
+};
+export function mediaType(path: string) {
+  const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+  return path.includes(".") && Object.hasOwn(types, ext)
+    ? types[ext]
+    : undefined;
+}
+
+// Only the generated PDF reader can load these scripts. Never serve a PDF
+// as an active browser plugin or grant the frame same-origin permissions.
+export function media(
+  bytes: ArrayBuffer,
+  type: string,
+  origin: string,
+  dest: string | null,
+  parent: string,
+) {
+  const pdf = type === "application/pdf";
+  const headers = {
+    Vary: "Accept, Sec-Fetch-Dest",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+  };
+  if (dest !== "iframe") {
+    if (pdf || dest !== "image") return new Response(null, { status: 404 });
+    return new Response(bytes, {
+      headers: {
+        ...headers,
+        "Content-Type": type,
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+      },
+    });
+  }
+  const data = btoa(String.fromCharCode(...new Uint8Array(bytes)));
+  const content = pdf
+    ? `<p>Loading PDF…</p><script type="module">
+ try{
+   const lib=await import('/pdf.min.mjs');
+   lib.GlobalWorkerOptions.workerSrc=new URL('/pdf.worker.min.mjs',location.href).href;
+   const doc=await lib.getDocument({data:Uint8Array.from(atob('${data}'),c=>c.charCodeAt(0)),useWasm:false,maxImageSize:16000000}).promise;
+   const label=document.querySelector('p');
+   const render=async canvas=>{
+     const page=await doc.getPage(Number(canvas.dataset.page));
+     const bounds=page.getViewport({scale:1});
+     const viewport=page.getViewport({scale:Math.min(2,2400/Math.max(bounds.width,bounds.height))});
+     canvas.width=viewport.width;canvas.height=viewport.height;
+     await page.render({canvas,viewport}).promise;
+   };
+   const observer=new IntersectionObserver(items=>{
+     for(const item of items)if(item.isIntersecting){
+       observer.unobserve(item.target);
+       render(item.target).catch(()=>item.target.replaceWith("Page unavailable"));
+     }
+   },{rootMargin:'500px'});
+   for(let i=1;i<=Math.min(doc.numPages,100);i++){
+     const canvas=document.createElement('canvas');
+     canvas.dataset.page=i;canvas.width=1;canvas.height=1;
+     canvas.setAttribute('aria-label','Page '+i);
+     document.body.append(canvas);observer.observe(canvas);
+   }
+   if(doc.numPages>100)label.textContent='Showing the first 100 pages. Download the file for the rest.';
+   else label.remove();
+ }catch{document.querySelector('p').textContent='Preview unavailable. Download this PDF from the Ploplet menu.'}
+ </script>`
+    : `<img alt="Published image" src="data:${type};base64,${data}"><script>
+ const image=document.querySelector('img');
+ image.onclick=()=>image.classList.toggle('zoom');
+ </script>`;
+  return new Response(
+    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+ body{margin:0;background:#292928;color:white;text-align:center;font:16px system-ui}
+ img{display:block;width:100%;height:100dvh;object-fit:contain;cursor:zoom-in}
+ img.zoom{width:auto;height:auto;min-width:150%;margin:auto;cursor:zoom-out}
+ canvas{display:block;width:min(100%,960px);margin:0 auto 12px;background:white}
+ </style>${content}`,
+    {
+      headers: {
+        ...headers,
+        "Content-Type": "text/html;charset=utf-8",
+        "Content-Security-Policy": `default-src 'none'; sandbox allow-scripts; script-src 'unsafe-inline' ${pdf ? origin + "/pdf.min.mjs " + origin + "/pdf.worker.min.mjs" : ""}; worker-src blob:; style-src 'unsafe-inline'; img-src data:; frame-ancestors ${parent}; base-uri 'none'; form-action 'none'`,
+      },
+    },
+  );
+}

@@ -3,18 +3,16 @@
 > **Plop what your agent made. Get a live link.**
 > Build order: **#1** in the unbundled AXINBOX family (`ploplet` = Publish, `plotlet` = Own, `passlet` = Exchange).
 
-## 1. Why Ploplet Exists
+## 1. Why Ploplet exists
 
-Native lab artifacts (Claude Code Artifacts, ChatGPT Canvas/Sites) lock outputs inside a single vendor or organization, require accounts, and treat headless/CLI/multi-agent runs as second-class. AXINBOX v1 solved cross-vendor publishing, then buried it under 89k LOC, 118 D1 tables, 35 cron jobs, and 18 MCP tools—with 90% of features at zero production usage.
-
-Ploplet unbundles the core publishing primitive into a razor-sharp, Bitter-Lesson utility: **any agent, CLI, or script publishes a file or folder in one call and gets a fast, isolated, live-updating URL.**
+A developer needs to open a generated report on a phone or send it to a client. Publish inline text in one request or a folder in one local command. Readers see a stable link that follows the latest committed version.
 
 ## 2. Core Model (1 Noun)
 
-* **Plop** (`/p/:id`) — a content-addressed, immutable versioned snapshot of one or more files behind a single stable URL.
+* **Plop** (`/:slug`) — a content-addressed, immutable versioned snapshot of one or more files behind a single stable URL.
   * Updated in place using a scoped write token (`plp_w_...`).
   * Optional claim/save transitions an anonymous Plop into an owner's account (`owners`).
-  * Optional password gate for private sharing.
+  * The first release uses unlisted viewer links. Anyone with the link can read the files. Defer password protection until all formats enforce it.
 
 ## 3. Hard Complexity Ceilings
 
@@ -26,64 +24,42 @@ Ploplet stays small forever so it can be maintained effortlessly and forked clea
 | D1 tables | **≤ 5** (`plops`, `plop_versions`, `plop_objects`, `owners`, `rate_buckets`) |
 | MCP tools | **≤ 2** (`ploplet_publish`, `ploplet_status`) |
 | Cron jobs | **≤ 1** (TTL expiry & R2 garbage collection) |
-| Durable Objects | **≤ 1** optional `LiveRoom` (strictly for pushing `plop_updated` crossfade swaps) |
+| Durable Objects | **1** required `LiveRoom` (strictly for pushing `plop_updated` crossfade swaps) |
 
 If a proposed feature cannot fit inside these ceilings, it belongs in `plotlet` or `passlet`—or nowhere.
 
-## 4. Core Flows
+## 4. Publishing and retention
 
-1. **One-call publish (zero-token byte transfer):**
-   * Small inline payloads (< ~30 KB) publish in one unauthenticated call via `POST /v1/publish` or `ploplet_publish`.
-   * Larger files or directories (> ~30 KB) use presigned R2 `PUT` URLs or the zero-dependency CLI (`npx ploplet ./out` / `ploplet ./out`), so model tokens never carry raw file bytes.
-   * Returns `{ id, url, claim_url, write_token, version, expires_at }`.
-   * Default anonymous TTL: **72 hours**, **20 MiB** max per anonymous Plop.
-2. **In-place live update:**
-   * `POST /v1/publish` with `{ id, write_token }` commits a new immutable version snapshot and broadcasts `plop_updated` over `LiveRoom` so open browsers swap via a double-buffered iframe crossfade without losing the URL.
-3. **Safe isolated rendering + dual-mode agent read:**
-   * Untrusted HTML renders on a separate preview origin (`preview.ploplet.xyz`) inside `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer">` (never `allow-same-origin`).
-   * Native browser rendering for HTML, Markdown, CSV, JSON/JSONL, images, plain text, plus optional client-side PDF.js view.
-   * Any agent fetching `/p/:id` with `Accept: text/markdown` (or `/p/:id.md`, with `Vary: Accept`) receives clean Markdown metadata and primary text content.
-4. **Lightweight save & retention:**
-   * Anonymous Plops expire at 72 hours (honest countdown badge).
-   * Magic-link sign-in (confirmed via `POST`, never consumed on `GET` so mail-client pre-fetch cannot burn the token).
-   * Free account keeps saved Plops 30 days; optional Polar paid tier ($5/mo) keeps saved work permanently with higher caps.
+1. **Create.** Call `POST /v1/publish` or `ploplet_publish` with inline content up to 30,720 bytes. For a folder run `ploplet ./out`. The client handles staged uploads. A ready result contains `{ status, id, url, claim_url, write_token, version, expires_at }`. Use `ploplet_status` for pending work.
+2. **Choose the entry file.** Prefer a root `index.html`, then a single Markdown file, then a sole file. Ask for an explicit relative entry path when ambiguous. Keep relative assets under the committed version path. Never resolve a version's asset against the latest pointer.
+3. **Update.** Submit the identifier, `plp_w_` write token, expected version and retry key. An owner may grant a scoped `plp_k_` token. Commit before notifying LiveRoom. Send only the version number. Fetch the current version on reconnect. Swap frames only after the new version loads. Ignore older events and keep the last working frame on a load error.
+4. **Read.** Render active content on `preview.ploplet.xyz` in `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer">`. Support HTML, Markdown, plain text, images, CSV and JSON files. For `/:slug.md`, Markdown negotiation and `/:slug.json`, return metadata and at most 16 KiB of primary text. Flag truncation. For binary files supply type, size and download link.
+5. **Limit storage.** Anonymous and free items each retain up to ten versions and 20 MiB in total. Anonymous items expire 72 hours after creation. Paid accounts start with 100 saved Plops, 100 MiB per version, 50 versions per Plop and 1 GiB total. Reject excess writes with a cleanup option. Never silently remove retained versions. Allow creators to remove old versions explicitly.
 
-## 5. Impeccable Agent Experience (AX)
+## 5. Agent access and account services
 
-A first-time user with **no MCP configured, no CLI installed, and no account** must be able to tell any AI agent *"publish this on `ploplet.xyz`"* and get a working live URL on the first try.
+Follow the [shared contract](../letware/spec.md) for private claim delivery, upload commitment, authorization, error responses, expiry and recovery. Use the [discovery checklist](../letware/growth.md) for the domain, portable skill and Model Context Protocol (MCP) endpoints.
 
-1. **3-Layer Agent Distribution Contract (Zero-Setup → Portable Skill → Anonymous MCP):**
-   * **Layer 0 (Bare Domain / HTTP):** `GET https://ploplet.xyz/` with `Accept: text/markdown` (`Vary: Accept`) returns a concise quickstart with a copy-pasteable 1-call `curl` publish command and presigned fallback; plain `GET /` HTML embeds `<link rel="alternate" type="text/markdown" href="/SKILL.md">` and a compact agent quickstart disclosure. Standard machine endpoints come from one source of truth: `/agents.txt`, `/SKILL.md`, `/llms.txt`, `/.well-known/ploplet.json`, `/.well-known/agent-skills/index.json` (with `sha256`), `/v1/limits`, `/openapi.json`, `/health`.
-   * **Layer 1 (Portable Skill):** `https://ploplet.xyz/SKILL.md` conforms to `agentskills.io` (YAML frontmatter + explicit safety constraints so `openclaw skills verify` passes), packaged cleanly for OpenClaw (`ClawHub` `@letware/ploplet`), Hermes Agent (`hermes skills install`), OpenAI Dots (`agents/openai.yaml`), Claude, and ChatGPT.
-   * **Layer 2 (Anonymous-First Remote MCP + Skills over MCP):** `https://ploplet.xyz/mcp` exposes `ploplet_publish` and `ploplet_status` **anonymously without an OAuth or signup wall first** (safely rate-limited), upgrades via OAuth PKCE for claimed accounts, and ships **Skills over MCP** so pasting one URL in Claude Desktop, ChatGPT Desktop, Grok Bot (`grok.com/connectors`), or OpenAI Dots delivers both tools and instructions immediately.
-   * **Messaging-gateway hygiene:** Crisp OG cards and single-URL + 1-line summary outputs so links render cleanly in Telegram, WhatsApp, Discord, and Slack (primary surfaces for Hermes Agent, OpenClaw, and OpenAI Dots). See [../letware/growth.md](../letware/growth.md).
-2. **Anonymous-first → claim-later (zero signup wall):**
-   * Unauthenticated `POST /v1/publish` works immediately and returns `{ id, url, claim_url, write_token, version, expires_at }` (72h TTL, 20 MiB cap).
-   * The human views the live link immediately and clicks `claim_url` only if they want to keep it.
-3. **Minimal token & two-link hygiene:**
-   * Public `url` only views; it never transfers ownership or grants write access (`claim_url` claims, `write_token` `plp_w_...` updates).
-   * Keep token prefixes to **at most 2** (`plp_w_` per-Plop write, `plp_k_` optional owner/MCP token) and explain both inline at the discovery root.
-4. **Self-healing, low-token contract:**
-   * Inline `POST /v1/publish` for small text payloads (< ~30 KB) with the presigned R2 `PUT` / CLI path documented right beside it so model tokens never carry large files.
-   * Forgiving inputs: sanitize/fold display names (`&`, `—`, Unicode) server-side; auto-infer entrypoint (`index.html` or primary `.md`) with zero mandatory manifest ceremony.
-   * Actionable errors: every 4xx/5xx JSON response returns `{ code, message, next_action, docs_url }` so agents self-recover in one turn.
-   * Clean dual-mode reads: every `/p/:id` URL supports `Accept: text/markdown` (`Vary: Accept`) and `.json`.
-5. **AX Done Criterion:** A fresh agent given *only* `https://ploplet.xyz`—with no MCP, no CLI, and no account—publishes a real artifact and returns a working URL in **≤ 2 turns**.
+- Start with `https://ploplet.xyz`. A fresh agent with web and file access must complete a small example in two user turns. Test connected chat separately. Record client version and permissions.
+- Generate discovery examples and tool schemas from the same route definitions. Support Markdown negotiation with `Vary: Accept` and JSON reads. Normalize display names on the server. Keep file paths separate from titles.
+- Anonymous creation requires no setup. Other operations require the rights in section 4. Never print private credentials as part of a public result.
+- Use one Letware account. Send passwordless confirmation through Cloudflare Email Sending from `login@ploplet.xyz`. Consume the link only on a confirmed `POST`. Keep the product session local.
+- Polar handles checkout and renewals. Charge $5 monthly or $50 annually. Letware All includes the same limits for $10 monthly or $100 annually across the suite. Free accounts save three items for 30 days each. Paid retention ends with coverage, followed by 30 days for private recovery and export. See the [business plan](../letware/business-plan.md).
 
 ## 6. Viral & Growth Loop (Postponed Onboarding)
 
 Ploplet uses **zero-extra-table, product-native virality**—hooking users on live value first and postponing signup/MCP setup until after they have a real link in hand:
 
-* **Loop (*View → Fork-by-Prompt → Publish*):** Every Plop page includes a quiet footer bar with two low-friction actions: **"Open in your agent"** (copies a 1-line prompt pointing to the `.md` URL) and **"Publish yours in 1 prompt"** (points the viewer's agent at `https://ploplet.xyz/SKILL.md`).
+* **Viewer.** Fill the viewport with the sandboxed artifact. Keep the product header and footer on the landing page. Place a fading Ploplet button at the bottom right. Show connection status, expiry, version, file selection, download, **Copy link**, **Open in your agent**, **Publish your own** and **Report abuse** in its menu. Copy a prompt referencing the Markdown link. Support `?clean=1` and keyboard controls for presentations.
 * **Postponed claim:** Anonymous Plops work immediately for 72 hours; the honest countdown bar invites the creator to claim only after they've opened and shared the link.
 
 ## 7. Architecture & Tech Stack
 
 * **Runtime:** Cloudflare Workers (TypeScript, ESM, `nodejs_compat`).
-* **Storage:** Cloudflare D1 (SQLite, numbered migrations) + R2 (direct presigned PUT/GET) + optional `LiveRoom` SQLite Durable Object.
-* **Auth & Billing:** Resend (magic-link email; local log/echo in dev) + Polar (Merchant of Record when paid tier launches).
-* **Agent Surfaces:** Streamable HTTP MCP (`/mcp`, anonymous-callable + OAuth PKCE + DCR / bearer token, Skills over MCP), zero-dependency Node 22+ CLI, `GET /` (`Accept: text/markdown`), `/agents.txt`, `/SKILL.md`, `/llms.txt`, `/.well-known/ploplet.json`, `/.well-known/agent-skills/index.json`, `/v1/limits`, `/openapi.json`, `/health`, `/robots.txt` (declining AI training crawlers).
-* **Performance target:** Anonymous `/p/:id` page **< 80 ms p50**, **≤ 2 D1 queries** on the critical path; warm publish-to-safe-URL **< 5 s**.
+* **Storage:** Cloudflare D1 (SQLite, numbered migrations) + R2 (direct presigned PUT/GET) + required `LiveRoom` SQLite Durable Object.
+* **Account and billing:** Use the [Letware account Worker](../letware/spec.md) for identity and access to paid features. Keep resource authorization local.
+* **Agent Surfaces:** Streamable HTTP MCP (`/mcp`, anonymous-callable + OAuth PKCE + DCR / bearer token, skill discovery where supported), zero-dependency Node 22+ CLI, `GET /` (`Accept: text/markdown`), `/agents.txt`, `/SKILL.md`, `/llms.txt`, `/.well-known/ploplet.json`, `/.well-known/agent-skills/index.json`, `/v1/limits`, `/openapi.json`, `/health`, `/robots.txt` (declining AI training crawlers).
+* **Performance target:** Anonymous `/:slug` page **< 80 ms p50**, **≤ 2 D1 queries** on the critical path; warm publish-to-safe-URL **< 5 s**.
 
 ## 8. Explicit Anti-Goals (Never Build in Ploplet)
 
@@ -94,10 +70,10 @@ Ploplet uses **zero-extra-table, product-native virality**—hooking users on li
 * No custom office-format (DOCX/PPTX/XLSX) diff engines or embedded editors.
 * No custom password + 2FA/TOTP wizard or parallel admin auth stack.
 
-## 9. Done Criteria for v0
+## 9. Release tests
 
-* 1 MCP call or 1 CLI command (`ploplet ./out`) returns a live, isolated-origin URL in < 5 s warm.
-* A fresh agent given only `https://ploplet.xyz` (no MCP, no CLI, no account) publishes and returns a working URL in ≤ 2 turns.
-* Updating with `write_token` swaps open browser tabs cleanly via WebSocket.
-* Anonymous `/p/:id` loads in ≤ 2 D1 queries with `Accept: text/markdown` negotiation working.
-* Full local gate green (`npm run build && npm test && npm run lint`).
+- Publish a small report in one request and a local folder in one command. Verify a warm 1 MiB, ten-file fixture reaches a ready link in under five seconds from the test region. Record network speed and cold results separately.
+- Measure median time to first byte for the warm anonymous wrapper. Target under 80 ms with at most two D1 queries. Report preview load separately.
+- Test relative images, styles and scripts while publishing another version. Simulate stale updates, retries, disconnected tabs and late frame loads.
+- Verify blocked uploads never print a live link. Check all representations after expiry. Retain shared files when another version still references them.
+- Pass the [shared release tests](../letware/spec.md#release-tests) and `npm run build && npm test && npm run lint`.
