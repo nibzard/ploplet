@@ -53,6 +53,58 @@ const esc = (s: string) =>
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
 
+const refusal = {
+  "Cache-Control": "no-store",
+  Vary: "Accept, Sec-Fetch-Dest",
+  "X-Content-Type-Options": "nosniff",
+};
+
+/**
+ * 404 text for a request that names a stored file but does not come from
+ * the viewer frame. The status stays 404, and the file is not served.
+ */
+export function viewerOnly(open: string, list: string) {
+  return new Response(
+    `This address serves the file to the viewer page only. A direct request returns 404 by design.\n\nViewer: ${open}\nFiles and digests: ${list}\n`,
+    {
+      status: 404,
+      headers: {
+        ...refusal,
+        "Content-Type": "text/plain;charset=utf-8",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+      },
+    },
+  );
+}
+
+/**
+ * 404 page for a frame that asks for a file that the published version
+ * does not hold. The page has no script. `start` is the address of the
+ * entry file on the preview origin.
+ */
+export function missingFile(path: string, start: string, parent: string) {
+  return new Response(
+    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>File not found</title><style>
+html{background:#fff;color:#1c1c1c;font:17px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+body{margin:0;padding:clamp(24px,6vw,56px)}
+main{max-width:34em}
+h1{font-size:1.45em;font-weight:600;letter-spacing:-.015em;margin:0 0 .6em}
+code{font:.88em ui-monospace,"SF Mono",Menlo,Consolas,monospace;background:#f5f5f4;border-radius:4px;padding:.1em .35em;overflow-wrap:anywhere}
+p{margin:0 0 1em}
+.muted{color:#6e6e6e}
+a{color:#181715;text-underline-offset:3px}
+</style><body><main><h1>File not found</h1><p><code>${esc(path)}</code> is not part of this publication. The publisher may have left it out.</p><p class="muted"><a href="${esc(start)}">Back to the first page</a></p></main></body></html>`,
+    {
+      status: 404,
+      headers: {
+        ...refusal,
+        "Content-Type": "text/html;charset=utf-8",
+        "Content-Security-Policy": `default-src 'none'; sandbox; style-src 'unsafe-inline'; frame-ancestors ${parent}; base-uri 'none'; form-action 'none'`,
+      },
+    },
+  );
+}
+
 function document(text: string, ext: string, accent: string) {
   const formatted =
     ext === "md" || ext === "markdown"

@@ -36,7 +36,10 @@ test("private retries, version checks, stable viewer and immutable assets", asyn
   expect(slug).toMatch(/^[a-z]{5,6}-[A-Za-z0-9_-]{22}$/);
   expect(html).toContain(first.url + ".md");
   const link = preview + "/v/" + slug + "/1/index.html";
-  expect((await SELF.fetch(link)).status).toBe(404);
+  const direct = await SELF.fetch(link);
+  expect(direct.status).toBe(404);
+  expect(direct.headers.get("Content-Type")).toContain("text/plain");
+  expect(await direct.text()).toContain(first.url);
   for (const bad of [
     "/p/" + first.id,
     "/" + slug.split("-")[0],
@@ -59,10 +62,10 @@ test("private retries, version checks, stable viewer and immutable assets", asyn
     files: { "index.html": "New" },
   };
   expect((await post({ ...update, write_token: "invalid" })).status).toBe(404);
-  expect(await (await post(update)).json()).toMatchObject({
-    version: 2,
-    url: first.url,
-  });
+  const second = await (await post(update)).json();
+  expect(second).toMatchObject({ version: 2, url: first.url });
+  expect(second).not.toHaveProperty("write_token");
+  expect(JSON.stringify(second)).not.toContain(first.write_token);
   expect((await post(update)).status).toBe(409);
   const frame = await SELF.fetch(link, {
     headers: { "Sec-Fetch-Dest": "iframe" },
@@ -171,6 +174,9 @@ test.each([true, false])(
     expect(await (await SELF.fetch(url + ".md")).text()).toContain("Hi");
     const meta = await (await SELF.fetch(url + ".json")).json();
     expect(meta.id).toBe(first.id);
+    const direct = await SELF.fetch(meta.src);
+    expect(direct.status).toBe(404);
+    expect(await direct.text()).toContain("Viewer: " + url);
     const frame = await SELF.fetch(meta.src, {
       headers: { "Sec-Fetch-Dest": "iframe" },
     });
@@ -216,6 +222,30 @@ test("viewer keeps controls outside the frame and downloads pinned bytes", async
   expect(download.headers.get("Content-Type")).toBe("application/octet-stream");
   expect(new TextDecoder().decode(await download.arrayBuffer())).toBe(
     files["index.html"],
+  );
+});
+test("viewer notes stay clear of the toggle and a download name follows RFC 5987", async () => {
+  await fresh();
+  const item = await (
+    await post({ files: { "report (final) é.md": "# Notes" } })
+  ).json();
+  const html = await (await SELF.fetch(item.url)).text();
+  // The note sits above the toggle. It keeps a short text on one line.
+  expect(html).toContain(
+    "bottom:calc(max(16px,env(safe-area-inset-bottom)) + 60px)",
+  );
+  expect(html).toContain("width:max-content;max-width:calc(100vw - 32px)");
+  // A key hint helps only where the main pointer can hover.
+  expect(html).toContain("@media(hover:none){kbd{display:none}}");
+  expect(html).toContain("Press Back to restore the controls");
+  expect(html).toContain("Esc or Back to restore controls");
+  const { src } = await (await SELF.fetch(item.url + ".json")).json();
+  const download = await SELF.fetch(src + "?download=1");
+  expect(download.headers.get("Content-Disposition")).toBe(
+    "attachment; filename*=UTF-8''report%20%28final%29%20%C3%A9.md",
+  );
+  expect(new TextDecoder().decode(await download.arrayBuffer())).toBe(
+    "# Notes",
   );
 });
 
@@ -289,6 +319,8 @@ const sha256 = async (bytes: Uint8Array) =>
     new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
     (b) => b.toString(16).padStart(2, "0"),
   ).join("");
+// One network may create ten Plops in an hour. These tests come after nine.
+const fresh = () => env.DB.prepare("DELETE FROM rate_buckets").run();
 
 test("staged uploads commit once, check bytes and serve video ranges", async () => {
   const big = new TextEncoder().encode("<h1>Big</h1>" + "x".repeat(60000));
@@ -354,4 +386,205 @@ test("staged uploads commit once, check bytes and serve video ranges", async () 
     headers: { "Sec-Fetch-Dest": "iframe" },
   });
   expect(await player.text()).toContain("<video");
+  expect(ready.verify_url).toBe(ready.url + ".json");
+  expect(ready.files).toEqual([
+    {
+      path: "a.css",
+      digest: await sha256(new TextEncoder().encode("p{color:red}")),
+      size: "p{color:red}".length,
+    },
+    {
+      path: "clip.mp4",
+      digest: input.files["clip.mp4"].sha256,
+      size: clip.length,
+    },
+    {
+      path: "index.html",
+      digest: input.files["index.html"].sha256,
+      size: big.length,
+    },
+  ]);
+  expect(await (await SELF.fetch(ready.verify_url)).json()).toMatchObject({
+    version: 1,
+    files: ready.files,
+  });
+});
+
+test("ready responses name the stored digests and repeat no token on update", async () => {
+  await fresh();
+  const first = await (await post({ files })).json();
+  const digest = (text: string) => sha256(new TextEncoder().encode(text));
+  const entry = async (path: string, text: string) => ({
+    path,
+    digest: await digest(text),
+    size: text.length,
+  });
+  expect(first.verify_url).toBe(first.url + ".json");
+  expect(first.files).toEqual([
+    await entry("a.css", files["a.css"]),
+    await entry("index.html", files["index.html"]),
+  ]);
+  expect(first.write_token).toMatch(/^plp_w_/);
+  expect(first.write_token_note).toContain("Keep it private");
+  const check = await SELF.fetch(first.verify_url);
+  expect(check.headers.get("Cache-Control")).toBe("no-store");
+  expect(await check.json()).toMatchObject({ version: 1, files: first.files });
+  const second = await (
+    await post({
+      files: { "index.html": "New" },
+      id: first.id,
+      write_token: first.write_token,
+      expected_version: 1,
+    })
+  ).json();
+  expect(second.verify_url).toBe(first.verify_url);
+  expect(second.files).toEqual([await entry("index.html", "New")]);
+  expect(second).not.toHaveProperty("write_token");
+  expect(JSON.stringify(second)).not.toContain(first.write_token);
+  expect(second.write_token_note).toContain(
+    "write_token from the first publish",
+  );
+  expect(await (await SELF.fetch(second.verify_url)).json()).toMatchObject({
+    version: 2,
+    files: second.files,
+  });
+});
+
+test("a direct preview request names the viewer and unknown addresses stay uniform", async () => {
+  await fresh();
+  const item = await (await post({ files })).json();
+  const slug = new URL(item.url).pathname.slice(1);
+  const base = preview + "/v/" + slug + "/";
+  const note = async (url: string, headers?: object) => {
+    const res = await SELF.fetch(url, { headers });
+    expect(res.status).toBe(404);
+    expect(res.headers.get("Content-Type")).toContain("text/plain");
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    const text = await res.text();
+    expect(text).toContain("only. A direct request returns 404 by design");
+    expect(text).toContain("Viewer: " + item.url);
+    expect(text).toContain("Files and digests: " + item.url + ".json");
+    expect(text).not.toContain(item.id);
+    return text;
+  };
+  for (const headers of [{}, { "Sec-Fetch-Dest": "document" }])
+    await note(base + "1/index.html", headers);
+  await note(base + "1/index.html", { "Sec-Fetch-Dest": "embed" });
+  await note(base + "1/a.css", { "Sec-Fetch-Dest": "document" });
+  // The rules for what a frame, a subresource and a download may load do not change.
+  const entry = await SELF.fetch(base + "1/index.html", {
+    headers: { "Sec-Fetch-Dest": "iframe" },
+  });
+  expect(await entry.text()).toBe(files["index.html"]);
+  expect(await (await SELF.fetch(base + "1/a.css")).text()).toBe(
+    files["a.css"],
+  );
+  const saved = await SELF.fetch(base + "1/index.html?download=1");
+  expect(new TextDecoder().decode(await saved.arrayBuffer())).toBe(
+    files["index.html"],
+  );
+  // An unknown name, version or link format gives one response. It names no
+  // viewer, before and after expiry.
+  const uniform = async (headers: object) => {
+    const text = async (url: string) => {
+      const res = await SELF.fetch(url, { headers });
+      expect(res.status).toBe(404);
+      expect(res.headers.get("Content-Type")).toContain("application/json");
+      return res.text();
+    };
+    const unknown = await text(
+      preview + "/v/unknown-AAAAAAAAAAAAAAAAAAAAAA/1/index.html",
+    );
+    expect(JSON.parse(unknown).code).toBe("not_found");
+    expect(unknown).not.toContain(item.url);
+    expect(await text(base + "2/index.html")).toBe(unknown);
+    expect(await text(base + "1/missing.css")).toBe(unknown);
+    expect(await text(preview + "/v/" + item.id + "/1/index.html")).toBe(
+      unknown,
+    );
+    await env.DB.prepare("UPDATE plops SET expires=0 WHERE id=?")
+      .bind(item.id)
+      .run();
+    expect(await text(base + "1/index.html")).toBe(unknown);
+  };
+  await uniform({});
+  await uniform({ "Sec-Fetch-Dest": "iframe" });
+});
+
+test("a frame that asks for a missing file gets a page, not JSON", async () => {
+  await fresh();
+  const item = await (await post({ files })).json();
+  const slug = new URL(item.url).pathname.slice(1);
+  const base = preview + "/v/" + slug + "/1/";
+  const page = await SELF.fetch(base + "docs/chapter2.html", {
+    headers: { "Sec-Fetch-Dest": "iframe" },
+  });
+  expect(page.status).toBe(404);
+  expect(page.headers.get("Content-Type")).toContain("text/html");
+  expect(page.headers.get("Cache-Control")).toBe("no-store");
+  const policy = page.headers.get("Content-Security-Policy")!;
+  expect(policy).toContain("default-src 'none'; sandbox");
+  expect(policy).not.toContain("allow-scripts");
+  expect(policy).toContain("frame-ancestors " + root);
+  const html = await page.text();
+  expect(html).toContain("docs/chapter2.html");
+  expect(html).toContain("is not part of this publication");
+  expect(html).not.toContain("not_found");
+  expect(html).not.toContain(item.id);
+  // The way back is the entry file of the same version.
+  expect(html).toContain('href="/v/' + slug + '/1/index.html"');
+  // A path with markup stays text.
+  const marked = await SELF.fetch(
+    base + encodeURIComponent('<img src=x onerror="alert(1)">') + ".html",
+    { headers: { "Sec-Fetch-Dest": "iframe" } },
+  );
+  expect(marked.status).toBe(404);
+  const body = await marked.text();
+  expect(body).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;.html");
+  expect(body).not.toContain("<img");
+  // Outside a frame, the same address keeps the uniform JSON 404.
+  const plain = await SELF.fetch(base + "docs/chapter2.html");
+  expect(plain.status).toBe(404);
+  expect(plain.headers.get("Content-Type")).toContain("application/json");
+});
+
+test("a direct request for a PDF, image or video names the viewer", async () => {
+  await fresh();
+  const clip = new Uint8Array(4096).map((_, i) => i % 251);
+  const input = {
+    files: {
+      "chart.png": { base64: btoa("png") },
+      "clip.mp4": { sha256: await sha256(clip), size: clip.length },
+      "report.pdf": { base64: btoa("%PDF-1.7\n") },
+    },
+    entry: "chart.png",
+    retry_key: crypto.randomUUID(),
+  };
+  const pending = await (await post(input)).json();
+  expect(pending.status).toBe("pending");
+  const put = await SELF.fetch(pending.uploads[0].url, {
+    method: "PUT",
+    body: clip,
+  });
+  expect(put.status).toBe(200);
+  const item = await (await post(input)).json();
+  expect(item.status).toBe("ready");
+  const base = preview + "/v/" + new URL(item.url).pathname.slice(1) + "/1/";
+  for (const name of ["chart.png", "clip.mp4", "report.pdf"])
+    for (const headers of [{}, { "Sec-Fetch-Dest": "document" }]) {
+      const res = await SELF.fetch(base + name, { headers });
+      expect(res.status).toBe(404);
+      expect(res.headers.get("Content-Type")).toContain("text/plain");
+      expect(await res.text()).toContain("Viewer: " + item.url);
+    }
+  // What a frame, an image tag, a video tag and a download may load does not change.
+  const load = (name: string, dest: string) =>
+    SELF.fetch(base + name, { headers: { "Sec-Fetch-Dest": dest } });
+  expect((await load("chart.png", "image")).status).toBe(200);
+  expect((await load("report.pdf", "image")).status).toBe(404);
+  expect((await load("report.pdf", "iframe")).status).toBe(200);
+  expect((await load("clip.mp4", "video")).status).toBe(200);
+  const saved = await SELF.fetch(base + "report.pdf?download=1");
+  expect(saved.status).toBe(200);
+  expect(saved.headers.get("Content-Disposition")).toContain("attachment");
 });

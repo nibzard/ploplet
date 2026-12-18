@@ -1,4 +1,8 @@
-name = "ploplet"
+# The top level is the local development configuration (`npm run dev`).
+# It uses the name `ploplet-dev`, so a plain `wrangler deploy` cannot
+# replace the live Worker. Deploy production with `npm run deploy`,
+# which passes `--env production`.
+name = "ploplet-dev"
 main = "src/index.ts"
 compatibility_date = "2026-06-01"
 compatibility_flags = ["nodejs_compat"]
@@ -32,3 +36,43 @@ crons = ["17 * * * *"]
 directory = "./public"
 binding = "ASSETS"
 run_worker_first = true
+
+# Production. The Worker name matches the Letware discovery stub, so this
+# deploy replaces the stub and keeps the ploplet.xyz custom domain.
+# Wrangler does not inherit bindings, vars or triggers into an
+# environment, so this section repeats them.
+[env.production]
+name = "ploplet"
+workers_dev = false
+routes = [
+  { pattern = "ploplet.xyz", custom_domain = true },
+  { pattern = "preview.ploplet.xyz", custom_domain = true },
+]
+
+[env.production.vars]
+APP_ORIGIN = "https://ploplet.xyz"
+PREVIEW_ORIGIN = "https://preview.ploplet.xyz"
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "ploplet"
+database_id = "f8e9baa7-c468-44c6-b906-15103b687d7a"
+migrations_dir = "migrations"
+
+[[env.production.r2_buckets]]
+binding = "FILES"
+bucket_name = "ploplet-files"
+
+[[env.production.durable_objects.bindings]]
+name = "ROOM"
+class_name = "LiveRoom"
+
+[[env.production.migrations]]
+tag = "v1"
+new_sqlite_classes = ["LiveRoom"]
+
+[env.production.triggers]
+crons = ["17 * * * *"]
+
+[env.production.observability]
+enabled = true

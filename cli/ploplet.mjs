@@ -1,104 +1,618 @@
 #!/usr/bin/env node
+// Ploplet command line: publish a file or folder to an unlisted link,
+// check that the server stores the same files, keep the update
+// credentials private, and list what this machine can update.
+import { createHash, randomUUID } from "node:crypto";
 import {
-  mkdir,
   lstat,
-  readFile,
+  mkdir,
   readdir,
-  writeFile,
+  readFile,
   rename,
+  rm,
+  writeFile,
 } from "node:fs/promises";
-import { basename, join } from "node:path";
-import { createHash } from "node:crypto";
 import { homedir } from "node:os";
+import { basename, join } from "node:path";
+
+const usage = `Usage: ploplet <file-or-folder> [--update <id>] [--dry-run]
+       ploplet list
+
+Publish a file or folder to an unlisted link. The command then checks
+that the server stores the same files, sizes and SHA-256 digests.
+  --update <id>  Add a version to a Plop that this machine published.
+  --dry-run      List the files to publish. Send nothing and save nothing.
+  list           Show the Plops that this machine can update.
+  --version      Show the Ploplet version.
+
+Environment:
+  PLOPLET_URL    The server. Default: https://ploplet.xyz
+  PLOPLET_HOME   The directory for update credentials.
+                 Default: ~/.ploplet/<server host>`;
+
+const limits = { files: 100, bytes: 20 * 1024 * 1024, inline: 30720 };
+const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const media = /\.(png|jpe?g|gif|webp|avif|pdf|mp4|webm)$/i;
+const decoder = new TextDecoder("utf8", { fatal: true, ignoreBOM: true });
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const count = (n, noun) => `${n} ${n === 1 ? noun : noun + "s"}`;
+const usageError = (message) => Object.assign(Error(message), { usage: true });
+const noEntry =
+  "The server needs an entry file. Add a root index.html, keep one Markdown file, or publish one file.";
+// The fields that a saved record needs when another client made the Plop.
+const adopt =
+  '{"url":"https://ploplet.xyz/<link>","write_token":"plp_w_...","version":1}';
+// A hint repeats how this command started: from the npm package, or from a
+// local file.
+const script = process.argv[1] ?? "";
+const program = /[/\\]node_modules[/\\][^/\\]+[/\\]ploplet\.mjs$/.test(script)
+  ? "npx -y https://ploplet.xyz/ploplet-0.0.1.tgz"
+  : `node ${/\s/.test(script) ? `"${script}"` : script}`;
+const command = (root) =>
+  `${root === "https://ploplet.xyz" ? "" : `PLOPLET_URL=${root} `}${program}`;
+
+/** Gives the server part of an http or https link, or undefined. */
+function origin(link) {
+  try {
+    const url = new URL(link);
+    return /^https?:$/.test(url.protocol) ? url.origin : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Gives the message of an error from the file system or the network. */
+const detail = (e) => String(e?.message ?? e);
+
+/** Tells whether a saved expiry is in the past on the clock of this machine. */
+const past = (expires) =>
+  typeof expires === "string" && Date.parse(expires) < Date.now();
 
 async function main() {
-  const [source, id] = process.argv.slice(2);
-  if (!source || (id && !/^[a-f0-9-]{36}$/.test(id)))
-    throw Error("Usage: ploplet <file-or-folder> [existing-id]");
-  const root = "http://127.0.0.1:8787";
-  const dir = process.env.PLOPLET_HOME || join(homedir(), ".ploplet", "local");
+  const args = process.argv.slice(2);
+  if (args.includes("--help") || args.includes("-h")) return console.log(usage);
+  if (args.includes("--version") || args.includes("-v"))
+    return console.log(await version());
+  if (typeof fetch !== "function")
+    throw Error(
+      `Ploplet needs Node.js 22.13 or later. This is Node.js ${process.version}.`,
+    );
+  const { source, update, dryRun } = parse(args);
+  const root = server();
+  // Write tokens stay apart for each server.
+  const dir =
+    process.env.PLOPLET_HOME ||
+    join(homedir(), ".ploplet", new URL(root).host.replace(/[^\w.-]/g, "_"));
+  if (source === "list") return list(dir, root);
+  if (!source) throw usageError("Give a file or folder to publish.");
+  // An update needs the write token of the first publish. An update
+  // response repeats no token, so the saved token stays in the record.
+  const previous = update === undefined ? {} : await saved(dir, update, root);
+  const { found, size } = await collect(source);
+  if (!found.length)
+    throw Error(
+      `There is no file to publish in ${source}. The command skips each name that starts with a dot, and it skips node_modules.`,
+    );
+  const entry = entryFile(found);
+  const job = { root, dir, found, update, previous };
+  const files = prepare(found, size > limits.inline);
+  if (dryRun) return plan({ ...job, size, source, entry });
+  // The server refuses both, so stop before it makes a Plop.
+  if (!entry) throw Error(noEntry);
+  // A lost write token costs each later version. Make sure that this
+  // machine can save it before the server makes a Plop.
+  const made = await writable(dir);
+  let data;
+  try {
+    data = await publish(job, files);
+  } catch (e) {
+    // A publish that fails leaves no new directory.
+    if (made) await remove(dir);
+    throw e;
+  }
+  const location = join(dir, `${data.id}.json`);
+  const record = { ...previous, ...data, verified: false };
+  let unsaved;
+  // Save before the check. A failed check must not cost the credentials.
+  try {
+    await store(location, record);
+  } catch (e) {
+    unsaved = e;
+  }
+  const problem = await verify(data, found);
+  // The saved result of the check is what `ploplet list` shows. The
+  // credentials are safe at this point, so this save can fail with no loss.
+  if (!problem && !unsaved)
+    await store(location, { ...record, verified: true }).catch((e) =>
+      console.error(
+        `This machine cannot save the result of the check: ${detail(e)}. \`ploplet list\` shows this Plop as "check failed".`,
+      ),
+    );
+  if (problem && !unsaved)
+    throw Error(
+      `The server reports version ${data.version} as ready, but the check failed: ${problem}. Update credentials are saved in ${location}. Publish a corrected version with: ${command(root)} ${source} --update ${data.id}`,
+    );
+  if (!problem)
+    console.error(
+      `Verified version ${data.version} on the server: ${count(found.length, "file")} with the same path, size and SHA-256.`,
+    );
+  if (unsaved) {
+    // The Plop is live. Its link goes to standard error only, because this
+    // machine cannot update the Plop.
+    console.error(
+      `This machine cannot save the update credentials: ${detail(unsaved)}. Check that ${dir} is writable, or set PLOPLET_HOME to a directory that only your user can read.`,
+    );
+    console.error(`Live link, not on standard output: ${data.url}`);
+    throw Error(
+      problem
+        ? `The server reports version ${data.version} as ready, but the check failed: ${problem}. The update credentials are not saved, so this machine cannot publish a corrected version.`
+        : `The server holds version ${data.version}, but the update credentials are not saved on this machine. This machine cannot update the Plop.`,
+    );
+  }
+  if (typeof data.expires_at === "string")
+    console.error(`The link expires at ${data.expires_at}.`);
+  console.error(
+    `${update ? "Update credentials stay in" : "Private update credentials are saved in"} ${location}`,
+  );
+  if (!update)
+    console.error(
+      `Add a version later with: ${command(root)} ${source} --update ${data.id}`,
+    );
+  // Standard output holds the link and nothing else.
+  console.log(data.url);
+}
+
+function parse(args) {
+  const options = {};
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === "--dry-run") options.dryRun = true;
+    else if (arg === "--update" || arg.startsWith("--update=")) {
+      if (options.update !== undefined)
+        throw usageError("Give --update one time.");
+      options.update = arg === "--update" ? args[++i] : arg.slice(9);
+      if (!options.update) throw usageError("--update needs an id.");
+    } else if (arg.startsWith("-"))
+      throw usageError(`Unknown argument: ${arg}`);
+    else if (options.source === undefined) options.source = arg;
+    // The first command line took the id as a second path.
+    else if (options.update === undefined) options.update = arg;
+    else throw usageError(`Unknown argument: ${arg}`);
+  }
+  if (options.update !== undefined && !idPattern.test(options.update))
+    throw usageError(
+      `The id is a UUID, for example 3f2a8c1b-5d0e-4f6a-9b1c-2d3e4f5a6b7c. \`ploplet list\` shows the ids on this machine.`,
+    );
+  return options;
+}
+
+/** Reads PLOPLET_URL. The default is the public server. */
+function server() {
+  const value = (process.env.PLOPLET_URL || "https://ploplet.xyz").replace(
+    /\/+$/,
+    "",
+  );
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    // The message below reports the problem.
+  }
+  if (!url || !/^https?:$/.test(url.protocol))
+    throw Error(
+      `PLOPLET_URL must be an http or https address. It is: ${value}`,
+    );
+  return value;
+}
+
+async function version() {
+  const { version } = JSON.parse(
+    await readFile(new URL("package.json", import.meta.url), "utf8"),
+  );
+  return version;
+}
+
+/** Lists the files to publish with the names that the server stores. */
+async function collect(source) {
   const found = [];
   let size = 0;
   async function visit(file, path) {
     const info = await lstat(file);
     if (info.isDirectory()) {
-      for (const name of await readdir(file)) {
+      for (const name of (await readdir(file)).sort()) {
         if (name.startsWith(".") || name === "node_modules") continue;
-        await visit(join(file, name), path ? path + "/" + name : name);
+        await visit(join(file, name), path ? `${path}/${name}` : name);
       }
       return;
     }
-    if (!info.isFile()) throw Error("Only regular files are supported.");
+    if (!info.isFile())
+      throw Error(`Only regular files are supported: ${file}`);
+    // The server normalizes each path to NFC.
+    path = (path || basename(file)).normalize("NFC");
+    if (/[\\?#%\p{Cc}]/u.test(path) || path.length > 512)
+      // JSON quotes show a control character as text.
+      throw Error(
+        `A link cannot carry this file name. Use 512 characters or fewer, with no ?, #, %, \\ or control character: ${JSON.stringify(path)}`,
+      );
+    if (found.some((f) => f.path === path))
+      throw Error(
+        `Two files have the same name after Unicode normalization: ${path}`,
+      );
     size += info.size;
-    if (size > 20 * 1024 * 1024 || found.length >= 100)
+    if (size > limits.bytes || found.length >= limits.files)
       throw Error("Limit is 100 files and 20 MiB.");
-    found.push({ path: path || basename(file), bytes: await readFile(file) });
+    const bytes = await readFile(file);
+    found.push({ path, bytes, size: bytes.length, digest: sha256(bytes) });
   }
-  await visit(source, "");
-  // Small bundles go inline. Larger ones are staged: the server lists the
-  // files it still needs, the CLI uploads them, then commits once.
-  const staged = size > 30720;
+  try {
+    await visit(source, "");
+  } catch (e) {
+    if (e.code === "ENOENT")
+      throw Error(`There is no file or folder at ${source}.`);
+    throw e;
+  }
+  return { found, size };
+}
+
+/** A small text or media file goes inline. Any other file goes by upload. */
+function form({ path, bytes }) {
+  if (media.test(path)) return { base64: bytes.toString("base64") };
+  try {
+    return decoder.decode(bytes);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Sets `form` on each file: what the request holds. No form means an upload. */
+function prepare(found, staged) {
   const files = Object.create(null);
-  for (const { path, bytes } of found)
-    files[path] = staged
-      ? {
-          sha256: createHash("sha256").update(bytes).digest("hex"),
-          size: bytes.length,
-        }
-      : /\.(png|jpe?g|gif|webp|avif|pdf|mp4|webm)$/i.test(path)
-        ? { base64: bytes.toString("base64") }
-        : new TextDecoder("utf8", { fatal: true, ignoreBOM: true }).decode(
-            bytes,
-          );
-  await mkdir(dir, { recursive: true, mode: 0o700 });
-  const previous = id
-    ? JSON.parse(await readFile(join(dir, id + ".json"), "utf8"))
-    : {};
+  for (const file of found) {
+    file.form = staged ? undefined : form(file);
+    files[file.path] = file.form ?? { sha256: file.digest, size: file.size };
+  }
+  return files;
+}
+
+/** Picks the entry file with the rule of the server, or returns null. */
+function entryFile(found) {
+  const paths = found.map((f) => f.path);
+  const markdown = paths.filter((p) => p.endsWith(".md"));
+  return paths.includes("index.html")
+    ? "index.html"
+    : markdown.length === 1
+      ? markdown[0]
+      : paths.length === 1
+        ? paths[0]
+        : null;
+}
+
+/** Prints what a publish sends. A dry run makes no request and writes no file. */
+function plan({ found, size, root, previous, update, source, entry }) {
+  const uploads = found.filter((f) => f.form === undefined).length;
+  const how =
+    uploads === found.length
+      ? "by staged upload"
+      : uploads
+        ? `inline, with ${count(uploads, "file")} by staged upload`
+        : "inline";
+  console.log(`Dry run: nothing is sent to ${root}.`);
+  if (update)
+    console.log(
+      `Add a version to ${update}. This machine saved version ${previous.version}.${typeof previous.expires_at === "string" ? ` The Plop expires at ${previous.expires_at}.` : ""}`,
+    );
+  console.log(`Publish ${count(found.length, "file")}, ${size} bytes, ${how}.`);
+  console.log(`Entry file: ${entry ?? "none"}`);
+  for (const file of found)
+    console.log(
+      `${String(file.size).padStart(10)}  ${file.path}${file.form === undefined ? "  (upload)" : ""}`,
+    );
+  // The clock of this machine is the only source here, so say that.
+  if (past(previous.expires_at))
+    throw Error(
+      `The saved expiry of this Plop is in the past on the clock of this machine, so the server refuses an update.${entry ? ` To publish the files as a new Plop, run: ${command(root)} ${source}` : ""}`,
+    );
+  if (update)
+    console.log(`Command: ${command(root)} ${source} --update ${update}`);
+  if (!entry) throw Error(noEntry);
+}
+
+/** Reads the update credentials that an earlier publish saved here. */
+async function saved(dir, id, root) {
+  const location = join(dir, `${id}.json`);
+  const text = await readFile(location, "utf8").catch((e) => {
+    if (e.code !== "ENOENT") throw e;
+    throw Error(
+      `This machine has no saved update credentials for ${id}. An update needs the write token from the first publish on this machine. \`ploplet list\` shows what this machine can update.`,
+    );
+  });
+  let record;
+  try {
+    record = JSON.parse(text);
+  } catch {
+    throw Error(`The saved file ${location} is not valid JSON.`);
+  }
+  if (
+    typeof record?.write_token !== "string" ||
+    !Number.isInteger(record.version)
+  )
+    throw Error(
+      `The saved file ${location} has no write token or no version. To update a Plop that another client made, save ${adopt} in that file.`,
+    );
+  // The write token goes only to the server that the saved link names. One
+  // directory can hold the Plops of more than one server.
+  const from = origin(record.url);
+  if (from !== origin(root))
+    throw Error(
+      from
+        ? `The saved file ${location} holds a Plop of ${from}, but this command talks to ${root}. The command sends a write token only to its own server. To update that Plop, set PLOPLET_URL to ${from}.`
+        : `The saved file ${location} has no link, so this command cannot tell which server made the Plop. It sends no write token. To update that Plop from this machine, add its link to that file: ${adopt}`,
+    );
+  return record;
+}
+
+/**
+ * Makes sure that this machine can save a record here. Returns true when
+ * it made the directory.
+ */
+async function writable(dir) {
+  const probe = join(dir, `.${randomUUID()}`);
+  let made;
+  try {
+    made = await mkdir(dir, { recursive: true, mode: 0o700 });
+    // A directory can exist and still refuse a new file.
+    await writeFile(probe, "", { mode: 0o600, flag: "wx" });
+    await rm(probe);
+  } catch (e) {
+    // A publish that does not start leaves no new directory.
+    if (made) await remove(dir);
+    throw Error(
+      `This command cannot save update credentials in ${dir}: ${detail(e)}. Without a saved write token, this machine cannot add a version later. Make that directory writable, or set PLOPLET_HOME to a directory that only your user can read. The command sent nothing.`,
+    );
+  }
+  return made !== undefined;
+}
+
+/** Removes a new directory that is still empty. A record of another run stays. */
+async function remove(dir) {
+  try {
+    if (!(await readdir(dir)).length) await rm(dir, { recursive: true });
+  } catch {
+    // A directory that stays is no problem after the message of the error.
+  }
+}
+
+/** Saves a record. A reader sees the old record or the new one. */
+async function store(location, record) {
+  const temp = `${location}.${randomUUID()}`;
+  try {
+    await writeFile(temp, JSON.stringify(record), {
+      mode: 0o600,
+      flag: "wx",
+    });
+    await rename(temp, location);
+  } catch (e) {
+    // The temporary file holds the write token, so it does not stay.
+    await rm(temp, { force: true }).catch(() => {});
+    throw e;
+  }
+}
+
+/** Runs the staged flow: describe, upload what the server needs, commit. */
+async function publish(job, files) {
+  const { root, found, update } = job;
   const payload = JSON.stringify({
     files,
-    id,
-    expected_version: previous.version,
-    write_token: previous.write_token,
-    retry_key: crypto.randomUUID(),
+    // An update keeps the title of the first publish. A request with no
+    // title gets the name of the entry file as its title.
+    title:
+      typeof job.previous.title === "string" ? job.previous.title : undefined,
+    id: update,
+    expected_version: job.previous.version,
+    write_token: job.previous.write_token,
+    retry_key: randomUUID(),
   });
+  // A repeat sends the same retry key, so the server commits one version.
   const send = () =>
-    fetch(root + "/v1/publish", {
+    fetch(`${root}/v1/publish`, {
       method: "POST",
       redirect: "error",
       headers: { "Content-Type": "application/json" },
       body: payload,
     });
-  let response = await send().catch(send);
-  let data = await response.json();
-  if (response.status === 202 && data.status === "pending") {
-    for (const item of data.uploads) {
-      const { bytes } = found.find((f) => f.path === item.path);
-      const put = await fetch(item.url, { method: "PUT", body: bytes });
-      if (!put.ok)
-        throw Error((await put.json()).message || "Upload did not complete.");
-      console.error("Uploaded " + item.path);
+  let response = await send()
+    .catch(send)
+    .catch(() => undefined);
+  let data = await answer(response);
+  if (response?.status === 202 && data.status === "pending") {
+    const uploads = Array.isArray(data.uploads) ? data.uploads : [];
+    for (const item of uploads) {
+      const file = found.find((f) => f.path === item?.path);
+      if (!file || typeof item?.url !== "string")
+        // The answer can hold an upload address, so print the path only.
+        throw Error(
+          `The server asked for an upload of a file that this command did not send: ${JSON.stringify(item?.path)}.`,
+        );
+      const put = () =>
+        fetch(item.url, {
+          method: "PUT",
+          redirect: "error",
+          body: file.bytes,
+        });
+      const sent = await put()
+        .catch(put)
+        .catch(() => undefined);
+      // An upload address holds a ticket, so the message shows its server
+      // part only.
+      if (!sent?.ok)
+        throw Error(
+          `Upload of ${item.path} failed: ${reason(
+            await answer(sent),
+            sent?.status,
+            origin(item.url) ?? "its upload address",
+          )}`,
+        );
+      console.error(`Uploaded ${item.path}`);
     }
-    response = await send().catch(send);
-    data = await response.json();
+    response = await send()
+      .catch(send)
+      .catch(() => undefined);
+    data = await answer(response);
   }
+  // Print no link unless the server commits a version.
   if (
-    !response.ok ||
+    !response?.ok ||
     data.status !== "ready" ||
-    !data.url ||
-    !/^[-a-f0-9]{36}$/.test(data.id)
+    typeof data.url !== "string" ||
+    !/^https?:\/\/\S+$/.test(data.url) ||
+    !idPattern.test(data.id ?? "") ||
+    !Number.isInteger(data.version)
   )
-    throw Error(data.message || "Publish did not complete.");
-  const location = join(dir, data.id + ".json");
-  const temp = location + "." + crypto.randomUUID();
-  await writeFile(temp, JSON.stringify({ ...previous, ...data }), {
-    mode: 0o600,
-    flag: "wx",
-  });
-  await rename(temp, location);
-  console.error("Private update credentials saved in " + location);
-  console.log(data.url);
+    throw Error(refusal(data, response?.status, job));
+  // An update changes one Plop. An answer with another id saves nothing.
+  if (update !== undefined && data.id !== update)
+    throw Error(
+      `The server committed version ${data.version} of ${data.id}, not of ${update}. This command saves no record for it.`,
+    );
+  return data;
 }
+
+/** Reads a JSON answer. An answer that is not a JSON object reads as empty. */
+async function answer(response) {
+  const data = await response?.json().catch(() => null);
+  return data && typeof data === "object" && !Array.isArray(data) ? data : {};
+}
+
+/** Gives the message of an answer with its code, or a line for a status. */
+function reason(data, status, where) {
+  if (typeof data.message === "string" && data.message) {
+    // The next step of the server is a part of the message.
+    const step =
+      typeof data.next_action === "string" && data.next_action
+        ? ` ${data.next_action}`
+        : "";
+    const text = `${data.message}${data.code ? ` [${data.code}]` : ""}${step}`;
+    return /[.!?\]]$/.test(text) ? text : `${text}.`;
+  }
+  return status === undefined
+    ? `the server did not answer at ${where}.`
+    : `the server answered ${status} at ${where}.`;
+}
+
+/** Explains an answer that is not a committed version. */
+function refusal(data, status, { root, dir, update, previous }) {
+  let text = reason(data, status, root);
+  if (update) {
+    text = `Update of ${update} failed: ${text}`;
+    const location = join(dir, `${update}.json`);
+    if (data.code === "stale")
+      // The saved version does not change by itself, so each new run fails
+      // again until the saved file follows the server.
+      text += ` The saved file ${location} has version ${previous.version}, but the server is at another version. Another client can have added a version, or an earlier update can have lost its answer. Read ${previous.url}.json for the version on the server. Set "version" in that file to that number, then run the command again.`;
+    if (data.code === "not_found")
+      text += ` The Plop may have expired${typeof previous.expires_at === "string" ? ` (the saved expiry is ${previous.expires_at})` : ""}, or the saved token is not valid for it. \`ploplet list\` shows the saved Plops and their expiry.`;
+  }
+  return text[0].toUpperCase() + text.slice(1);
+}
+
+/**
+ * Compares the file list of the server with the local files. Returns a
+ * problem, or undefined when the paths, sizes and digests match.
+ */
+async function verify(data, found) {
+  // Read the viewer link with a suffix only. The server sends it as
+  // verify_url. An older server omits it.
+  const url =
+    typeof data.verify_url === "string" && data.verify_url.startsWith(data.url)
+      ? data.verify_url
+      : `${data.url}.json`;
+  const get = () =>
+    fetch(url, {
+      redirect: "error",
+      headers: { Accept: "application/json" },
+    });
+  const response = await get()
+    .catch(get)
+    .catch(() => undefined);
+  const meta = await answer(response);
+  if (!response?.ok)
+    return response
+      ? `the server answered ${response.status} at ${url}`
+      : `the server did not answer at ${url}`;
+  if (!Object.keys(meta).length) return `${url} holds no file list`;
+  if (meta.id !== data.id) return `${url} describes a different Plop`;
+  if (meta.version !== data.version)
+    return `the server shows version ${meta.version} at ${url}, not version ${data.version}`;
+  const stored = Array.isArray(meta.files) ? meta.files : [];
+  const byPath = new Map(stored.map((file) => [file?.path, file]));
+  const problems = [];
+  for (const { path, size, digest } of found) {
+    const file = byPath.get(path);
+    if (!file) problems.push(`${path} is not on the server`);
+    else if (file.digest !== digest || file.size !== size)
+      problems.push(`${path} has different bytes on the server`);
+  }
+  for (const file of stored)
+    if (!found.some((f) => f.path === file?.path))
+      problems.push(`${file?.path} is on the server but was not sent`);
+  if (byPath.size !== stored.length)
+    problems.push("the server lists a file twice");
+  if (!problems.length) return;
+  return `the files at ${url} do not match this upload: ${problems.slice(0, 5).join("; ")}${problems.length > 5 ? `; and ${problems.length - 5} more` : ""}`;
+}
+
+/** Prints the Plops of this server, newest expiry first. No token is printed. */
+async function list(dir, root) {
+  const names = await readdir(dir).catch((e) => {
+    if (e.code === "ENOENT") return [];
+    throw e;
+  });
+  const rows = [];
+  const skipped = [];
+  const here = origin(root);
+  for (const name of names) {
+    if (!name.endsWith(".json") || !idPattern.test(name.slice(0, -5))) continue;
+    let record;
+    // A damaged file does not stop the list.
+    try {
+      record = JSON.parse(await readFile(join(dir, name), "utf8"));
+    } catch {
+      // The checks below report the file.
+    }
+    // One directory can hold the Plops of more than one server. The write
+    // tokens of the other servers stay in their files.
+    if (typeof record?.url !== "string")
+      skipped.push(`${name}: it holds no link.`);
+    else if (origin(record.url) !== here)
+      skipped.push(`${name}: it holds a Plop of another server.`);
+    else
+      rows.push({
+        id: name.slice(0, -5),
+        version: record.version,
+        expires: record.expires_at,
+        url: record.url,
+        // No result is in a record from a client before the check.
+        checked:
+          record.verified === true
+            ? ""
+            : record.verified === false
+              ? "  (check failed)"
+              : "  (not checked)",
+      });
+  }
+  console.error(
+    `${rows.length ? "Plops saved on this machine for" : "This machine has no saved Plops for"} ${root}.`,
+  );
+  for (const line of skipped) console.error(`Skipped ${line}`);
+  rows.sort((a, b) => String(b.expires).localeCompare(String(a.expires)));
+  for (const { id, version, expires, url, checked } of rows) {
+    console.log(
+      `${id}  v${version}  ${expires ?? "no expiry"}${past(expires) ? " (expired)" : ""}  ${url}${checked}`,
+    );
+  }
+}
+
 main().catch((e) => {
-  console.error(e.message);
+  console.error(e.usage ? `${e.message}\n\n${usage}` : e.message);
   process.exitCode = 1;
 });

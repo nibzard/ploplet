@@ -3,16 +3,19 @@ import { viewerPath } from "../core/links";
 import type { Env } from "../index";
 import type { Version } from "./publish";
 import type { Asset } from "../core/r2";
-import { serve } from "../core/preview";
+import { missingFile, serve, viewerOnly } from "../core/preview";
 import { viewer } from "./viewer";
 import { brand } from "../brand";
 import { missing } from "../core/ax";
+const fileURL = (prefix: string, path: string) =>
+  prefix + path.split("/").map(encodeURIComponent).join("/");
 export async function view(env: Env, row: Version, format: string) {
   const { id, version, entry, title, expires } = row;
   const path = viewerPath(id, row.slug);
-  const base =
-    env.PREVIEW_ORIGIN + "/v/" + (row.slug ?? id) + "/" + version + "/";
-  const src = base + entry.split("/").map(encodeURIComponent).join("/");
+  const src = fileURL(
+    env.PREVIEW_ORIGIN + "/v/" + (row.slug ?? id) + "/" + version + "/",
+    entry,
+  );
   const assets = JSON.parse(row.manifest) as Asset[];
   if (format) {
     const asset = assets.find((a) => a.path === entry)!;
@@ -59,7 +62,20 @@ export async function asset(
   const file = (JSON.parse(row.manifest) as Asset[]).find(
     (a) => a.path === path,
   );
-  if (!file) return missing();
+  const base = "/v/" + (row.slug ?? row.id) + "/" + row.version + "/";
+  // Inside a frame, a file the version does not hold gets a page, not JSON.
+  // Other requests keep the uniform 404 of an unknown address.
+  if (!file)
+    return request.headers.get("Sec-Fetch-Dest") === "iframe"
+      ? missingFile(path, fileURL(base, row.entry), env.APP_ORIGIN)
+      : missing();
+  const link = env.APP_ORIGIN + viewerPath(row.id, row.slug);
+  // serve, media and video refuse a request with an empty 404. The status
+  // stays. The body then names the viewer, so a direct request does not
+  // look like a failed publish.
+  const direct = viewerOnly(link, link + ".json");
+  const noted = (response: Response) =>
+    response.status === 404 && !response.body ? direct : response;
   const type = mediaType(path);
   if (
     type?.startsWith("video/") &&
@@ -78,22 +94,26 @@ export async function asset(
               ranged.range.length ?? file.size - (ranged.range.offset ?? 0),
           }
         : null;
-    return video(
-      ranged.body,
-      type,
-      file.size,
-      range,
-      request.headers.get("Sec-Fetch-Dest"),
-      request.url.split("?")[0],
-      env.APP_ORIGIN,
+    return noted(
+      video(
+        ranged.body,
+        type,
+        file.size,
+        range,
+        request.headers.get("Sec-Fetch-Dest"),
+        request.url.split("?")[0],
+        env.APP_ORIGIN,
+      ),
     );
   }
   const obj = await env.FILES.get(row.id + "/" + file.digest);
   if (!obj) return missing();
   if (new URL(request.url).searchParams.get("download") === "1") {
-    const name = encodeURIComponent(path.split("/").pop()!).replaceAll(
-      "'",
-      "%27",
+    // RFC 5987 permits a few marks raw. encodeURIComponent leaves *() out,
+    // so they are encoded here in the same way.
+    const name = encodeURIComponent(path.split("/").pop()!).replace(
+      /['()*]/g,
+      (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase(),
     );
     return new Response(obj.body, {
       headers: {
@@ -106,19 +126,23 @@ export async function asset(
     });
   }
   if (type)
-    return media(
-      await obj.arrayBuffer(),
-      type,
-      env.PREVIEW_ORIGIN,
-      request.headers.get("Sec-Fetch-Dest"),
-      env.APP_ORIGIN,
+    return noted(
+      media(
+        await obj.arrayBuffer(),
+        type,
+        env.PREVIEW_ORIGIN,
+        request.headers.get("Sec-Fetch-Dest"),
+        env.APP_ORIGIN,
+      ),
     );
-  return serve(
-    await obj.arrayBuffer(),
-    path,
-    env.PREVIEW_ORIGIN + "/v/" + (row.slug ?? row.id) + "/" + row.version + "/",
-    env.APP_ORIGIN,
-    request.headers.get("Sec-Fetch-Dest"),
-    brand.accent,
+  return noted(
+    serve(
+      await obj.arrayBuffer(),
+      path,
+      env.PREVIEW_ORIGIN + base,
+      env.APP_ORIGIN,
+      request.headers.get("Sec-Fetch-Dest"),
+      brand.accent,
+    ),
   );
 }

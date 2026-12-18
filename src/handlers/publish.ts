@@ -204,15 +204,26 @@ export async function publish(
     }
   }
   if (current && !old) await env.ROOM.getByName(resource).notify(version);
+  const url = env.APP_ORIGIN + viewerPath(resource, slug);
+  // An update repeats no token. The note says where the token is, so a
+  // client does not look for a new one in this response.
+  const note = token
+    ? "Keep it private. It stays valid for every later version. Update responses do not repeat it."
+    : "Not sent again. Keep using the write_token from the first publish. It stays valid for every later version.";
   return Response.json(
     {
       status: "ready",
       id: resource,
       title: name,
-      url: env.APP_ORIGIN + viewerPath(resource, slug),
+      url,
+      // The same file list with stored digests, for a client that checks
+      // its upload without a browser.
+      verify_url: url + ".json",
       version,
       expires_at: new Date(expires).toISOString(),
       write_token: token,
+      write_token_note: note,
+      files: data.assets,
     },
     { headers: { "Cache-Control": "no-store" } },
   );

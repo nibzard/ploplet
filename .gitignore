@@ -41,3 +41,4 @@ Thumbs.db
 # Copied from pdfjs-dist by `npm run assets`
 public/pdf.min.mjs
 public/pdf.worker.min.mjs
+public/ploplet-*.tgz

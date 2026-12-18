@@ -26,11 +26,16 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid var(
 h1{font:500 21px/1.2 var(--sans);overflow-wrap:anywhere;margin:0 0 5px}
 small,kbd,#report{font:12px system-ui;color:var(--muted)}
 kbd{margin-left:auto}
+/* A key hint helps only where a mouse or a trackpad is the main pointer. */
+@media(hover:none){kbd{display:none}}
 hr{border:0;border-top:1px solid var(--line);margin:5px 0}
 #publish{color:var(--accent);font-weight:550}
 #report{font-size:13px}
 select{max-width:100%;background:var(--soft)}
-#status{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#262421;color:white;border-radius:22px;padding:10px 18px;pointer-events:none}
+/* The note sits above the toggle, so it never covers the control that
+   opens the menu. A fixed box that starts at the center can use only half
+   of the width, so the width follows the text up to a limit. */
+#status{position:fixed;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 60px);left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);text-align:center;background:#262421;color:white;border-radius:22px;padding:10px 18px;pointer-events:none}
 #status:empty{display:none}
 #theme svg{width:18px;height:18px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -136,7 +141,7 @@ export function viewer(
    if(hidden)url.searchParams.set('clean','1');else url.searchParams.delete('clean');
    history[hidden?'pushState':'replaceState'](null,'',url);
    sync();
-   if(hidden)message('Esc or Back to restore controls');
+   if(hidden)message(matchMedia('(hover:none)').matches?'Press Back to restore the controls':'Esc or Back to restore controls');
    else toggle.focus();
  }
  addEventListener('popstate',sync);

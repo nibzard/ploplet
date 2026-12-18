@@ -1,0 +1,24 @@
+{
+  "name": "ploplet",
+  "version": "0.0.1",
+  "description": "Publish a file or folder to an unlisted live link, then verify the stored files.",
+  "license": "UNLICENSED",
+  "homepage": "https://ploplet.xyz",
+  "keywords": [
+    "ploplet",
+    "publish",
+    "share",
+    "link",
+    "agent",
+    "cli"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "bin": {
+    "ploplet": "ploplet.mjs"
+  },
+  "files": [
+    "ploplet.mjs"
+  ]
+}

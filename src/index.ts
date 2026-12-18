@@ -30,7 +30,8 @@ export default {
   async fetch(request, env) {
     try {
       return await route(request, env);
-    } catch {
+    } catch (err) {
+      console.error(err);
       return error(
         500,
         "internal",

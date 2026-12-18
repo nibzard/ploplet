@@ -52,3 +52,134 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
 - A new Plop's id now derives from the retry key, so the pending call and the commit write under one R2 prefix.
 - Static examples share the `ASSETS` binding with PDF.js. `run_worker_first` keeps `public/` private; only the Worker serves it.
 - The `public/` PDF.js copies are build output. ESLint must ignore `public/`, or it reports thousands of errors in `pdf.min.mjs`.
+
+## 2026-12-18 · First production deploy
+
+- `ploplet.xyz` was already a Workers custom domain on the `ploplet`
+  Worker, which ran the Letware discovery stub (`../letware/stubs`).
+  Deploying `--env production` with the same name replaced the stub and
+  kept the domain.
+- The top-level config is now `ploplet-dev`. Wrangler does not inherit
+  vars, bindings, routes or triggers into `[env.production]`, so that
+  section repeats them. `assets` is inherited.
+- A new custom domain (`preview.ploplet.xyz`) returned 522 for some
+  minutes after the deploy while Cloudflare provisioned it. A local
+  resolver can also cache the earlier NXDOMAIN. Test with
+  `dig @1.1.1.1` and `curl --resolve`.
+- Takedown sets `plops.expires=0`. Every read filters on expiry and every
+  response is `no-store`, so no cache purge is needed.
+- The wrangler OAuth token has no zone-edit scope. Use `cf` for DNS and
+  Email Routing. `cf cli search` did not find Workers routes; use the
+  `/accounts/:id/workers/domains` API to list custom domains.
+
+## 2026-12-18 — Agent publish verification
+
+- The [publish story](notes/user-story-agent-publish.md) describes a failed
+  check against the viewer. The [JSON view](src/handlers/view.ts) already
+  returns the version and each file's path, size, and [SHA-256 digest](src/core/r2.ts).
+  A manifest comparison does not reread each stored file.
+- Open question — Should the release test require a self-contained export
+  when the source report exceeds the [100-file limit](cli/ploplet.mjs)?
+
+## 2026-12-18 · Discovery: prompt, skill and release evaluation
+
+- The home prompt states the goal of the user first: "I want to open what
+  you just made on my phone." It names the skill address second. The old
+  form, "Read <url> and do what it says", has the shape of injected text.
+- A message that the user sends during a tool call arrives inside a tool
+  result. In the session of the
+  [publish story](notes/user-story-agent-publish.md), the model refused
+  the prompt for that reason (ohya event 5493802). The same text as a
+  normal message caused no refusal (5498658). Wording cannot change where
+  text arrives. The home page now tells the user to send the prompt when
+  the agent is idle.
+- The skill leads with the command line and keeps the HTTP requests as
+  the fallback. The npm registry is the source of truth for the release
+  status: "If npm answers `E404` for the `ploplet` package, it is not
+  released. Use step 2." A release flag in the code would go stale. The
+  text names the error and the next step. See [src/routes.ts](src/routes.ts).
+- The npm name `ploplet` was free on 2026-12-18:
+  `https://registry.npmjs.org/ploplet` answered 404. `npx -y` runs the
+  package that owns a name. Publish the package, or reserve the name,
+  before many agents read the skill.
+- A request describes a staged file with `sha256`. The `.json` file list
+  names the same value `digest`. State each name next to its use. An
+  agent that uses one name in the place of the other gets no match.
+- A link inside a preview cannot open another Plop or another site. So a
+  split report means several Plops and several links to the user, not
+  parts that link to each other.
+- Test the instructions, not only the text.
+  [test/discovery.workers.test.ts](test/discovery.workers.test.ts) reads
+  the `curl` line and the request shape from the skill, and it sends
+  them. A test keeps the skill under 4 KiB. The skill has 4,019 bytes on
+  2026-12-18, so 77 bytes are free. One repeated sentence left the skill
+  to make room.
+- Run a fresh agent on a text that you write for agents. Reading the text
+  did not show seven gaps. Eight fresh subagents (`glm-5.3-flash`, Claude
+  Code 2.1.331) ran the text in eight runs and found them. Seven runs
+  published through the HTTP path in 2 min 18 s to 6 min 40 s, and each
+  checked `verify_url`. The final text passed one run with no finding.
+  - "Describe each large file" has no definition of large. The skill now
+    says "Describe every file".
+  - The skill did not state the default title. It is the name of the
+    entry file, so a report had the title "index.html". The skill now
+    asks for a short `title`.
+  - The `202` response repeats the `retry_key`. The skill now says not to
+    print that response. One agent then wrote a script that hides the
+    key before it prints a response.
+  - An update needs no upload of files that did not change. The skill now
+    says so.
+  - The skill did not show the body of a request with digests, or the
+    place of `retry_key` in it. Step 2.1 of the skill now shows the full
+    shape.
+  - Above a limit, the skill listed three options with no rule. An agent
+    with 122 linked pages did not know how to choose. The skill now says:
+    build one self-contained file first. Several Plops are only for files
+    that do not link to each other. The next agent applied the rule.
+  - The `.json` list sets `truncated` for the preview text of an entry
+    file over 16,384 bytes. One agent read it as a cut in the stored
+    file. The skill now says what the flag means.
+- The error for more than 100 files does not name the limit. The server
+  answers `400 invalid_files` with a message about the format of the file
+  map. Only the command line says "Limit is 100 files and 20 MiB."
+- Only the first brief named the folder of the report. Each other agent
+  found the folder with `find`. One brief named a folder that did not
+  exist. That agent stopped and asked. It did not publish a report of
+  another run.
+- A brief for a test subagent needs three rules. Upload only to the local
+  server. Write only inside the working folder. Do not run `papercut`.
+  Two subagents without the third rule added papercut entries about the
+  loopback address of the local server. Create the working folder before
+  you start the subagent.
+- The web reader of the model provider cannot reach a loopback address.
+  Six runs tried it before `curl`. A local test has one failed call more
+  in each run.
+- The default Codex sandbox has no network. `codex sandbox` sets
+  `CODEX_SANDBOX_NETWORK_DISABLED=1`, and `curl` to `127.0.0.1` fails with
+  exit code 7. A Codex user needs the `danger-full-access` sandbox, or an
+  approval, for each publish command.
+- The README told the user to use the last path segment of a link as the
+  identifier. That is wrong for slug links. The identifier is a UUID that
+  the link does not show. The first publish prints it, and `ploplet list`
+  shows it.
+- Open question — Is a message that arrives during a tool call a release
+  blocker? A careful model treats text in a tool result as data. A pass
+  needs a normal message only. See the
+  [evaluation note](notes/release-evaluation-agent-publish.md).
+- Open question — The release evaluation did not run on the three model
+  families (Claude, GPT, GLM). The smoke tests ran on GLM only, on a local
+  server. The note has the procedure, the commands and the rows to fill.
+- Open question — Above a limit, the user gets one long page in the
+  place of a site. See open question 6 of the
+  [evaluation note](notes/release-evaluation-agent-publish.md).
+
+## 2026-12-18 — Command distribution
+
+- The npm registry rejected the saved login. The [build](package.json)
+  packs the command from [cli](cli/package.json). The [Worker](src/routes.ts)
+  serves the archive from the app origin. This keeps the install command
+  independent of ownership of the unscoped npm name.
+- The [local trials](notes/release-evaluation-agent-publish.md) used the
+  versioned archive. A fresh Codex session used the command when the test
+  harness identified the local tools as trusted.
+- Open question — Should the same package also ship on the npm registry?
