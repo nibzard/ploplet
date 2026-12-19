@@ -71,7 +71,7 @@ The link is unlisted, not private. Anyone who has the full link can read every f
 
 Ploplet runs on Cloudflare Workers, with D1 for data, R2 for files and one Durable Object for live reload.
 
-1. Install Node.js 22.13 or later. Run `npm ci`.
+1. Install Node.js 24 with npm 11. Run `npm ci`.
 2. Run `npm run dev`. This applies the local D1 migrations and starts Wrangler at `http://127.0.0.1:8787`.
 3. In a second terminal, run `PLOPLET_URL=http://127.0.0.1:8787 npm run --silent cli -- pitch.md`.
 4. Open the link that the command prints.

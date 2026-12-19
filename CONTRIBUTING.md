@@ -10,7 +10,7 @@ Thank you for your help. This page tells you how to set up the project and send 
 
 ## Set up
 
-1. Install Node.js 22.13 or later.
+1. Install Node.js 24 with npm 11. The lockfile needs npm 11. The `ploplet` command itself runs on Node.js 22.13 or later.
 2. Run `npm ci`.
 3. Run `npm run dev`. The app starts at `http://127.0.0.1:8787`.
 
