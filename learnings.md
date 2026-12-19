@@ -199,3 +199,12 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
   [published command](cli/package.json). In the checkout, npm selected
   the private project and found no executable. Naming it `ploplet-worker`
   fixed `npx -y ploplet ./pitch.md --dry-run` from the repository root.
+
+## 2026-12-19 · Home prompt: keep it to one line
+
+- The user found the prompt too long. The phone sentence ("I want to open
+  what you just made on my phone") and the check step added nothing.
+- The new prompt: "Publish what you just made with Ploplet. Read
+  <origin>/SKILL.md, upload the files, and send me the link." It still
+  starts with the goal, not with "Read <url>".
+- The command line checks the upload, so the prompt does not ask for it.

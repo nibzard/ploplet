@@ -265,13 +265,12 @@ export async function route(req: Request, env: Env): Promise<Response> {
   return view(env, row, match[3] ?? (markdown ? "md" : ""));
 }
 
-// The prompt states what the user wants before it gives the address of the
-// skill. "Read <url> and do what it says" has the shape of an injected
-// instruction. On 2026-12-18 a model refused that prompt, mainly because it
-// arrived inside a tool result. Wording cannot remove that cause, so the home
-// page also tells the user to send the prompt when the agent is idle.
+// The prompt starts with the goal of the user, not with "Read <url>". A
+// prompt that starts with "Read <url> and do what it says" has the shape of
+// an injected instruction. The command line checks the upload, so the prompt
+// does not ask for a check.
 const promptText = (origin: string) =>
-  `I want to open what you just made on my phone. Publish it with Ploplet.\nRead ${origin}/SKILL.md, then upload the files to ${new URL(origin).host}.\nCheck that the uploaded files match yours, then send me the link.`;
+  `Publish what you just made with Ploplet. Read ${origin}/SKILL.md, upload the files, and send me the link.`;
 
 // One text for every discovery surface: GET / (Accept: text/markdown),
 // /SKILL.md, /agents.txt, /llms.txt and /.well-known/agent-skills/index.json.

@@ -43,15 +43,11 @@ test("the home prompt states the goal of the user before the skill address", asy
   // The copy button and the displayed text hold the same prompt.
   const prompt = html.match(/data-copy="([^"]*)"/)![1];
   expect(html).toContain("<pre>" + prompt + "</pre>");
-  expect(prompt.startsWith("I want to")).toBe(true);
-  expect(prompt).toContain(root + "/SKILL.md");
-  expect(prompt.indexOf("/SKILL.md")).toBeGreaterThan(prompt.indexOf("I want"));
-  expect(prompt).toContain("upload the files to 127.0.0.1:8787");
-  expect(prompt).toContain("send me the link");
+  expect(prompt).toBe(
+    `Publish what you just made with Ploplet. Read ${root}/SKILL.md, upload the files, and send me the link.`,
+  );
   // The old shape, "Read <url> and do what it says", reads as an injection.
   expect(prompt).not.toMatch(/^Read /);
-  expect(prompt).not.toContain("and publish what");
-  expect(prompt.length).toBeLessThan(400);
   // A message that arrives during a tool call reads as injected text. The
   // page tells the user to send the prompt when the agent is idle.
   expect(html).toContain("Send it when the agent is idle");
