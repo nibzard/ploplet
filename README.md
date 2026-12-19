@@ -1,93 +1,105 @@
 # Ploplet
 
-Publish a small file or folder to a live local link. This is the first development slice of the [specification](spec.md).
+[![CI](https://github.com/nibzard/ploplet/actions/workflows/ci.yml/badge.svg)](https://github.com/nibzard/ploplet/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/ploplet)](https://www.npmjs.com/package/ploplet)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-## Run locally
+Ploplet publishes a file or a folder to an unlisted link. Your coding agent makes a report, a chart or a small site. Ploplet gives you a link that you can open on any device or send to anyone. You need no account.
 
-1. Use Node.js 22.13 or later. Run `npm ci`.
-2. Run `npm run dev`. This applies local D1 migrations and starts Wrangler.
-3. Open [the app](http://127.0.0.1:8787). The home page and skill also work on forwarded localhost ports. Viewer links on `localhost:8787` redirect to the app. Preview assets stay on `localhost:8787`. Use `127.0.0.1:8787` for API calls.
-4. In another terminal run `PLOPLET_URL=http://127.0.0.1:8787 npm run --silent cli -- pitch.md`. Open the printed link.
-5. To update the same link, add `--update <id>` to the same command. Run `npm run --silent cli -- list` to see each saved link with its identifier.
+```sh
+npx -y ploplet ./report
+```
 
-For a folder, use `npm run --silent cli -- ./out` with a root `index.html`. The client skips hidden children and `node_modules`. Review the folder first. Every included file is readable with the link. Use only trusted local examples. Add `--dry-run` to list the files and send nothing. The CLI publishes to `https://ploplet.xyz` unless you set `PLOPLET_URL`. It stores credentials by identifier under `~/.ploplet/<host>`, for example `~/.ploplet/ploplet.xyz`. Set `PLOPLET_HOME` to change this directory.
+The hosted service runs at [ploplet.xyz](https://ploplet.xyz).
 
-## Command line package
+## Use it with an agent
 
-The command line is the npm package `ploplet`. It needs Node.js 22.13 or later and has no dependencies.
+Paste this prompt into your agent:
 
-- `npx -y ploplet ./report` publishes a file or a folder.
-- `npx -y ploplet ./report --dry-run` lists the files and sends nothing.
-- `npx -y ploplet ./report --update <id>` adds a version to an existing link.
-- `npx -y ploplet list` shows the Plops saved on this computer.
+```text
+Publish what you just made with Ploplet. Read https://ploplet.xyz/SKILL.md, upload the files, and send me the link.
+```
 
-After a publish, the command reads the `.json` file list of the server. It compares each path, size and SHA-256 digest with your files. It prints the link on standard output only when the check passes. A short confirmation and the expiry go to standard error. See the [command line README](cli/README.md).
+Send the prompt when the agent is idle. A message that arrives during a tool call can look like injected text, and a careful model can refuse it.
 
-If npm cannot reach the registry, run `npx -y https://ploplet.xyz/ploplet.tgz ./report`. That address always serves the current version. The versioned archives, such as `/ploplet-0.0.2.tgz`, stay available. You can also run `npm run --silent cli --` from a checkout.
+The agent reads the skill, runs the command and sends you the link.
 
-## Agent access
+- [`/SKILL.md`](https://ploplet.xyz/SKILL.md) covers the command line. It is short, because most agents have a shell.
+- [`/http.md`](https://ploplet.xyz/http.md) covers agents without a shell or Node.js. It gives the HTTP requests, the upload check and the credentials.
+- `POST /mcp` is a Model Context Protocol (MCP) endpoint with two tools: `ploplet_publish` and `ploplet_status`.
 
-The home page shows one short prompt for an agent: publish with Ploplet, read the skill, upload the files and send the link. The prompt starts with the goal, not with "Read <url>". Send the prompt when the agent is idle. A message that arrives during a tool call can read as injected text.
+## Use the command line
 
-`/SKILL.md` covers the command line only. Agents without a shell or Node.js follow `/http.md`, which has the HTTP requests, the upload check and the credentials.
+The npm package `ploplet` needs Node.js 22.13 or later. It has no dependencies.
 
-Read [the local skill](http://127.0.0.1:8787/SKILL.md). It leads with the command line. Then it gives the HTTP requests: one request for up to 30,720 bytes, and three requests for larger files. The command line checks the stored files by itself. After the HTTP requests, the agent sends `GET` to `verify_url`, which is the viewer link with `.json` added. The response lists each file with `path`, `digest` and `size`. A `truncated` flag in that response refers to the preview text, not to the stored files. Above 100 files or 20 MiB, the skill says to build one self-contained HTML file. It permits several Plops only for files that do not link to each other. The first write token stays valid for all later versions. An update response repeats no token and says so.
+| Command                                 | What it does                                               |
+| --------------------------------------- | ---------------------------------------------------------- |
+| `npx -y ploplet ./report`               | Publishes a file, or the folder that holds the entry file. |
+| `npx -y ploplet ./report --dry-run`     | Lists the files and sends nothing.                         |
+| `npx -y ploplet ./report --update <id>` | Adds a version at the same link.                           |
+| `npx -y ploplet list`                   | Shows the Plops that this computer can update.             |
 
-The local Worker supports JSON POST requests to `/mcp` for initialization, tool discovery, publishing and status. Keep the write token and random retry key private. Reuse a retry key only for the identical request. Use `.md` or `.json` on a viewer link for machine-readable output.
+After a publish, the command compares the path, size and SHA-256 digest of each stored file with your files. It prints the link on standard output only when this check passes.
 
-Before each release, run the [one-instruction evaluation](notes/release-evaluation-agent-publish.md) on each model family. See the results for each client in the evaluation note.
+If npm cannot reach the registry, run `npx -y https://ploplet.xyz/ploplet.tgz ./report`. That address always serves the current version.
 
-## Verify
+See the [command line README](cli/README.md) for all options.
 
-Run `npm run build && npm test && npm run lint`. Tests use SQLite and the local Workers runtime. See [manual checks](DOGFOODING.md).
+## What readers see
 
-## Production
+A link looks like `https://ploplet.xyz/rayuka-AbCdEfGhIjKlMnOpQrStUw`. It opens a full-screen viewer.
 
-The `ploplet` Worker serves `https://ploplet.xyz` (app) and `https://preview.ploplet.xyz` (sandboxed previews). Both are Workers custom domains. Production uses the D1 database `ploplet` and the R2 bucket `ploplet-files`. Publishing is open to anyone, with no account.
-
-1. Apply new migrations first: `npm run migrate:prod`.
-2. Deploy: `npm run deploy`. It builds, runs the tests and deploys `--env production`.
-
-A plain `wrangler deploy` targets `ploplet-dev`, not the live Worker. Mail to `abuse@ploplet.xyz` forwards to the account owner through Email Routing.
-
-To remove a Plop, run `npm run takedown -- <link>`. The link stops working at once. The hourly cron deletes its files. The owner cannot update it again.
+- HTML runs in a sandboxed frame on a separate origin, `preview.ploplet.xyz`.
+- The viewer shows Markdown, images, PDF files and video.
+- When the agent publishes a new version, open pages reload to show it.
+- Add `.json` to a link for the file list, or `.md` for Markdown.
+- Add `?clean=1` to hide the viewer controls.
 
 ## Limits
 
-A version holds up to 100 files and 20 MiB. One request carries at most 30,720 bytes of inline content. Larger files use staged uploads (see below). It keeps ten versions for up to 72 hours from creation. Reads enforce expiry even if scheduled cleanup has not run. The local database identifier is a placeholder.
+| Limit                         | Value                           |
+| ----------------------------- | ------------------------------- |
+| Files in one version          | 100                             |
+| Size of one version           | 20 MiB                          |
+| Inline content in one request | 30,720 bytes                    |
+| Versions in one Plop          | 10                              |
+| Lifetime                      | 72 hours from the first version |
 
-Still missing: presigned R2 upload URLs, creator claims, Letware accounts, Polar billing, complete agent authorization, automated abuse controls and launch policies. Abuse handling is manual: an email address, a per-IP creation limit and the takedown command.
+The link is unlisted, not private. Anyone who has the full link can read every file. Publish only what you want to share.
 
-## Staged uploads
+## Run your own copy
 
-1. Send `POST /v1/publish` with a private `retry_key`. Describe each large file as `{ "sha256": "<hex>", "size": <bytes> }`.
-2. A `202` response has `status: "pending"` and an `uploads` list. Send each file's raw bytes with `PUT` to its `url`, for example `curl -T file <url>`. The server checks the size and the SHA-256 digest.
-3. Repeat the first request with the same `retry_key`. The response has `status: "ready"`, the link in `url` and the file check in `verify_url`.
+Ploplet runs on Cloudflare Workers, with D1 for data, R2 for files and one Durable Object for live reload.
 
-`ploplet ./folder` runs all three steps. The Worker receives the bytes locally. In production the `url` can become a presigned R2 URL with no client change. Upload URLs expire after 24 hours. The hourly cron deletes bytes that no committed version uses. Apply `0003_uploads.sql` first.
+1. Install Node.js 22.13 or later. Run `npm ci`.
+2. Run `npm run dev`. This applies the local D1 migrations and starts Wrangler at `http://127.0.0.1:8787`.
+3. In a second terminal, run `PLOPLET_URL=http://127.0.0.1:8787 npm run --silent cli -- pitch.md`.
+4. Open the link that the command prints.
 
-## Examples
+The command line uses `https://ploplet.xyz` unless you set `PLOPLET_URL`. It stores update credentials under `~/.ploplet/<host>`. Set `PLOPLET_HOME` to change this directory.
 
-The three home page examples live in `public/examples/<key>/` and ship as static assets. `npm run assets` copies the PDF.js files into `public/`. The `dev`, `test` and `deploy` scripts run it first.
+To deploy, see [Operations](docs/operations.md).
 
-## Viewer links
+## Project layout
 
-New Plops use links such as `https://ploplet.xyz/rayuka-AbCdEfGhIjKlMnOpQrStUw`. Share the complete returned link. The name can repeat. Anyone with the full link can read the files. Use the separate `id` and private write token for updates.
+| Path          | Contents                                                              |
+| ------------- | --------------------------------------------------------------------- |
+| `src/`        | The Worker: routes, publish, viewer and the shared `core/` primitives |
+| `cli/`        | The `ploplet` npm package                                             |
+| `migrations/` | D1 schema migrations                                                  |
+| `test/`       | Node.js tests and Workers runtime tests                               |
+| `public/`     | Static assets, examples and the command archives                      |
+| `spec.md`     | The product specification                                             |
+| `notes/`      | Research and evaluation notes                                         |
 
-A request that opens a preview file as a page, outside the viewer frame, gets `404` and a short text. The text names the viewer link and the `.json` file list. Inside the frame, a missing file shows a short HTML page.
+## Contribute
 
-## Known limits
+Read [CONTRIBUTING.md](CONTRIBUTING.md). Run `npm run build && npm test && npm run lint` before you open a pull request.
 
-- A link inside a preview opens only files of the same Plop. Readers cannot open other sites from the preview, because the frame cannot open new windows.
-- Every version of a Plop shares one expiry: 72 hours after the first version.
+- Report a security problem privately. See [SECURITY.md](SECURITY.md).
+- Report abuse of a link to `abuse@ploplet.xyz`.
+- Follow the [code of conduct](CODE_OF_CONDUCT.md).
 
-Apply `0002_links.sql` before running the updated Worker. The local `npm run dev` command applies pending migrations. Existing `/p/<id>` links keep working until expiry, including after updates.
+## License
 
-## Full-screen preview
-
-Open a viewer link to see the artifact fill the viewport. The Ploplet button opens the file picker, download, sharing and display controls. **Download file** saves the selected file. **Copy link** and **Open in your agent** refer to the whole Plop. **Report abuse** opens a draft in your email app.
-
-- Press `F` for browser full screen where available. Press `H` to hide the controls. Press `Esc` to dismiss the menu or restore the button.
-- Shortcuts apply while the viewer has focus. Embedded apps keep their own keyboard events. Use browser Back after hiding the controls on a touch screen.
-- Append `?clean=1` for a presentation with no button. Remove the parameter to restore the controls.
-- Use the command line for PNG, JPEG, GIF, WebP, AVIF, PDF, MP4 or WebM files. Small bundles go inline. Bundles over 30,720 bytes use staged uploads. Videos play with byte ranges. Click an image to zoom. The local PDF.js reader renders up to 100 pages. Download the original for the complete file.
+[MIT](LICENSE)

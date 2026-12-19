@@ -1,7 +1,17 @@
 {
   "name": "ploplet-worker",
   "private": true,
-  "version": "0.0.3",
+  "version": "0.0.4",
+  "description": "Publish a file or folder from an agent to an unlisted live link.",
+  "license": "MIT",
+  "homepage": "https://ploplet.xyz",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nibzard/ploplet.git"
+  },
+  "bugs": {
+    "url": "https://github.com/nibzard/ploplet/issues"
+  },
   "type": "module",
   "engines": {
     "node": ">=22.13"

@@ -1,0 +1,43 @@
+# Changelog
+
+This file lists the notable changes to the `ploplet` command line and the hosted service. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.0.4] - 2026-12-19
+
+### Changed
+
+- The project is open source under the MIT License.
+- The npm package lists the repository and the issue tracker.
+
+## [0.0.3] - 2026-12-19
+
+### Changed
+
+- The main command is `npx -y ploplet`. The command prints this form in its hints.
+- `/SKILL.md` covers the command line only. The HTTP requests moved to `/http.md`.
+- `/ploplet.tgz` always serves the current archive.
+- The home page prompt is one line.
+
+## [0.0.2] - 2026-12-19
+
+### Changed
+
+- After a publish, the command prints one confirmation with the file count and the expiry.
+- The link is on its own line, so people can copy it and scripts can read it.
+- `ploplet list` shows how to update each Plop.
+
+## [0.0.1] - 2026-12-18
+
+### Added
+
+- First release of the command line. It publishes a file or a folder, then checks the stored files against yours.
+- `--update`, `--dry-run` and `list`.
+- The command saves update credentials on your computer.
+
+[Unreleased]: https://github.com/nibzard/ploplet/compare/v0.0.4...HEAD
+[0.0.4]: https://github.com/nibzard/ploplet/compare/v0.0.3...v0.0.4
+[0.0.3]: https://github.com/nibzard/ploplet/compare/v0.0.2...v0.0.3
+[0.0.2]: https://github.com/nibzard/ploplet/compare/v0.0.1...v0.0.2
+[0.0.1]: https://github.com/nibzard/ploplet/releases/tag/v0.0.1

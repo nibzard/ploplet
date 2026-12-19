@@ -225,3 +225,14 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
 - `npm publish` asks for a one-time password, so an agent cannot publish
   the package alone.
 - The home steps no longer carry the idle tip. The README keeps it.
+
+## 2026-12-19 · Open source hygiene
+
+- The project and the npm package use the MIT License from 0.0.4. The
+  registry shows the new license only after `npm publish` of 0.0.4.
+- The GitHub repository is private. Private vulnerability reporting, the
+  CI badge and the changelog compare links work for outside readers only
+  after the repository is public.
+- Deploy steps, the release steps and abuse handling moved from the
+  README to [docs/operations.md](docs/operations.md).
+- Tags `v0.0.1` to `v0.0.4` mark the command line releases.

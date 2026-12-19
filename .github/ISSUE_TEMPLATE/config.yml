@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/nibzard/ploplet/security/advisories/new
+    about: Report a vulnerability privately. Do not open a public issue.
+  - name: Abuse report
+    url: mailto:abuse@ploplet.xyz
+    about: Report a link that hosts harmful content.

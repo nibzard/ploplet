@@ -1,9 +1,17 @@
 {
   "name": "ploplet",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "description": "Publish a file or folder to an unlisted live link, then verify the stored files.",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "homepage": "https://ploplet.xyz",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nibzard/ploplet.git",
+    "directory": "cli"
+  },
+  "bugs": {
+    "url": "https://github.com/nibzard/ploplet/issues"
+  },
   "keywords": [
     "ploplet",
     "publish",
