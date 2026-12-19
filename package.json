@@ -1,7 +1,7 @@
 {
   "name": "ploplet-worker",
   "private": true,
-  "version": "0.0.2",
+  "version": "0.0.3",
   "type": "module",
   "engines": {
     "node": ">=22.13"
@@ -14,7 +14,7 @@
     "dev": "npm run assets && npm run migrate && wrangler dev --local",
     "cli": "node cli/ploplet.mjs",
     "deploy": "npm run assets && npm run build && npm test && wrangler deploy --env production",
-    "assets": "mkdir -p public && cp node_modules/pdfjs-dist/build/pdf.min.mjs node_modules/pdfjs-dist/build/pdf.worker.min.mjs public/ && npm pack ./cli --pack-destination public --silent",
+    "assets": "mkdir -p public && cp node_modules/pdfjs-dist/build/pdf.min.mjs node_modules/pdfjs-dist/build/pdf.worker.min.mjs public/ && npm pack ./cli --pack-destination public --silent && cp public/ploplet-$(node -p 'require(\"./cli/package.json\").version').tgz public/ploplet.tgz",
     "migrate:prod": "wrangler d1 migrations apply DB --env production --remote",
     "takedown": "node cli/takedown.mjs"
   },

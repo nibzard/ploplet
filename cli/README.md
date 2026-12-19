@@ -16,10 +16,12 @@ to see the version of the package.
 ## Publish
 
 ```sh
-npx -y https://ploplet.xyz/ploplet-0.0.2.tgz ./report
+npx -y ploplet ./report
 ```
 
-`-y` lets `npx` install the package without a question. The command
+`-y` lets `npx` install the package without a question. If npm cannot
+reach the registry, use `npx -y https://ploplet.xyz/ploplet.tgz` in the
+place of `npx -y ploplet`. The command
 prints the link on standard output and nothing else. The confirmation and expiry go to standard error. The exit code is `0` only when
 the server commits a version and the check passes.
 
@@ -37,7 +39,7 @@ before it sends a request.
 ## Add a version
 
 ```sh
-npx -y https://ploplet.xyz/ploplet-0.0.2.tgz ./report --update <id>
+npx -y ploplet ./report --update <id>
 ```
 
 Run `ploplet list` to find the id and update instructions. The link and the title stay the same, and readers
@@ -62,7 +64,7 @@ reason and a way back:
 ## Dry run
 
 ```sh
-npx -y https://ploplet.xyz/ploplet-0.0.2.tgz ./report --dry-run
+npx -y ploplet ./report --dry-run
 ```
 
 The command lists the files, their sizes, the total, the entry file and
@@ -73,7 +75,7 @@ and the expiry. It sends nothing and writes no file. It exits with code
 ## List
 
 ```sh
-npx -y https://ploplet.xyz/ploplet-0.0.2.tgz list
+npx -y ploplet list
 ```
 
 The command shows each Plop that this machine can update: the id, the

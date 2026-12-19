@@ -1505,7 +1505,7 @@ test("a hint repeats the command from the npm package", async () => {
   expect(result.err).not.toContain("node_modules");
   const list = await site.run(["list"]);
   expect(list.err).toContain(
-    "npx -y https://ploplet.xyz/ploplet-0.0.2.tgz <file-or-folder> --update <id>",
+    "npx -y ploplet <file-or-folder> --update <id>",
   );
   // The public server needs no PLOPLET_URL. A dry run sends nothing there.
   const { write_token } = await site.record(id);
@@ -1519,7 +1519,7 @@ test("a hint repeats the command from the npm package", async () => {
   });
   expect(dry.code, dry.err).toBe(0);
   expect(dry.out).toContain(
-    `Command: npx -y https://ploplet.xyz/ploplet-0.0.2.tgz ${report} --update ${id}\n`,
+    `Command: npx -y ploplet ${report} --update ${id}\n`,
   );
 });
 

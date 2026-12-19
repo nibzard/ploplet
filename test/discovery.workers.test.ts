@@ -6,7 +6,7 @@ import { beforeAll, expect, test } from "vitest";
 import { limits } from "../src/core/ax";
 
 // Discovery surfaces: the home prompt, the skill and the documents that
-// derive from it. The tests also run the flows that the skill describes,
+// derive from it. The tests also run the flows that the HTTP guide describes,
 // so the text cannot drift from the behavior.
 const root = "http://127.0.0.1:8787";
 const get = (path: string, headers?: object) =>
@@ -48,9 +48,8 @@ test("the home prompt states the goal of the user before the skill address", asy
   );
   // The old shape, "Read <url> and do what it says", reads as an injection.
   expect(prompt).not.toMatch(/^Read /);
-  // A message that arrives during a tool call reads as injected text. The
-  // page tells the user to send the prompt when the agent is idle.
-  expect(html).toContain("Send it when the agent is idle");
+  // The steps stay short. The idle tip lives in the README.
+  expect(html).toContain("<li>Paste the prompt into your agent.</li>");
 });
 
 test("one concise skill serves every discovery path", async () => {
@@ -68,31 +67,52 @@ test("one concise skill serves every discovery path", async () => {
   expect(bodies.every((body) => body === skill)).toBe(true);
   expect(skill.startsWith("---\nname: ploplet\ndescription: ")).toBe(true);
   expect(skill).toContain("\n---\n# Ploplet\n");
-  // Concise: the skill stays under 4 KiB.
-  expect(new TextEncoder().encode(skill).length).toBeLessThan(4096);
-  // The command line comes first. The HTTP requests are the fallback.
+  // Short: the skill covers the command line only.
+  expect(new TextEncoder().encode(skill).length).toBeLessThan(2048);
   const order = [
-    "npx -y http://127.0.0.1:8787/ploplet-0.0.2.tgz ./report",
-    "If npm returns",
-    "## 2. HTTP requests",
-    "/v1/publish",
-    "## 3. Check the upload",
+    "npx -y ploplet ./report",
+    "last line of output is the link",
+    `npx -y ${root}/ploplet.tgz ./report`,
+    `${root}/http.md`,
+    "## What to publish",
   ];
   const at = order.map((part) => skill.indexOf(part));
   expect(at.every((index) => index >= 0)).toBe(true);
   expect([...at].sort((a, b) => a - b)).toEqual(at);
   for (const part of [
     "--dry-run",
-    "--update",
-    "ploplet-0.0.2.tgz list",
-    // The npm package can be absent. The text names the error and the
-    // next step, and it says what the command line does by itself.
-    "E404",
-    "to find the id",
-    "checks the stored files",
-    "makes this check itself",
-    // A smoke test found "each large file" unclear. Step 2.1 now shows the
-    // full shape of the request: one entry for each file, and the key.
+    "--update <id>",
+    "npx -y ploplet list",
+    "checks the stored copy",
+    "untrusted",
+    `${limits.hours} hours`,
+    `${limits.files} files`,
+    `${limits.version_bytes / 1048576} MiB`,
+  ])
+    expect(skill).toContain(part);
+  // The HTTP details stay out of the skill.
+  for (const part of ["/v1/publish", "write_token", "retry_key"])
+    expect(skill).not.toContain(part);
+});
+
+test("the HTTP guide holds the requests, the check and the credentials", async () => {
+  const res = await get("/http.md");
+  expect(res.status).toBe(200);
+  expect(res.headers.get("Content-Type")).toContain("text/markdown");
+  const http = await res.text();
+  expect(http).toContain(root + "/SKILL.md");
+  const order = [
+    "## 1. Publish",
+    "/v1/publish",
+    "## 2. Check the upload",
+    "## Credentials",
+  ];
+  const at = order.map((part) => http.indexOf(part));
+  expect(at.every((index) => index >= 0)).toBe(true);
+  expect([...at].sort((a, b) => a - b)).toEqual(at);
+  for (const part of [
+    // A smoke test found "each large file" unclear. Step 1 shows the full
+    // shape of the request: one entry for each file, and the key.
     '{"files":{"<path>":{"sha256":"<hex digest>","size":<bytes>}},',
     '"retry_key":"<random>"}',
     // The smoke tests: name the default title, protect the key that the
@@ -100,25 +120,34 @@ test("one concise skill serves every discovery path", async () => {
     "default title is the entry file name",
     "do not print it",
     "needs no upload",
-    // A fifth smoke test had 122 linked files. The skill did not say how to
-    // choose between one self-contained file and several Plops.
+    // A smoke test had 122 linked files and could not choose between one
+    // self-contained file and several Plops.
     "do not link to each other",
-    "what you changed",
     // The JSON list sets `truncated` for the preview text of a large entry
     // file. A smoke test read it as a cut in the stored file.
     "not to the stored files",
     "verify_url",
     "digest",
-    "sha256",
     "write_token",
     "stays valid",
     "untrusted",
     `${limits.hours} hours`,
-    `${limits.files} files`,
-    `${limits.version_bytes / 1048576} MiB`,
   ])
-    expect(skill).toContain(part);
-  expect(skill.replaceAll(",", "")).toContain(String(limits.inline_bytes));
+    expect(http).toContain(part);
+  expect(http.replaceAll(",", "")).toContain(String(limits.inline_bytes));
+});
+
+test("the stable package address and the versioned archives resolve", async () => {
+  for (const path of [
+    "/ploplet.tgz",
+    "/ploplet-0.0.1.tgz",
+    "/ploplet-0.0.2.tgz",
+  ]) {
+    const res = await get(path);
+    expect(res.status, path).toBe(200);
+    await res.arrayBuffer();
+  }
+  expect((await get("/ploplet-9.9.9.tgz")).status).toBe(404);
 });
 
 test("the skill digest, the tool description and OpenAPI agree with the skill", async () => {
@@ -147,7 +176,7 @@ test("the skill digest, the tool description and OpenAPI agree with the skill", 
   ]);
   const { description } = list.result.tools[0];
   for (const part of [
-    "npx -y http://127.0.0.1:8787/ploplet-0.0.2.tgz",
+    "npx -y ploplet <folder>",
     "/v1/publish",
     "sha256",
     "verify_url",
@@ -161,10 +190,10 @@ test("the skill digest, the tool description and OpenAPI agree with the skill", 
   expect(responses[202].description).toContain("retry_key");
 });
 
-test("the flows in the skill work as the skill describes them", async () => {
-  const skill = await (await get("/SKILL.md")).text();
-  // One request, with the exact body from the skill.
-  const [, address, body] = skill.match(
+test("the flows in the HTTP guide work as the guide describes them", async () => {
+  const guide = await (await get("/http.md")).text();
+  // One request, with the exact body from the guide.
+  const [, address, body] = guide.match(
     /curl -sS (\S+) -H 'Content-Type: application\/json' -d '(.+)'\n/,
   )!;
   expect(address).toBe(root + "/v1/publish");
@@ -173,7 +202,7 @@ test("the flows in the skill work as the skill describes them", async () => {
   ).json();
   expect(first.status).toBe("ready");
   expect(first.verify_url).toBe(first.url + ".json");
-  // The skill: the default title is the entry file name.
+  // The guide: the default title is the entry file name.
   expect(first.title).toBe("index.html");
   const check = async (item: { verify_url: string }, files: object[]) =>
     expect(await (await SELF.fetch(item.verify_url)).json()).toMatchObject({
@@ -183,7 +212,7 @@ test("the flows in the skill work as the skill describes them", async () => {
   await check(first, [
     { path: "index.html", digest: await sha256(hello), size: 22 },
   ]);
-  // An update, with the fields that the skill names.
+  // An update, with the fields that the guide names.
   const second = await (
     await SELF.fetch(
       address,
@@ -201,9 +230,9 @@ test("the flows in the skill work as the skill describes them", async () => {
   await check(second, [
     { path: "index.html", digest: await sha256("New"), size: 3 },
   ]);
-  // A large file, with the request shape from the skill and its three
+  // A large file, with the request shape from the guide and its three
   // requests.
-  const [, shape] = skill.match(
+  const [, shape] = guide.match(
     /1\. Send `POST \/v1\/publish` with `([^`]+)`\./,
   )!;
   const big = new Uint8Array(60000).fill(120);
@@ -222,7 +251,7 @@ test("the flows in the skill work as the skill describes them", async () => {
   expect(pending).toMatchObject({ status: "pending" });
   expect(pending).not.toHaveProperty("url");
   expect(pending.uploads).toHaveLength(1);
-  // The skill: do not print the 202 response, because it repeats the key.
+  // The guide: do not print the 202 response, because it repeats the key.
   expect(pending.retry_key).toBe(data.retry_key);
   const put = await SELF.fetch(pending.uploads[0].url, {
     method: "PUT",
@@ -235,10 +264,10 @@ test("the flows in the skill work as the skill describes them", async () => {
   expect(listed.files).toEqual([
     { path: "index.html", digest: await sha256(big), size: big.length },
   ]);
-  // The skill: `truncated` refers to the preview text, not to the stored files.
+  // The guide: `truncated` refers to the preview text, not to the stored files.
   expect(listed.truncated).toBe(true);
   expect(listed.untrusted_content.length).toBe(16384);
-  // The skill: a file with bytes that the Plop already stores needs no upload.
+  // The guide: a file with bytes that the Plop already stores needs no upload.
   const same = await (
     await SELF.fetch(
       address,

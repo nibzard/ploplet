@@ -46,7 +46,7 @@ const adopt =
 // local file.
 const script = process.argv[1] ?? "";
 const program = /[/\\]node_modules[/\\]/.test(script)
-  ? "npx -y https://ploplet.xyz/ploplet-0.0.2.tgz"
+  ? "npx -y ploplet"
   : `node ${/\s/.test(script) ? `"${script}"` : script}`;
 const command = (root) =>
   `${root === "https://ploplet.xyz" ? "" : `PLOPLET_URL=${root} `}${program}`;

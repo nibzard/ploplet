@@ -208,3 +208,20 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
   <origin>/SKILL.md, upload the files, and send me the link." It still
   starts with the goal, not with "Read <url>".
 - The command line checks the upload, so the prompt does not ask for it.
+
+## 2026-12-19 · Short skill, npm command and a stable archive address
+
+- `/SKILL.md` now covers the command line only, in under 2 KiB. The HTTP
+  requests, the upload check and the credentials moved to `/http.md`.
+  The skill links to it for agents without a shell or Node.js.
+- The main command is `npx -y ploplet`. The registry package is the same
+  as `cli/` (checked by a diff of `npm pack ploplet@0.0.2`).
+- `/ploplet.tgz` always serves the current archive. It is the fallback
+  when npm cannot reach the registry. The Worker serves every
+  `/ploplet-<x.y.z>.tgz` that exists in `public/`.
+- Keep old archives: before a version bump, run
+  `git add -f public/ploplet-<old>.tgz`. `npm run assets` builds only the
+  current one.
+- `npm publish` asks for a one-time password, so an agent cannot publish
+  the package alone.
+- The home steps no longer carry the idle tip. The README keeps it.

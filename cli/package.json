@@ -1,6 +1,6 @@
 {
   "name": "ploplet",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "Publish a file or folder to an unlisted live link, then verify the stored files.",
   "license": "UNLICENSED",
   "homepage": "https://ploplet.xyz",

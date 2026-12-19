@@ -16,18 +16,20 @@ For a folder, use `npm run --silent cli -- ./out` with a root `index.html`. The 
 
 The command line is the npm package `ploplet`. It needs Node.js 22.13 or later and has no dependencies.
 
-- `npx -y https://ploplet.xyz/ploplet-0.0.2.tgz ./report` publishes a file or a folder.
-- `npx -y https://ploplet.xyz/ploplet-0.0.2.tgz ./report --dry-run` lists the files and sends nothing.
-- `npx -y https://ploplet.xyz/ploplet-0.0.2.tgz ./report --update <id>` adds a version to an existing link.
-- `npx -y https://ploplet.xyz/ploplet-0.0.2.tgz list` shows the Plops saved on this computer.
+- `npx -y ploplet ./report` publishes a file or a folder.
+- `npx -y ploplet ./report --dry-run` lists the files and sends nothing.
+- `npx -y ploplet ./report --update <id>` adds a version to an existing link.
+- `npx -y ploplet list` shows the Plops saved on this computer.
 
 After a publish, the command reads the `.json` file list of the server. It compares each path, size and SHA-256 digest with your files. It prints the link on standard output only when the check passes. A short confirmation and the expiry go to standard error. See the [command line README](cli/README.md).
 
-The command uses the versioned package on Ploplet. You can also run `npm run --silent cli --` from a checkout.
+If npm cannot reach the registry, run `npx -y https://ploplet.xyz/ploplet.tgz ./report`. That address always serves the current version. The versioned archives, such as `/ploplet-0.0.2.tgz`, stay available. You can also run `npm run --silent cli --` from a checkout.
 
 ## Agent access
 
-The home page shows one short prompt for an agent: publish with Ploplet, read the skill, upload the files and send the link. The prompt starts with the goal, not with "Read <url>". The page tells the user to send the prompt when the agent is idle, because a message that arrives during a tool call can read as injected text.
+The home page shows one short prompt for an agent: publish with Ploplet, read the skill, upload the files and send the link. The prompt starts with the goal, not with "Read <url>". Send the prompt when the agent is idle. A message that arrives during a tool call can read as injected text.
+
+`/SKILL.md` covers the command line only. Agents without a shell or Node.js follow `/http.md`, which has the HTTP requests, the upload check and the credentials.
 
 Read [the local skill](http://127.0.0.1:8787/SKILL.md). It leads with the command line. Then it gives the HTTP requests: one request for up to 30,720 bytes, and three requests for larger files. The command line checks the stored files by itself. After the HTTP requests, the agent sends `GET` to `verify_url`, which is the viewer link with `.json` added. The response lists each file with `path`, `digest` and `size`. A `truncated` flag in that response refers to the preview text, not to the stored files. Above 100 files or 20 MiB, the skill says to build one self-contained HTML file. It permits several Plops only for files that do not link to each other. The first write token stays valid for all later versions. An update response repeats no token and says so.
 

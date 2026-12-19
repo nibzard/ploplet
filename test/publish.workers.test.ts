@@ -94,7 +94,10 @@ test("validates paths, entries, byte limits and origins", async () => {
 });
 test("discovery and tool calls use the same publisher", async () => {
   const md = await SELF.fetch(root, { headers: { Accept: "text/markdown" } });
-  expect(await md.text()).toContain("/v1/publish");
+  expect(await md.text()).toContain("/http.md");
+  expect(await (await SELF.fetch(root + "/http.md")).text()).toContain(
+    "/v1/publish",
+  );
   const call = async (name: string, args: object) => {
     const result = await (
       await post(
@@ -123,14 +126,16 @@ test("local discovery works through forwarded ports without redirects", async ()
     "http://localhost:51767",
     "http://127.0.0.1:51767",
   ]) {
-    for (const path of ["/", "/SKILL.md"]) {
+    for (const path of ["/", "/SKILL.md", "/http.md"]) {
       const res = await SELF.fetch(host + path, {
         redirect: "manual",
         headers: { Accept: "text/html" },
       });
       expect(res.status).toBe(200);
       expect(await res.text()).toContain(
-        root + (path === "/" ? "/SKILL.md" : "/v1/publish"),
+        root +
+          ({ "/": "/SKILL.md", "/SKILL.md": "/http.md" }[path] ??
+            "/v1/publish"),
       );
     }
   }
