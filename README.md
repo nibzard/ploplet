@@ -8,7 +8,7 @@ Publish a small file or folder to a live local link. This is the first developme
 2. Run `npm run dev`. This applies local D1 migrations and starts Wrangler.
 3. Open [the app](http://127.0.0.1:8787). The home page and skill also work on forwarded localhost ports. Viewer links on `localhost:8787` redirect to the app. Preview assets stay on `localhost:8787`. Use `127.0.0.1:8787` for API calls.
 4. In another terminal run `PLOPLET_URL=http://127.0.0.1:8787 npm run --silent cli -- pitch.md`. Open the printed link.
-5. To update the same link, add `--update <id>` to the same command. The first publish prints the command with the identifier. Run `npm run --silent cli -- list` to see each saved link with its identifier.
+5. To update the same link, add `--update <id>` to the same command. Run `npm run --silent cli -- list` to see each saved link with its identifier.
 
 For a folder, use `npm run --silent cli -- ./out` with a root `index.html`. The client skips hidden children and `node_modules`. Review the folder first. Every included file is readable with the link. Use only trusted local examples. Add `--dry-run` to list the files and send nothing. The CLI publishes to `https://ploplet.xyz` unless you set `PLOPLET_URL`. It stores credentials by identifier under `~/.ploplet/<host>`, for example `~/.ploplet/ploplet.xyz`. Set `PLOPLET_HOME` to change this directory.
 
@@ -16,12 +16,12 @@ For a folder, use `npm run --silent cli -- ./out` with a root `index.html`. The 
 
 The command line is the npm package `ploplet`. It needs Node.js 22.13 or later and has no dependencies.
 
-- `npx -y https://ploplet.xyz/ploplet-0.0.1.tgz ./report` publishes a file or a folder.
-- `npx -y https://ploplet.xyz/ploplet-0.0.1.tgz ./report --dry-run` lists the files and sends nothing.
-- `npx -y https://ploplet.xyz/ploplet-0.0.1.tgz ./report --update <id>` adds a version to an existing link.
-- `npx -y https://ploplet.xyz/ploplet-0.0.1.tgz list` shows the Plops saved on this computer.
+- `npx -y https://ploplet.xyz/ploplet-0.0.2.tgz ./report` publishes a file or a folder.
+- `npx -y https://ploplet.xyz/ploplet-0.0.2.tgz ./report --dry-run` lists the files and sends nothing.
+- `npx -y https://ploplet.xyz/ploplet-0.0.2.tgz ./report --update <id>` adds a version to an existing link.
+- `npx -y https://ploplet.xyz/ploplet-0.0.2.tgz list` shows the Plops saved on this computer.
 
-After a publish, the command reads the `.json` file list of the server. It compares each path, size and SHA-256 digest with your files. It prints the link on standard output only when the check passes. Progress goes to standard error. See the [command line README](cli/README.md).
+After a publish, the command reads the `.json` file list of the server. It compares each path, size and SHA-256 digest with your files. It prints the link on standard output only when the check passes. A short confirmation and the expiry go to standard error. See the [command line README](cli/README.md).
 
 The command uses the versioned package on Ploplet. You can also run `npm run --silent cli --` from a checkout.
 

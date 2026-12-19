@@ -433,3 +433,14 @@ for folder, _, names in os.walk(root):
             print(os.path.relpath(os.path.join(folder, name), root), len(data), hashlib.sha256(data).hexdigest())
 print("files", count, "total", total)
 ```
+
+## Local trials for 0.0.2 on 2026-12-19
+
+Claude Opus 5.5, GPT-6.3 Astra and GLM 5.4 each published the
+[four-file fixture](#appendix-fixture-generators) with one instruction.
+The harness identified the local tools as trusted and set `PLOPLET_URL`.
+Each command saved a local record. For all three reports, an independent
+comparison of the stored manifest matched every path, size and digest.
+The link to the table opened in Chromium in all three cases.
+These trials used a local server and separate folders. They did not
+test queued prompts or phone access.

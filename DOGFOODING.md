@@ -27,3 +27,11 @@
 - Checked the three static examples in the viewer: the systems-thinking primer, the Qwen4 report and the two-page market model. The model's link to `report.html` resolves.
 - The browser test tool cannot reach inside the sandboxed frame. Scroll with the keyboard after clicking the frame to check embedded media.
 - Video playback past the first frame and seeking are untested in a real browser. The Workers test covers `206` range responses.
+
+## 2026-12-19
+
+- A publish of `pitch.md` printed a credential path and an update command
+  inside the npm cache. The link was hard to find. With 0.0.2, a local
+  publish and update kept the same link and expiry. Each showed one
+  confirmation line, a blank line and the link. The list showed the
+  update command and the saved identifier.

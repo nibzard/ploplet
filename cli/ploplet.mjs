@@ -45,8 +45,8 @@ const adopt =
 // A hint repeats how this command started: from the npm package, or from a
 // local file.
 const script = process.argv[1] ?? "";
-const program = /[/\\]node_modules[/\\][^/\\]+[/\\]ploplet\.mjs$/.test(script)
-  ? "npx -y https://ploplet.xyz/ploplet-0.0.1.tgz"
+const program = /[/\\]node_modules[/\\]/.test(script)
+  ? "npx -y https://ploplet.xyz/ploplet-0.0.2.tgz"
   : `node ${/\s/.test(script) ? `"${script}"` : script}`;
 const command = (root) =>
   `${root === "https://ploplet.xyz" ? "" : `PLOPLET_URL=${root} `}${program}`;
@@ -132,10 +132,6 @@ async function main() {
     throw Error(
       `The server reports version ${data.version} as ready, but the check failed: ${problem}. Update credentials are saved in ${location}. Publish a corrected version with: ${command(root)} ${source} --update ${data.id}`,
     );
-  if (!problem)
-    console.error(
-      `Verified version ${data.version} on the server: ${count(found.length, "file")} with the same path, size and SHA-256.`,
-    );
   if (unsaved) {
     // The Plop is live. Its link goes to standard error only, because this
     // machine cannot update the Plop.
@@ -149,17 +145,20 @@ async function main() {
         : `The server holds version ${data.version}, but the update credentials are not saved on this machine. This machine cannot update the Plop.`,
     );
   }
-  if (typeof data.expires_at === "string")
-    console.error(`The link expires at ${data.expires_at}.`);
+  const expires = formatExpiry(data.expires_at);
+  const expiry = expires ? ` · Expires ${expires}` : "";
+  const action = update ? "Updated" : "Published";
   console.error(
-    `${update ? "Update credentials stay in" : "Private update credentials are saved in"} ${location}`,
+    `✓ ${action} and verified · ${count(found.length, "file")}${expiry}\n`,
   );
-  if (!update)
-    console.error(
-      `Add a version later with: ${command(root)} ${source} --update ${data.id}`,
-    );
   // Standard output holds the link and nothing else.
   console.log(data.url);
+}
+
+function formatExpiry(value) {
+  const time = Date.parse(value);
+  if (!Number.isFinite(time)) return "";
+  return new Date(time).toISOString().slice(0, 16).replace("T", " ") + " UTC";
 }
 
 function parse(args) {
@@ -452,7 +451,6 @@ async function publish(job, files) {
             origin(item.url) ?? "its upload address",
           )}`,
         );
-      console.error(`Uploaded ${item.path}`);
     }
     response = await send()
       .catch(send)
@@ -603,9 +601,21 @@ async function list(dir, root) {
   console.error(
     `${rows.length ? "Plops saved on this machine for" : "This machine has no saved Plops for"} ${root}.`,
   );
+  if (rows.length)
+    console.error(
+      `To update, run ${command(root)} <file-or-folder> --update <id>`,
+    );
   for (const line of skipped) console.error(`Skipped ${line}`);
   rows.sort((a, b) => String(b.expires).localeCompare(String(a.expires)));
   for (const { id, version, expires, url, checked } of rows) {
+    if (process.stdout.isTTY) {
+      const when = formatExpiry(expires);
+      const status = past(expires) ? "Expired" : "Expires";
+      console.log(
+        `\n${url}\nv${version}${when ? ` · ${status} ${when}` : ""}${checked}\nID  ${id}`,
+      );
+      continue;
+    }
     console.log(
       `${id}  v${version}  ${expires ?? "no expiry"}${past(expires) ? " (expired)" : ""}  ${url}${checked}`,
     );

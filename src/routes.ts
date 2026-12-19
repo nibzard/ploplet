@@ -112,7 +112,10 @@ export async function route(req: Request, env: Env): Promise<Response> {
     return asset(env, row, name, req);
   }
   if (!localPage && origin !== env.APP_ORIGIN) return missing();
-  if (req.method === "GET" && path === "/ploplet-0.0.1.tgz")
+  if (
+    req.method === "GET" &&
+    ["/ploplet-0.0.1.tgz", "/ploplet-0.0.2.tgz"].includes(path)
+  )
     return env.ASSETS.fetch(req);
   const markdown = req.headers.get("Accept")?.includes("text/markdown");
   const skill = skillText(env.APP_ORIGIN);
@@ -148,7 +151,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
     return rpc(data, "ploplet", [
       {
         name: "ploplet_publish",
-        description: `Publish files to an unlisted link. With a shell and local files, run: npx -y ${env.APP_ORIGIN}/ploplet-0.0.1.tgz <folder>. Over HTTP, POST /v1/publish. Inline content is limited to ${limits.inline_bytes} bytes. For larger files send { sha256, size }, PUT the bytes to each returned upload url, then repeat with the same retry_key. The ready response has url and verify_url. GET verify_url for each stored file's path, digest and size. The first write_token stays valid for all later versions. Keep it private.`,
+        description: `Publish files to an unlisted link. With a shell and local files, run: npx -y ${env.APP_ORIGIN}/ploplet-0.0.2.tgz <folder>. Over HTTP, POST /v1/publish. Inline content is limited to ${limits.inline_bytes} bytes. For larger files send { sha256, size }, PUT the bytes to each returned upload url, then repeat with the same retry_key. The ready response has url and verify_url. GET verify_url for each stored file's path, digest and size. The first write_token stays valid for all later versions. Keep it private.`,
         inputSchema: schema,
         run,
       },
@@ -287,12 +290,12 @@ Publishing uploads the user's files to Ploplet. Anyone who has the link can read
 For local files, run this command first. Use Node.js 22.13 or later.
 
 \`\`\`
-npx -y ${origin}/ploplet-0.0.1.tgz ./report
+npx -y ${origin}/ploplet-0.0.2.tgz ./report
 \`\`\`
 
 - \`./report\` is one file or the folder that holds the entry file.
 - \`--dry-run\` lists the files and sends nothing. Check the list before you publish.
-- \`--update <id>\` adds a version to an existing link. It uses the token that this command stored for that Plop. The first publish prints the id, and \`npx -y ${origin}/ploplet-0.0.1.tgz list\` shows the ids on this computer.
+- \`--update <id>\` adds a version to an existing link. It uses the token that this command stored for that Plop. Run \`npx -y ${origin}/ploplet-0.0.2.tgz list\` to find the id on this computer.
 
 The command then checks the stored files against yours. Its last line of output is the link. A failed publish prints an error and no link.
 

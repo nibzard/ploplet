@@ -76,7 +76,7 @@ test("one concise skill serves every discovery path", async () => {
   expect(new TextEncoder().encode(skill).length).toBeLessThan(4096);
   // The command line comes first. The HTTP requests are the fallback.
   const order = [
-    "npx -y http://127.0.0.1:8787/ploplet-0.0.1.tgz ./report",
+    "npx -y http://127.0.0.1:8787/ploplet-0.0.2.tgz ./report",
     "If npm returns",
     "## 2. HTTP requests",
     "/v1/publish",
@@ -88,11 +88,11 @@ test("one concise skill serves every discovery path", async () => {
   for (const part of [
     "--dry-run",
     "--update",
-    "ploplet-0.0.1.tgz list",
+    "ploplet-0.0.2.tgz list",
     // The npm package can be absent. The text names the error and the
     // next step, and it says what the command line does by itself.
     "E404",
-    "prints the id",
+    "to find the id",
     "checks the stored files",
     "makes this check itself",
     // A smoke test found "each large file" unclear. Step 2.1 now shows the
@@ -151,7 +151,7 @@ test("the skill digest, the tool description and OpenAPI agree with the skill", 
   ]);
   const { description } = list.result.tools[0];
   for (const part of [
-    "npx -y http://127.0.0.1:8787/ploplet-0.0.1.tgz",
+    "npx -y http://127.0.0.1:8787/ploplet-0.0.2.tgz",
     "/v1/publish",
     "sha256",
     "verify_url",

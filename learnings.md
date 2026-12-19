@@ -183,3 +183,12 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
   versioned archive. A fresh Codex session used the command when the test
   harness identified the local tools as trusted.
 - Open question — Should the same package also ship on the npm registry?
+
+## 2026-12-19 — Publish output
+
+- The [command](cli/ploplet.mjs) can start from `node_modules/.bin/ploplet`.
+  [Tests](test/cli.node.test.ts) cover that path and the last line when
+  the shell combines standard output and standard error.
+- Keep old versioned packages available. The [Worker](src/routes.ts)
+  serves the original 0.0.1 archive alongside the 0.0.2 build.
+- Open question — Should the hosted command have a stable alias?

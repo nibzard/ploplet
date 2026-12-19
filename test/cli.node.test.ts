@@ -383,7 +383,9 @@ const posix = process.platform !== "win32";
 const link = (site: Site) =>
   new RegExp(`^${site.root}/[a-z]{5,6}-[A-Za-z0-9_-]{22}\n$`);
 const verified = (version: number, files: number) =>
-  `Verified version ${version} on the server: ${files} file${files === 1 ? "" : "s"} with the same path, size and SHA-256.\n`;
+  `✓ ${version === 1 ? "Published" : "Updated"} and verified · ${files} file${files === 1 ? "" : "s"}`;
+const expiry = (iso: unknown) =>
+  ` · Expires ${String(iso).slice(0, 16).replace("T", " ")} UTC\n\n`;
 /** The command as these tests start it. Each hint repeats that command. */
 const program = `PLOPLET_URL=ROOT node ${cli}`;
 /** The hint for a command of this server. */
@@ -403,12 +405,7 @@ test("publishes a folder, checks it and prints only the link", async () => {
   // Standard output holds the link. All other text goes to standard error.
   // The expiry is on standard error, so that an agent can tell the user.
   expect(result.out).toMatch(link(site));
-  expect(result.err).toBe(
-    verified(1, 2) +
-      `The link expires at ${record.expires_at}.\n` +
-      `Private update credentials are saved in ${file}\n` +
-      `Add a version later with: ${hint(site, `${report} --update ${id}`)}\n`,
-  );
+  expect(result.err).toBe(verified(1, 2) + expiry(record.expires_at));
   expect(result.code, result.err).toBe(0);
   expect(record).toMatchObject({
     status: "ready",
@@ -456,9 +453,7 @@ test("uploads large files, then checks sizes and digests", async () => {
   const result = await site.run([report]);
   expect(result.out).toMatch(link(site));
   expect(result.code, result.err).toBe(0);
-  expect(result.err).toMatch(
-    /^Uploaded clip\.mp4\nUploaded empty\.txt\nUploaded index\.html\n/,
-  );
+  expect(result.err).not.toContain("Uploaded");
   expect(result.err).toContain(verified(1, 3));
   // The first request described each file. No file bytes went inline.
   expect(site.calls[0].body.files).toEqual({
@@ -494,7 +489,7 @@ test("sends small text and images inline and uploads other small binaries", asyn
     "index.html": "<h1>Hi</h1>",
     "logo.png": { base64: png.toString("base64") },
   });
-  expect(result.err).toContain("Uploaded font.woff2\n");
+  expect(result.err).not.toContain("Uploaded font.woff2\n");
   expect(result.err).toContain(verified(1, 3));
 });
 
@@ -544,11 +539,7 @@ test("adds versions with --update and keeps the first write token", async () => 
   const second = await site.run([report, "--update", id]);
   // The link stays the same. An update does not move the expiry.
   expect(second.out).toBe(first.out);
-  expect(second.err).toBe(
-    verified(2, 1) +
-      `The link expires at ${expires_at}.\n` +
-      `Update credentials stay in ${join(site.home, `${id}.json`)}\n`,
-  );
+  expect(second.err).toBe(verified(2, 1) + expiry(expires_at));
   expect(second.code).toBe(0);
   // The server sees the token of the first publish and the saved version.
   // The update repeats the saved title, so the title of the Plop stays.
@@ -1147,15 +1138,14 @@ test("gives the live link on standard error when a save fails after the publish"
   // Standard output holds no link, because the exit code is 1.
   expect(result.out).toBe("");
   const lines = result.err.split("\n");
-  expect(lines).toHaveLength(5);
-  expect(lines[0]).toBe(verified(1, 1).trimEnd());
+  expect(lines).toHaveLength(4);
   // The line names the error and the way to repair the directory.
-  expect(lines[1]).toMatch(
+  expect(lines[0]).toMatch(
     new RegExp(
       `^This machine cannot save the update credentials: EISDIR: .*\\. Check that ${site.home} is writable, or set PLOPLET_HOME to a directory that only your user can read\\.$`,
     ),
   );
-  expect(lines.slice(2)).toEqual([
+  expect(lines.slice(1)).toEqual([
     `Live link, not on standard output: ${site.root}/${plop.slug}`,
     "The server holds version 1, but the update credentials are not saved on this machine. This machine cannot update the Plop.",
     "",
@@ -1471,6 +1461,7 @@ test("list shows the saved Plops and no token", async () => {
   );
   expect(result.err).toBe(
     `Plops saved on this machine for ${site.root}.\n` +
+      `To update, run ${hint(site, "<file-or-folder> --update <id>")}\n` +
       "Skipped 00000000-0000-4000-8000-000000000002.json: it holds no link.\n",
   );
   // No token reaches the output.
@@ -1503,16 +1494,18 @@ test("list shows the saved Plops and no token", async () => {
 test("a hint repeats the command from the npm package", async () => {
   const site = await setup();
   // npx starts a copy of the file below node_modules.
-  const pack = join(site.base, "node_modules", "ploplet");
+  const pack = join(site.base, "node_modules", ".bin");
   await mkdir(pack, { recursive: true });
-  await copyFile(cli, join(pack, "ploplet.mjs"));
-  site.script = join(pack, "ploplet.mjs");
+  await copyFile(cli, join(pack, "ploplet"));
+  site.script = join(pack, "ploplet");
   const report = await site.folder({ "index.html": "Hi" });
   const result = await site.run([report]);
   expect(result.code, result.err).toBe(0);
   const [id] = await site.ids();
-  expect(result.err).toContain(
-    `Add a version later with: PLOPLET_URL=${site.root} npx -y https://ploplet.xyz/ploplet-0.0.1.tgz ${report} --update ${id}\n`,
+  expect(result.err).not.toContain("node_modules");
+  const list = await site.run(["list"]);
+  expect(list.err).toContain(
+    "npx -y https://ploplet.xyz/ploplet-0.0.2.tgz <file-or-folder> --update <id>",
   );
   // The public server needs no PLOPLET_URL. A dry run sends nothing there.
   const { write_token } = await site.record(id);
@@ -1526,7 +1519,7 @@ test("a hint repeats the command from the npm package", async () => {
   });
   expect(dry.code, dry.err).toBe(0);
   expect(dry.out).toContain(
-    `Command: npx -y https://ploplet.xyz/ploplet-0.0.1.tgz ${report} --update ${id}\n`,
+    `Command: npx -y https://ploplet.xyz/ploplet-0.0.2.tgz ${report} --update ${id}\n`,
   );
 });
 
@@ -1540,7 +1533,9 @@ test.skipIf(process.platform !== "linux")(
     expect(result.code, result.out).toBe(0);
     expect(result.err).toBe("");
     const lines = result.out.trimEnd().split("\n");
-    expect(lines[0]).toBe("Uploaded index.html");
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toContain(verified(1, 1));
+    expect(lines[1]).toBe("");
     expect(lines.at(-1) + "\n").toMatch(link(site));
   },
 );
@@ -1560,9 +1555,7 @@ test.skipIf(!posix)(
     const [name] = await readdir(dir);
     const id = name.slice(0, -5);
     const file = join(dir, name);
-    expect(first.err).toContain(
-      `Private update credentials are saved in ${file}\n`,
-    );
+    expect(first.err).not.toContain(file);
     expect((await stat(join(user, ".ploplet"))).mode & 0o777).toBe(0o700);
     expect((await stat(dir)).mode & 0o777).toBe(0o700);
     expect((await stat(file)).mode & 0o777).toBe(0o600);
