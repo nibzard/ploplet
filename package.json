@@ -1,5 +1,5 @@
 {
-  "name": "ploplet",
+  "name": "ploplet-worker",
   "private": true,
   "version": "0.0.2",
   "type": "module",

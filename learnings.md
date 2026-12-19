@@ -192,3 +192,10 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
 - Keep old versioned packages available. The [Worker](src/routes.ts)
   serves the original 0.0.1 archive alongside the 0.0.2 build.
 - Open question — Should the hosted command have a stable alias?
+
+## 2026-12-19 — Running npx from the checkout
+
+- The private [Worker project](package.json) shared the name of the
+  [published command](cli/package.json). In the checkout, npm selected
+  the private project and found no executable. Naming it `ploplet-worker`
+  fixed `npx -y ploplet ./pitch.md --dry-run` from the repository root.
