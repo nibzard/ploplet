@@ -4,6 +4,10 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 
 ## [Unreleased]
 
+### Changed
+
+- New links are four generated names, for example `rayuka-kinato-sunaki-oneko`. They replace the `<name>-<token>` and `/p/<id>` formats. Links in the old formats stop working.
+
 ## [0.0.4] - 2026-12-19
 
 ### Changed

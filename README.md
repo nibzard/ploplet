@@ -47,7 +47,7 @@ See the [command line README](cli/README.md) for all options.
 
 ## What readers see
 
-A link looks like `https://ploplet.xyz/rayuka-AbCdEfGhIjKlMnOpQrStUw`. It opens a full-screen viewer.
+A link looks like `https://ploplet.xyz/rayuka-kinato-sunaki-oneko`. The Worker makes the four names when it creates the Plop. They carry 73.5 bits of randomness, so nobody can find a Plop by trying links. The link opens a full-screen viewer.
 
 - HTML runs in a sandboxed frame on a separate origin, `preview.ploplet.xyz`.
 - The viewer shows Markdown, images, PDF files and video.

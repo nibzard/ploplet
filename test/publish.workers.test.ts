@@ -33,7 +33,7 @@ test("private retries, version checks, stable viewer and immutable assets", asyn
   expect(html).toContain("Joe &amp; Ali");
   expect(html).not.toContain(first.write_token);
   const slug = new URL(first.url).pathname.slice(1);
-  expect(slug).toMatch(/^[a-z]{5,6}-[A-Za-z0-9_-]{22}$/);
+  expect(slug).toMatch(/^[a-z]{3,6}(?:-[a-z]{3,6}){3}$/);
   expect(html).toContain(first.url + ".md");
   const link = preview + "/v/" + slug + "/1/index.html";
   const direct = await SELF.fetch(link);
@@ -43,6 +43,7 @@ test("private retries, version checks, stable viewer and immutable assets", asyn
   for (const bad of [
     "/p/" + first.id,
     "/" + slug.split("-")[0],
+    "/" + slug.split("-").slice(0, 3).join("-"),
     "/" + slug.slice(0, -1) + "x",
   ]) {
     for (const suffix of ["", ".md", ".json", "/live"])
@@ -146,7 +147,7 @@ test("local discovery works through forwarded ports without redirects", async ()
   ).toBe(404);
 });
 test("local viewer redirects without exposing app handlers on the preview origin", async () => {
-  const path = "/p/abcd.md?view=1";
+  const path = "/rayuka-kinato-sunaki-oneko.md?view=1";
   {
     const res = await SELF.fetch(preview + path, { redirect: "manual" });
     expect(res.status).toBe(302);
@@ -161,57 +162,49 @@ test("local viewer redirects without exposing app handlers on the preview origin
   }
 });
 
-test.each([true, false])(
-  "viewer formats and live updates (legacy=%s)",
-  async (legacy) => {
-    const first = await (await post({ files })).json();
-    if (legacy) {
-      await env.DB.prepare("UPDATE plops SET slug=NULL WHERE id=?")
-        .bind(first.id)
-        .run();
-    }
-    const url = legacy ? root + "/p/" + first.id : first.url;
-    const redirected = await SELF.fetch(url.replace(root, preview) + ".md", {
-      redirect: "manual",
-    });
-    expect(redirected.headers.get("Location")).toBe(url + ".md");
-    expect(await (await SELF.fetch(url)).text()).toContain(url + ".md");
-    expect(await (await SELF.fetch(url + ".md")).text()).toContain("Hi");
-    const meta = await (await SELF.fetch(url + ".json")).json();
-    expect(meta.id).toBe(first.id);
-    const direct = await SELF.fetch(meta.src);
-    expect(direct.status).toBe(404);
-    expect(await direct.text()).toContain("Viewer: " + url);
-    const frame = await SELF.fetch(meta.src, {
-      headers: { "Sec-Fetch-Dest": "iframe" },
-    });
-    expect(await frame.text()).toBe(files["index.html"]);
-    const response = await SELF.fetch(url + "/live", {
-      headers: { Origin: root, Upgrade: "websocket" },
-    });
-    const socket = response.webSocket!;
-    socket.accept();
-    try {
-      const message = new Promise((resolve) =>
-        socket.addEventListener("message", (event) => resolve(event.data), {
-          once: true,
-        }),
-      );
-      const updated = await (
-        await post({
-          files,
-          id: first.id,
-          write_token: first.write_token,
-          expected_version: 1,
-        })
-      ).json();
-      expect(updated.url).toBe(url);
-      expect(await message).toBe("2");
-    } finally {
-      socket.close();
-    }
-  },
-);
+test("viewer formats and live updates", async () => {
+  const first = await (await post({ files })).json();
+  const url = first.url;
+  const redirected = await SELF.fetch(url.replace(root, preview) + ".md", {
+    redirect: "manual",
+  });
+  expect(redirected.headers.get("Location")).toBe(url + ".md");
+  expect(await (await SELF.fetch(url)).text()).toContain(url + ".md");
+  expect(await (await SELF.fetch(url + ".md")).text()).toContain("Hi");
+  const meta = await (await SELF.fetch(url + ".json")).json();
+  expect(meta.id).toBe(first.id);
+  const direct = await SELF.fetch(meta.src);
+  expect(direct.status).toBe(404);
+  expect(await direct.text()).toContain("Viewer: " + url);
+  const frame = await SELF.fetch(meta.src, {
+    headers: { "Sec-Fetch-Dest": "iframe" },
+  });
+  expect(await frame.text()).toBe(files["index.html"]);
+  const response = await SELF.fetch(url + "/live", {
+    headers: { Origin: root, Upgrade: "websocket" },
+  });
+  const socket = response.webSocket!;
+  socket.accept();
+  try {
+    const message = new Promise((resolve) =>
+      socket.addEventListener("message", (event) => resolve(event.data), {
+        once: true,
+      }),
+    );
+    const updated = await (
+      await post({
+        files,
+        id: first.id,
+        write_token: first.write_token,
+        expected_version: 1,
+      })
+    ).json();
+    expect(updated.url).toBe(url);
+    expect(await message).toBe("2");
+  } finally {
+    socket.close();
+  }
+});
 
 test("viewer keeps controls outside the frame and downloads pinned bytes", async () => {
   const item = await (await post({ files })).json();
@@ -305,7 +298,7 @@ test("unavailable links show recovery only for HTML and generic cards for unlist
     'property="og:title" content="An unlisted Plop · Ploplet"',
   );
   await env.DB.prepare("UPDATE plops SET expires=0").run();
-  for (const url of [item.url, root + "/rayuka-AAAAAAAAAAAAAAAAAAAAAA"]) {
+  for (const url of [item.url, root + "/rayuka-kinato-sunaki-oneko"]) {
     const res = await SELF.fetch(url, { headers });
     expect(res.status).toBe(404);
     const html = await res.text();
@@ -498,7 +491,7 @@ test("a direct preview request names the viewer and unknown addresses stay unifo
       return res.text();
     };
     const unknown = await text(
-      preview + "/v/unknown-AAAAAAAAAAAAAAAAAAAAAA/1/index.html",
+      preview + "/v/rayuka-kinato-sunaki-oneko/1/index.html",
     );
     expect(JSON.parse(unknown).code).toBe("not_found");
     expect(unknown).not.toContain(item.url);

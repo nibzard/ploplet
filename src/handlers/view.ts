@@ -1,5 +1,4 @@
 import { mediaType, media, video } from "../core/media";
-import { viewerPath } from "../core/links";
 import type { Env } from "../index";
 import type { Version } from "./publish";
 import type { Asset } from "../core/r2";
@@ -11,9 +10,9 @@ const fileURL = (prefix: string, path: string) =>
   prefix + path.split("/").map(encodeURIComponent).join("/");
 export async function view(env: Env, row: Version, format: string) {
   const { id, version, entry, title, expires } = row;
-  const path = viewerPath(id, row.slug);
+  const path = "/" + row.slug;
   const src = fileURL(
-    env.PREVIEW_ORIGIN + "/v/" + (row.slug ?? id) + "/" + version + "/",
+    env.PREVIEW_ORIGIN + "/v/" + row.slug + "/" + version + "/",
     entry,
   );
   const assets = JSON.parse(row.manifest) as Asset[];
@@ -62,14 +61,14 @@ export async function asset(
   const file = (JSON.parse(row.manifest) as Asset[]).find(
     (a) => a.path === path,
   );
-  const base = "/v/" + (row.slug ?? row.id) + "/" + row.version + "/";
+  const base = "/v/" + row.slug + "/" + row.version + "/";
   // Inside a frame, a file the version does not hold gets a page, not JSON.
   // Other requests keep the uniform 404 of an unknown address.
   if (!file)
     return request.headers.get("Sec-Fetch-Dest") === "iframe"
       ? missingFile(path, fileURL(base, row.entry), env.APP_ORIGIN)
       : missing();
-  const link = env.APP_ORIGIN + viewerPath(row.id, row.slug);
+  const link = env.APP_ORIGIN + "/" + row.slug;
   // serve, media and video refuse a request with an empty 404. The status
   // stays. The body then names the viewer, so a direct request does not
   // look like a failed publish.

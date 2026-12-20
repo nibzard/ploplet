@@ -236,3 +236,16 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
 - Deploy steps, the release steps and abuse handling moved from the
   README to [docs/operations.md](docs/operations.md).
 - Tags `v0.0.1` to `v0.0.4` mark the command line releases.
+
+## 2026-12-20 · Four-name links
+
+- New links are four generated names, for example
+  `rayuka-kinato-sunaki-oneko`. Each name is three random syllables from
+  a set of 70, so four names carry 73.5 bits. See the
+  [link note](notes/viewer-links.md) for the counts.
+- Generate the names when the Worker creates the Plop. A fixed list of
+  65,536 names would add about 450 KiB and give fewer bits.
+- No backward compatibility while Ploplet is in development. The Worker
+  dropped the `<name>-<token>` and `/p/<id>` formats, and links in those
+  formats now return 404. Do not keep code for old formats.
+- Open question: the Letware contract still says `/<name>-<token>`.

@@ -1,4 +1,4 @@
-import { newSlug, viewerPath } from "../core/links";
+import { newSlug } from "../core/links";
 import type { Env } from "../index";
 import { error, missing, title, limits } from "../core/ax";
 import { hash, matches } from "../core/auth";
@@ -6,7 +6,7 @@ import { snapshot } from "../core/r2";
 
 export type Version = {
   id: string;
-  slug: string | null;
+  slug: string;
   expires: number;
   version: number;
   manifest: string;
@@ -23,14 +23,11 @@ export function read(env: Env, id: string) {
     .first<Version>();
 }
 
-export function readLink(env: Env, key: string, version?: number) {
-  const lookup = /^[a-f0-9-]{36}$/.test(key)
-    ? "slug IS NULL AND id=?"
-    : "slug=?";
+export function readLink(env: Env, slug: string, version?: number) {
   const suffix =
     version === undefined ? " ORDER BY version DESC LIMIT 1" : " AND version=?";
-  return env.DB.prepare(select + lookup + suffix)
-    .bind(Date.now(), key, ...(version === undefined ? [] : [version]))
+  return env.DB.prepare(select + "slug=?" + suffix)
+    .bind(Date.now(), slug, ...(version === undefined ? [] : [version]))
     .first<Version>();
 }
 export async function publish(
@@ -204,7 +201,7 @@ export async function publish(
     }
   }
   if (current && !old) await env.ROOM.getByName(resource).notify(version);
-  const url = env.APP_ORIGIN + viewerPath(resource, slug);
+  const url = env.APP_ORIGIN + "/" + slug;
   // An update repeats no token. The note says where the token is, so a
   // client does not look for a new one in this response.
   const note = token

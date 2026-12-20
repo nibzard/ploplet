@@ -8,8 +8,7 @@ import { rpc } from "./core/mcp";
 import { hash } from "./core/auth";
 import { error, missing, limits } from "./core/ax";
 
-const viewer =
-  /^\/(?:p\/([a-f\d-]+)|([a-z]{5,6}-[A-Za-z0-9_-]{22}))(?:\.(json|md)|\/(live))?$/;
+const viewer = /^\/([a-z]{3,6}(?:-[a-z]{3,6}){3})(?:\.(json|md)|\/(live))?$/;
 const schema = {
   type: "object",
   required: ["files"],
@@ -244,11 +243,11 @@ export async function route(req: Request, env: Env): Promise<Response> {
     });
   const match = path.match(viewer);
   if (!match) return missing();
-  const row = await readLink(env, match[1] ?? match[2]);
+  const row = await readLink(env, match[1]);
   if (
     !row &&
+    !match[2] &&
     !match[3] &&
-    !match[4] &&
     !markdown &&
     req.headers.get("Accept")?.includes("text/html")
   )
@@ -258,13 +257,13 @@ export async function route(req: Request, env: Env): Promise<Response> {
       body: `<section class="wrap"><p class="small muted">404</p><h1 style="margin-top:8px">This link is unavailable.</h1><p class="lede">The link may have expired or been copied only in part. Check the full address or ask the sender for a fresh link.</p><div class="row" style="margin-top:28px"><a class="btn primary" href="/">Make a Plop</a><a class="btn secondary" href="/examples/rayuka">See an example</a></div></section>`,
     });
   if (!row) return missing();
-  if (match[4]) {
+  if (match[3]) {
     if (req.headers.get("Origin") !== origin) return missing();
     const headers = new Headers(req.headers);
     headers.set("Expires-At", String(row.expires));
     return env.ROOM.getByName(row.id).fetch(new Request(req, { headers }));
   }
-  return view(env, row, match[3] ?? (markdown ? "md" : ""));
+  return view(env, row, match[2] ?? (markdown ? "md" : ""));
 }
 
 // The prompt starts with the goal of the user, not with "Read <url>". A

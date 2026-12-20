@@ -10,8 +10,12 @@ if (!input) {
   console.error("Usage: npm run takedown -- <viewer-link-or-id> [--local]");
   process.exit(1);
 }
-const key = input.replace(/[?#].*$/, "").replace(/\/+$/, "").split("/").pop();
-const slug = /^[a-z]{5,6}-[A-Za-z0-9_-]{22}(?:\.(?:md|json))?$/.test(key);
+const key = input
+  .replace(/[?#].*$/, "")
+  .replace(/\/+$/, "")
+  .split("/")
+  .pop();
+const slug = /^[a-z]{3,6}(?:-[a-z]{3,6}){3}(?:\.(?:md|json))?$/.test(key);
 const id = /^[a-f0-9-]{36}(?:\.(?:md|json))?$/.test(key);
 if (!slug && !id) {
   console.error(`Not a Ploplet link or id: ${input}`);

@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import {
   chmod,
@@ -18,6 +18,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { expect, onTestFinished, test, vi } from "vitest";
+import { newSlug } from "../src/core/links";
 
 vi.setConfig({ testTimeout: 30000 });
 
@@ -129,7 +130,7 @@ async function setup() {
       plop = {
         id,
         key,
-        slug: "fumoki-" + randomBytes(11).toString("hex"),
+        slug: newSlug(),
         token: "plp_w_" + sha256(Buffer.from("write:" + key)),
         expires: Date.now() + 72 * 3600000,
         version: 0,
@@ -381,7 +382,7 @@ async function setup() {
 type Site = Awaited<ReturnType<typeof setup>>;
 const posix = process.platform !== "win32";
 const link = (site: Site) =>
-  new RegExp(`^${site.root}/[a-z]{5,6}-[A-Za-z0-9_-]{22}\n$`);
+  new RegExp(`^${site.root}/[a-z]{3,6}(?:-[a-z]{3,6}){3}\n$`);
 const verified = (version: number, files: number) =>
   `✓ ${version === 1 ? "Published" : "Updated"} and verified · ${files} file${files === 1 ? "" : "s"}`;
 const expiry = (iso: unknown) =>
@@ -1245,7 +1246,7 @@ test("saves nothing when the answer of an update names another Plop", async () =
           {
             status: "ready",
             id: other,
-            url: `${site.root}/fumoki-AAAAAAAAAAAAAAAAAAAAAA`,
+            url: `${site.root}/fumoki-kinato-sunaki-oneko`,
             version: 9,
           },
         ]
@@ -1443,7 +1444,7 @@ test("list shows the saved Plops and no token", async () => {
   await site.save(old, {
     version: 1,
     expires_at: "2020-01-01T00:00:00.000Z",
-    url: `${site.root}/rayuka-AAAAAAAAAAAAAAAAAAAAAA`,
+    url: `${site.root}/rayuka-kinato-sunaki-oneko`,
     write_token: "plp_w_old",
   });
   await writeFile(
@@ -1457,7 +1458,7 @@ test("list shows the saved Plops and no token", async () => {
     `${a}  v3  ${later}  ${first.out.trim()}\n` +
       `${b}  v1  ${soon}  ${second.out.trim()}\n` +
       // A record from another client holds no result of a check.
-      `${old}  v1  2020-01-01T00:00:00.000Z (expired)  ${site.root}/rayuka-AAAAAAAAAAAAAAAAAAAAAA  (not checked)\n`,
+      `${old}  v1  2020-01-01T00:00:00.000Z (expired)  ${site.root}/rayuka-kinato-sunaki-oneko  (not checked)\n`,
   );
   expect(result.err).toBe(
     `Plops saved on this machine for ${site.root}.\n` +
@@ -1504,13 +1505,11 @@ test("a hint repeats the command from the npm package", async () => {
   const [id] = await site.ids();
   expect(result.err).not.toContain("node_modules");
   const list = await site.run(["list"]);
-  expect(list.err).toContain(
-    "npx -y ploplet <file-or-folder> --update <id>",
-  );
+  expect(list.err).toContain("npx -y ploplet <file-or-folder> --update <id>");
   // The public server needs no PLOPLET_URL. A dry run sends nothing there.
   const { write_token } = await site.record(id);
   await site.save(id, {
-    url: "https://ploplet.xyz/mikaro-AAAAAAAAAAAAAAAAAAAAAA",
+    url: "https://ploplet.xyz/mikaro-kinato-sunaki-oneko",
     write_token,
     version: 1,
   });
