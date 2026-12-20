@@ -32,17 +32,17 @@
     "keep": "node cli/admin.mjs keep"
   },
   "devDependencies": {
-    "@cloudflare/vitest-pool-workers": "^0.18.2",
-    "@cloudflare/workers-types": "^4.20260618.0",
+    "@cloudflare/vitest-pool-workers": "^0.23.0",
+    "@cloudflare/workers-types": "^5.20261216.1",
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^26.0.0",
-    "better-sqlite3": "^12.11.1",
-    "eslint": "^9.29.0",
+    "better-sqlite3": "^13.2.0",
+    "eslint": "^10.17.0",
     "prettier": "^3.10.3",
-    "typescript": "^5.8.3",
-    "typescript-eslint": "^8.34.1",
-    "vitest": "^4.1.10",
-    "wrangler": "^4.20.0"
+    "typescript": "^7.0.2",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.175.0"
   },
   "dependencies": {
     "pdfjs-dist": "^6.4.299"
