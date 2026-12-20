@@ -30,5 +30,4 @@ On 2026-12-20 the Worker dropped both formats. Ploplet is in development, so it 
 
 ## Open questions
 
-- The [shared contract](../../letware/spec.md#recipient-links) still specifies `/<name>-<token>` for unlisted items. It needs an update to match this format.
-- The contract reserves one-name paths such as `/mikaro` for public items. A four-name link cannot clash with them.
+- Resolved 2026-12-20: the [shared contract](../../letware/spec.md#recipient-links) now specifies this format. It reserves one-name paths such as `/mikaro` for public items. A four-name link cannot clash with them.
