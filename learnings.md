@@ -253,7 +253,7 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
 ## 2026-12-20 · Examples as regular Plops
 
 - The home page examples are Plops on ploplet.xyz with an expiry of
-  9999-12-31. `npm run keep -- <link>` sets it. Their files moved from
+  2100-01-01. `npm run keep -- <link>` sets it. Their files moved from
   `public/examples/` to `examples/`, so the Worker no longer ships them
   as assets.
 - The command line had no way to set a title, so a published example
@@ -261,5 +261,9 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
   reach npm.
 - The local database does not hold the examples. The home page links to
   them on ploplet.xyz with absolute links.
+- Durable Object alarms reject dates after 2189 ("This API doesn't
+  support dates after 2189"). A 9999-12-31 expiry made `/live` fail
+  with 500, so the viewer showed "Reconnecting". `npm run keep` now uses
+  2100-01-01.
 - The 404 page shows the full link. A link copied only in part gets the
   same page in a browser, not a JSON error.

@@ -2,16 +2,17 @@
 // Change the expiry of a Plop in production:
 //
 //   npm run takedown -- <link-or-id>   Hide the Plop now.
-//   npm run keep -- <link-or-id>       Keep the Plop until 9999-12-31.
+//   npm run keep -- <link-or-id>       Keep the Plop until 2100-01-01.
 //
 // Takedown sets `expires` to 0. That hides every version at once, because
 // all reads filter on expiry and responses use `Cache-Control: no-store`.
 // The owner cannot update it again. The hourly cron deletes the rows and
-// the R2 bytes. Keep is for the home page examples.
+// the R2 bytes. Keep is for the home page examples. Durable Object alarms
+// reject dates after 2189, so keep uses 2100-01-01.
 import { execFileSync } from "node:child_process";
 
 const [mode, input] = process.argv.slice(2);
-const expires = { takedown: 0, keep: Date.UTC(9999, 11, 31) }[mode];
+const expires = { takedown: 0, keep: Date.UTC(2100, 0, 1) }[mode];
 if (expires === undefined || !input) {
   console.error("Usage: npm run takedown|keep -- <link-or-id> [--local]");
   process.exit(1);
@@ -54,6 +55,6 @@ if (!rows.length) {
 }
 console.log(
   mode === "keep"
-    ? `Kept ${rows[0].id} until 9999-12-31.`
+    ? `Kept ${rows[0].id} until 2100-01-01.`
     : `Took down ${rows[0].id}. The hourly cron deletes its files.`,
 );

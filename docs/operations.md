@@ -47,7 +47,7 @@ Each IP address can create a limited number of Plops in an hour. Other abuse han
 
 ## Examples
 
-The three home page examples are regular Plops on `ploplet.xyz`. Their files live in `examples/<key>/`, and [src/examples.ts](../src/examples.ts) holds their links. Their expiry is 9999-12-31, so the cron never deletes them.
+The three home page examples are regular Plops on `ploplet.xyz`. Their files live in `examples/<key>/`, and [src/examples.ts](../src/examples.ts) holds their links. Their expiry is 2100-01-01, so the cron never deletes them.
 
 To replace an example:
 

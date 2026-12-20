@@ -1,5 +1,5 @@
 // The home page examples are regular Plops on ploplet.xyz. Their files
-// live in examples/<key>/. `npm run keep` set their expiry to 9999-12-31.
+// live in examples/<key>/. `npm run keep` set their expiry to 2100-01-01.
 // To change one, see docs/operations.md.
 const samples = [
   {

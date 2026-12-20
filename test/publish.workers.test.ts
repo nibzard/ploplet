@@ -270,6 +270,20 @@ test("binary previews use the sandbox and the file metadata omits bytes", async 
   expect((await post({ files: { "bad.html": { base64 } } })).status).toBe(400);
 });
 
+test("a kept Plop accepts live connections", async () => {
+  const item = await (await post({ files })).json();
+  // `npm run keep` sets this expiry for the home page examples.
+  await env.DB.prepare("UPDATE plops SET expires=? WHERE id=?")
+    .bind(Date.UTC(2100, 0, 1), item.id)
+    .run();
+  const response = await SELF.fetch(item.url + "/live", {
+    headers: { Origin: root, Upgrade: "websocket" },
+  });
+  expect(response.status).toBe(101);
+  response.webSocket!.accept();
+  response.webSocket!.close();
+});
+
 test("the homepage links each example to a regular Plop", async () => {
   const html = await (await SELF.fetch(root)).text();
   expect(html).toContain("Copy prompt");
