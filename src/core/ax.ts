@@ -7,6 +7,9 @@ export const limits = {
   hours: 72,
   max_days: 30,
   creates_per_hour: 10,
+  writes_per_hour: 60,
+  staged_files: 200,
+  staged_bytes: 40 * 1024 * 1024,
 };
 export function error(
   status: number,

@@ -248,7 +248,7 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
 - No backward compatibility while Ploplet is in development. The Worker
   dropped the `<name>-<token>` and `/p/<id>` formats, and links in those
   formats now return 404. Do not keep code for old formats.
-- Open question: the Letware contract still says `/<name>-<token>`.
+- Resolved: the Letware contract now specifies the four-name format.
 
 ## 2026-12-20 · Examples as regular Plops
 
@@ -284,3 +284,22 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
   allowed path before `Disallow: /`.
 - The home page FAQ has visible text and FAQPage JSON-LD. A data block
   with a non-script `type` does not run, so the CSP nonce does not apply.
+
+## 2026-12-20 security review
+
+- The write token and the Plop id derive from the client's `retry_key`.
+  A guessed or reused key gives full access. Generate secrets on the
+  server. See the [security review](notes/security-review.md).
+- Updates and pending uploads have no rate limit, and the cron job
+  deletes only 20 Plops and 50 uploads an hour.
+
+## 2026-12-20 security fixes
+
+- A sandboxed frame without `allow-same-origin` has an opaque origin.
+  `Cross-Origin-Resource-Policy` then blocks its own subresources, so
+  it cannot stop hotlinking. A pdf.js fetch from that frame sends
+  `Origin: null` and needs `Access-Control-Allow-Origin`.
+- `/SKILL.md` pins the CLI version. Publish to npm before you deploy.
+  `npm run deploy` checks this and checks `PLOPLET_SECRET`.
+- The Worker tests share `rate_buckets` within one file. Clear it in
+  `beforeEach` when a test makes many publish calls.

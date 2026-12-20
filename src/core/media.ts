@@ -18,37 +18,21 @@ export function mediaType(path: string) {
 
 // Only the generated PDF reader can load these scripts. Never serve a PDF
 // as an active browser plugin or grant the frame same-origin permissions.
-export function media(
-  bytes: ArrayBuffer,
+// The page loads the file from its own address, so it holds no file bytes.
+export function mediaPage(
   type: string,
+  self: string,
   origin: string,
-  dest: string | null,
   parent: string,
 ) {
   const pdf = type === "application/pdf";
-  const headers = {
-    Vary: "Accept, Sec-Fetch-Dest",
-    "Cache-Control": "no-store",
-    "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer",
-  };
-  if (dest !== "iframe") {
-    if (pdf || dest !== "image") return new Response(null, { status: 404 });
-    return new Response(bytes, {
-      headers: {
-        ...headers,
-        "Content-Type": type,
-        "Content-Security-Policy": "default-src 'none'; sandbox",
-      },
-    });
-  }
-  const data = btoa(String.fromCharCode(...new Uint8Array(bytes)));
+  const attribute = self.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
   const content = pdf
     ? `<p>Loading PDF…</p><script type="module">
  try{
    const lib=await import('/pdf.min.mjs');
    lib.GlobalWorkerOptions.workerSrc=new URL('/pdf.worker.min.mjs',location.href).href;
-   const doc=await lib.getDocument({data:Uint8Array.from(atob('${data}'),c=>c.charCodeAt(0)),useWasm:false,maxImageSize:16000000}).promise;
+   const doc=await lib.getDocument({url:${JSON.stringify(self).replaceAll("<", "\\u003c")},disableRange:true,disableStream:true,disableAutoFetch:true,useWasm:false,maxImageSize:16000000}).promise;
    const label=document.querySelector('p');
    const render=async canvas=>{
      const page=await doc.getPage(Number(canvas.dataset.page));
@@ -73,7 +57,7 @@ export function media(
    else label.remove();
  }catch{document.querySelector('p').textContent='Preview unavailable. Download this PDF from the Ploplet menu.'}
  </script>`
-    : `<img alt="Published image" src="data:${type};base64,${data}"><script>
+    : `<img alt="Published image" src="${attribute}"><script>
  const image=document.querySelector('img');
  image.onclick=()=>image.classList.toggle('zoom');
  </script>`;
@@ -88,11 +72,33 @@ export function media(
       headers: {
         ...headers,
         "Content-Type": "text/html;charset=utf-8",
-        "Content-Security-Policy": `default-src 'none'; sandbox allow-scripts; script-src 'unsafe-inline' ${pdf ? origin + "/pdf.min.mjs " + origin + "/pdf.worker.min.mjs" : ""}; worker-src blob:; style-src 'unsafe-inline'; img-src data:; frame-ancestors ${parent}; base-uri 'none'; form-action 'none'`,
+        "Content-Security-Policy": `default-src 'none'; sandbox allow-scripts; script-src 'unsafe-inline' ${pdf ? origin + "/pdf.min.mjs " + origin + "/pdf.worker.min.mjs" : ""}; worker-src blob:; style-src 'unsafe-inline'; img-src ${pdf ? "data:" : origin}; ${pdf ? `connect-src ${origin}; ` : ""}frame-ancestors ${parent}; base-uri 'none'; form-action 'none'`,
       },
     },
   );
 }
+
+/**
+ * The bytes of an image for an <img> element, or of a PDF for the reader.
+ * The reader runs in a sandboxed frame, so the PDF needs a CORS header.
+ */
+export function mediaFile(body: BodyInit | null, type: string, cors: boolean) {
+  return new Response(body, {
+    headers: {
+      ...headers,
+      "Content-Type": type,
+      "Content-Security-Policy": "default-src 'none'; sandbox",
+      ...(cors && { "Access-Control-Allow-Origin": "*" }),
+    },
+  });
+}
+
+const headers = {
+  Vary: "Accept, Sec-Fetch-Dest, Origin",
+  "Cache-Control": "no-store",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+};
 
 export type Range = { offset: number; length: number };
 

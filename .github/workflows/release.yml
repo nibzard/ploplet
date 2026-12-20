@@ -1,0 +1,37 @@
+name: Release CLI
+
+# Push a tag such as `cli-v0.0.6` to publish that version of the `ploplet`
+# package. npm trusted publishing signs in with GitHub OIDC, so the
+# repository holds no npm token, and npm attaches a provenance statement.
+# One-time setup on npmjs.com: package `ploplet` → Settings → Trusted
+# publishing → GitHub Actions, workflow file `release.yml`.
+on:
+  push:
+    tags: ["cli-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm install -g npm@^11.5.1
+      - name: Check that the tag names the package version
+        run: test "cli-v$(node -p 'require("./cli/package.json").version')" = "$GITHUB_REF_NAME"
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npm run lint
+      - run: npm publish --provenance --access public
+        working-directory: cli

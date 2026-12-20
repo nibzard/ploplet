@@ -4,11 +4,28 @@ export type Asset = { path: string; digest: string; size: number };
 export function validPath(path: string) {
   return (
     path.length <= 512 &&
-    !/[\\?#%\p{Cc}]/u.test(path) &&
+    !/[\\?#%\p{Cc}\p{Cf}]/u.test(path) &&
     path.split("/").every((p) => p && p !== "." && p !== "..")
   );
 }
 const digestPattern = /^[a-f0-9]{64}$/;
+
+// Programs, installers, disk images and macro documents. Ploplet shares
+// reports and pages, so it does not host files that run on the reader's
+// computer.
+const programs = new Set(
+  (
+    "exe msi msix msixbundle appx appxbundle msp com scr pif cpl dll sys " +
+    "bat cmd ps1 psm1 vbs vbe jse wsf wsh hta lnk reg inf scf " +
+    "jar apk aab xapk ipa dmg pkg mpkg deb rpm appimage run " +
+    "iso img vhd vhdx crx xpi xll docm dotm xlsm xltm xlam pptm potm ppam"
+  ).split(" "),
+);
+/** Tells whether a path names a file type that Ploplet does not host. */
+export function program(path: string) {
+  const name = path.split("/").pop()!.toLowerCase();
+  return name.includes(".") && programs.has(name.split(".").pop()!);
+}
 
 /**
  * Reads a publish file map. Text is a string, small media is { base64 },

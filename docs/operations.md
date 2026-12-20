@@ -10,25 +10,41 @@ This page covers the hosted service at `ploplet.xyz`. Use it as a model for your
 - The D1 database `ploplet` holds the Plop records.
 - The R2 bucket `ploplet-files` holds the file bytes.
 - The Durable Object `LiveRoom` sends live-reload messages.
-- An hourly cron job deletes expired Plops and unused uploads.
+- A cron job runs every 10 minutes. It deletes expired Plops and abandoned uploads in batches until it runs out of work or reaches its 25-second budget.
+- `plop_versions.committed` holds the commit time of each version. An older version stops serving 5 minutes after a newer one commits. Migration `0005_versions.sql` sets 0 on existing rows, so their older versions stop serving at once.
 - `plops.created` caps `extend`. A Plop expires at most `limits.max_days` (30) days after it was created. Migration `0004_extend.sql` dates existing rows to 72 hours before their expiry.
 
 The app origin and the preview origin must stay separate. Untrusted HTML runs only on the preview origin, in a frame without `allow-same-origin`.
 
+## Secrets
+
+The Worker reads one secret, `PLOPLET_SECRET`. It keys the write tokens, the Plop ids, the upload tickets and the rate-limit buckets. Without it, every request gets `503`.
+
+1. Make a value: `openssl rand -hex 32`.
+2. Store it: `npx wrangler secret put PLOPLET_SECRET --env production`.
+
+Do not change the secret while a publish can be pending. A pending publish then gets a new id and its uploads go to waste. Existing write tokens keep working, because the database stores only their hashes.
+
+`wrangler.toml` holds a fixed value for local development and tests only.
+
 ## Deploy
 
 1. Apply new migrations: `npm run migrate:prod`.
-2. Deploy: `npm run deploy`. This builds the assets, runs the type check and the tests, then deploys with `--env production`.
+2. Deploy: `npm run deploy`. It checks that `PLOPLET_SECRET` is set and that npm has the command line version that `/SKILL.md` names. Then it builds the assets, runs the type check and the tests, and deploys with `--env production`.
 
 A plain `wrangler deploy` targets `ploplet-dev`, not the live Worker.
 
 ## Release the command line
 
+`/SKILL.md`, `/http.md` and the MCP tool name an exact version, for example `npx -y ploplet@0.0.6`. So npm must have the version before the Worker that names it goes live.
+
 1. Add the previous archive to Git: `git add -f public/ploplet-<old>.tgz`. The Worker serves every archive in `public/`, and `npm run assets` builds only the current one.
 2. Change `version` in `cli/package.json` and `package.json`.
 3. Add an entry to [CHANGELOG.md](../CHANGELOG.md).
-4. Run `npm run deploy`. The site then serves the new archive at `/ploplet.tgz`.
-5. From `cli/`, run `npm publish`. npm asks for a one-time password.
+4. Commit, then push the tag `cli-v<version>`. The [release workflow](../.github/workflows/release.yml) runs the checks and publishes the package with a provenance statement.
+5. Run `npm run deploy`. It stops if npm does not have the version yet.
+
+The release workflow uses npm trusted publishing, so the repository holds no npm token. Set it up once on npmjs.com: package `ploplet`, **Settings**, **Trusted publishing**, GitHub Actions, workflow file `release.yml`. Then turn off token publishing for the package. Protect the npm, GitHub and Cloudflare accounts with hardware security keys. Each of them can run code on the computers of Ploplet users.
 
 Before a release that changes the skill or the prompt, run the [agent evaluation](../notes/release-evaluation-agent-publish.md).
 
@@ -42,9 +58,17 @@ To remove a Plop, run:
 npm run takedown -- <link>
 ```
 
-The link stops working at once. The next cron run deletes the files. The owner cannot update the Plop again.
+The link stops working at once. The next cron run deletes the files. The owner cannot update the Plop again. A creator can delete their own Plop with `ploplet delete <link>` or `POST /v1/delete`.
 
-Each IP address can create a limited number of Plops in an hour. Other abuse handling is manual.
+Automatic controls:
+
+- Each address can create 10 Plops and make 60 publish calls in an hour. One IPv6 /64 network counts as one address. The bucket key is an HMAC of the address, so the table holds no address.
+- Pending uploads of one Plop are capped at 200 files and 40 MiB.
+- Publish refuses programs, installers, disk images and macro documents, for example `.exe`, `.msi`, `.dmg`, `.apk` and `.xlsm`.
+- The preview origin refuses a request with a `Referer` from another site, so other pages cannot embed or link files. A page that sends no `Referer` still can. This stops common hotlinking, not a determined attacker.
+- The production Worker writes no invocation logs, because request URLs hold Plop links and upload tickets. `console.error` output stays.
+
+Other abuse handling is manual.
 
 ## Examples
 

@@ -1,7 +1,7 @@
 {
   "name": "ploplet-worker",
   "private": true,
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "Publish a file or folder from an agent to an unlisted live link.",
   "license": "MIT",
   "homepage": "https://ploplet.xyz",
@@ -23,8 +23,10 @@
     "migrate": "wrangler d1 migrations apply DB --local",
     "dev": "npm run assets && npm run migrate && wrangler dev --local",
     "cli": "node cli/ploplet.mjs",
-    "deploy": "npm run assets && npm run build && npm test && wrangler deploy --env production",
+    "deploy": "npm run secret:check && npm run release:check && npm run assets && npm run build && npm test && wrangler deploy --env production",
     "assets": "mkdir -p public && cp node_modules/pdfjs-dist/build/pdf.min.mjs node_modules/pdfjs-dist/build/pdf.worker.min.mjs public/ && npm pack ./cli --pack-destination public --silent && cp public/ploplet-$(node -p 'require(\"./cli/package.json\").version').tgz public/ploplet.tgz",
+    "secret:check": "wrangler secret list --env production --format json | grep -q '\"PLOPLET_SECRET\"' || (echo 'Set the secret first: npx wrangler secret put PLOPLET_SECRET --env production' >&2 && exit 1)",
+    "release:check": "v=$(node -p 'require(\"./cli/package.json\").version') && npm view ploplet@$v version | grep -qx \"$v\" || (echo \"Publish ploplet@$v to npm first. /SKILL.md tells agents to run that version.\" >&2 && exit 1)",
     "migrate:prod": "wrangler d1 migrations apply DB --env production --remote",
     "takedown": "node cli/admin.mjs takedown",
     "keep": "node cli/admin.mjs keep"

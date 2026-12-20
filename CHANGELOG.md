@@ -18,6 +18,27 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 - `robots.txt` allows the home page and the agent documents. Viewer links stay blocked.
 - `/SKILL.md` says that standard output holds only the link, and that an update keeps the expiry.
 - Open viewers show a later expiry after an extend.
+- `/SKILL.md`, `/http.md` and the MCP tool name an exact package version, for example `npx -y ploplet@0.0.6`. `npm run deploy` stops until npm has that version.
+- The cleanup job runs every 10 minutes and works through a backlog in batches.
+- An image or a PDF in the viewer loads from its own address. Files larger than about 125 KB no longer fail.
+
+### Security
+
+- The write token, the Plop id and each upload ticket are an HMAC with the Worker secret `PLOPLET_SECRET`. A client that knows a `retry_key` can no longer compute them. Set the secret before you deploy.
+- A repeated create returns the write token only within 15 minutes of the first publish.
+- A pending answer repeats `retry_key` only when the server made the key.
+- `ploplet_status` needs the write token.
+- `ploplet delete <link>`, `POST /v1/delete` and the `ploplet_delete` MCP tool delete every version and file at once.
+- An older version stops serving 5 minutes after a newer one commits.
+- Each address can make 60 publish calls in an hour, and one IPv6 /64 network counts as one address. Rate-limit buckets store an HMAC, not a plain hash of the address.
+- Pending uploads of one Plop are capped at 200 files and 40 MiB. A repeated upload of stored bytes writes nothing.
+- Publish refuses programs, installers, disk images and macro documents.
+- File names cannot hold invisible format characters, such as a right-to-left override.
+- The preview origin refuses requests with a `Referer` from another site.
+- The command line refuses files whose names suggest keys or passwords, unless you add `--include-sensitive`.
+- Every response has `X-Content-Type-Options: nosniff`. HTTPS responses have `Strict-Transport-Security`. The `.md` view has a sandbox Content Security Policy.
+- The production Worker writes no invocation logs.
+- A release workflow publishes the npm package with provenance through trusted publishing.
 
 ## [0.0.5] - 2026-12-20
 

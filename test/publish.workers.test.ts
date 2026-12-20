@@ -1,6 +1,7 @@
 import links from "../migrations/0002_links.sql?raw";
 import uploads from "../migrations/0003_uploads.sql?raw";
 import created from "../migrations/0004_extend.sql?raw";
+import committed from "../migrations/0005_versions.sql?raw";
 import { env, SELF } from "cloudflare:test";
 import { beforeAll, test, expect } from "vitest";
 import sql from "../migrations/0001_publish.sql?raw";
@@ -14,7 +15,7 @@ const post = (input: unknown, path = "/v1/publish") =>
   });
 const files = { "index.html": "<h1>Hi</h1>", "a.css": "p{color:red}" };
 beforeAll(async () => {
-  for (const statement of (sql + links + uploads + created)
+  for (const statement of (sql + links + uploads + created + committed)
     .split(";")
     .filter((s: string) => s.trim()))
     await env.DB.prepare(statement).run();
@@ -115,10 +116,16 @@ test("discovery and tool calls use the same publisher", async () => {
     return JSON.parse(result.result.content[0].text);
   };
   const made = await call("ploplet_publish", { files });
+  // Status needs the write token, so an id alone tells nothing.
   expect(await call("ploplet_status", { id: made.id })).toMatchObject({
-    status: "ready",
-    version: 1,
+    code: "not_found",
   });
+  expect(
+    await call("ploplet_status", {
+      id: made.id,
+      write_token: made.write_token,
+    }),
+  ).toMatchObject({ status: "ready", version: 1 });
   expect(
     await call("ploplet_extend", {
       id: made.id,

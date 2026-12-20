@@ -279,6 +279,19 @@ async function setup() {
       plops.get(row.id)!.uploads.set(row.digest, body);
       return json(200, { status: "uploaded", sha256: row.digest });
     }
+    if (req.method === "POST" && pathname === "/v1/delete") {
+      const input: Data = body.length ? JSON.parse(body.toString("utf8")) : {};
+      calls.push({ method: "POST", path: pathname, body: input });
+      const plop = plops.get(String(input.id));
+      if (!plop || input.write_token !== plop.token)
+        return json(404, refuse("not_found", "Resource unavailable."));
+      plops.delete(plop.id);
+      return json(200, {
+        status: "deleted",
+        id: plop.id,
+        url: `${root}/${plop.slug}`,
+      });
+    }
     if (req.method === "POST" && pathname === "/v1/extend") {
       const input: Data = body.length ? JSON.parse(body.toString("utf8")) : {};
       calls.push({ method: "POST", path: pathname, body: input });
@@ -801,13 +814,14 @@ test("reports a missing source and file names that a link cannot carry", async (
     "a#b.css",
     "a\\b.css",
     "a\nb.txt",
+    "report\u202efdp.html",
   ]) {
     const report = await site.folder({ "index.html": "Hi", [name]: "x" });
     const result = await site.run([report]);
     expect(result.code, result.err).toBe(1);
     // JSON quotes keep a control character visible.
     expect(result.err).toContain(
-      `A link cannot carry this file name. Use 512 characters or fewer, with no ?, #, %, \\ or control character: ${JSON.stringify(name)}\n`,
+      `A link cannot carry this file name. Use 512 characters or fewer, with no ?, #, %, \\, control character or invisible format character: ${JSON.stringify(name)}\n`,
     );
   }
   expect(site.calls).toEqual([]);
@@ -1916,4 +1930,94 @@ test("an update with less than a day left names the extend command", async () =>
   expect(late.err).toContain(
     `The Plop expires in 2 hours. To keep it 72 hours from now, run: ${hint(site, `extend ${url}`)}\n`,
   );
+});
+
+test("delete removes the Plop on the server and the saved record", async () => {
+  const site = await setup();
+  const report = await site.folder({ "index.html": "Hi" });
+  const url = (await site.run([report])).out.trim();
+  const id = await site.idOf(url);
+  const { write_token } = await site.record(id);
+  const result = await site.run(["delete", url]);
+  expect(result.code, result.err).toBe(0);
+  // Standard output holds no link, because the link no longer works.
+  expect(result.out).toBe("");
+  expect(result.err).toBe(
+    `✓ Deleted · ${url} and all its versions no longer work\n\n`,
+  );
+  expect(result.err).not.toContain(String(write_token));
+  expect(site.calls.at(-1)).toMatchObject({
+    path: "/v1/delete",
+    body: { id, write_token },
+  });
+  expect(site.plops.has(id)).toBe(false);
+  expect(await site.ids()).toEqual([]);
+  // The saved record is gone, so a second delete has nothing to send.
+  const again = await site.run(["delete", url]);
+  expect(again.code).toBe(1);
+  expect(again.err).toContain("This machine has no saved update credentials");
+  // --json, with the four names.
+  const second = (await site.run([report])).out.trim();
+  const secondId = await site.idOf(second);
+  const json = await site.run([
+    "delete",
+    new URL(second).pathname.slice(1),
+    "--json",
+  ]);
+  expect(json.code, json.err).toBe(0);
+  expect(JSON.parse(json.out)).toEqual({
+    status: "deleted",
+    id: secondId,
+    url: second,
+  });
+});
+
+test("a refused delete keeps the saved record", async () => {
+  const site = await setup();
+  const report = await site.folder({ "index.html": "Hi" });
+  const url = (await site.run([report])).out.trim();
+  const id = await site.idOf(url);
+  site.plops.delete(id);
+  const result = await site.run(["delete", url]);
+  expect(result.code).toBe(1);
+  expect(result.err).toContain(
+    `Delete of ${url} failed: Resource unavailable.`,
+  );
+  expect(result.err).toContain("Open " + url + " to check that it is gone.");
+  expect(await site.ids()).toEqual([id]);
+  expect((await site.run(["delete", "--update", url])).err).toMatch(
+    /^delete takes a link, not --update\./,
+  );
+});
+
+test("files with names of keys or passwords need --include-sensitive", async () => {
+  const site = await setup();
+  const report = await site.folder({
+    "index.html": "Hi",
+    "server.pem": "-----BEGIN PRIVATE KEY-----",
+    "config/secrets.json": "{}",
+    "data/app.sqlite": "x",
+  });
+  const refused = await site.run([report]);
+  expect(refused.code).toBe(1);
+  expect(refused.out).toBe("");
+  expect(refused.err).toContain(
+    "These files may hold keys or passwords: config/secrets.json, data/app.sqlite, server.pem.",
+  );
+  expect(refused.err).toContain("--include-sensitive");
+  expect(site.calls).toEqual([]);
+  const plan = await site.run([report, "--dry-run"]);
+  expect(plan.code).toBe(1);
+  expect(plan.out).toMatch(/server\.pem {2}\(sensitive\)\n/);
+  expect(plan.out).not.toMatch(/index\.html.*sensitive/);
+  expect(site.calls).toEqual([]);
+  const sent = await site.run([report, "--include-sensitive"]);
+  expect(sent.code, sent.err).toBe(0);
+  expect(sent.out).toMatch(/^http:\/\/.+\n$/);
+  // A public key and an ordinary name pass without the option.
+  const plain = await site.folder({
+    "index.html": "Hi",
+    "id_rsa.pub": "ssh-rsa",
+  });
+  expect((await site.run([plain])).code).toBe(0);
 });

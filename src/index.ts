@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { route } from "./routes";
 import { error } from "./core/ax";
+import { purge } from "./handlers/publish";
 
 export interface Env {
   ASSETS: Fetcher;
@@ -9,6 +10,8 @@ export interface Env {
   DB: D1Database;
   FILES: R2Bucket;
   ROOM: DurableObjectNamespace<LiveRoom>;
+  /** Keys the write tokens, Plop ids, upload tickets and rate buckets. */
+  PLOPLET_SECRET: string;
 }
 export class LiveRoom extends DurableObject<Env> {
   async fetch(request: Request) {
@@ -29,59 +32,109 @@ export class LiveRoom extends DurableObject<Env> {
     await this.ctx.storage.setAlarm(expires);
     for (const ws of sockets) ws.send("expires");
   }
+  /** Closes open viewers after a delete. Code 4000 tells them to reload. */
+  async close() {
+    for (const ws of this.ctx.getWebSockets()) ws.close(4000, "Deleted");
+    await this.ctx.storage.deleteAlarm();
+  }
   async alarm() {
     for (const ws of this.ctx.getWebSockets()) ws.close(1000, "Expired");
   }
 }
 export default {
   async fetch(request, env) {
+    let response: Response;
     try {
-      return await route(request, env);
+      response =
+        (env.PLOPLET_SECRET ?? "").length < 32
+          ? (console.error(
+              "PLOPLET_SECRET is missing or shorter than 32 characters.",
+            ),
+            error(
+              503,
+              "unavailable",
+              "Ploplet is not configured.",
+              "Try again later.",
+            ))
+          : await route(request, env);
     } catch (err) {
       console.error(err);
-      return error(
+      response = error(
         500,
         "internal",
         "Operation failed.",
         "Retry with the same private retry key.",
       );
     }
+    // A WebSocket upgrade keeps its own response object.
+    if (response.status === 101) return response;
+    response = new Response(response.body, response);
+    response.headers.set("X-Content-Type-Options", "nosniff");
+    if (new URL(request.url).protocol === "https:")
+      response.headers.set(
+        "Strict-Transport-Security",
+        "max-age=31536000; includeSubDomains",
+      );
+    return response;
   },
   async scheduled(_, env) {
-    const now = Date.now();
-    const rows = await env.DB.prepare(
-      "SELECT id FROM plops WHERE expires<=? LIMIT 20",
-    )
-      .bind(now)
-      .all<{ id: string }>();
-    for (const { id } of rows.results) {
-      const list = await env.FILES.list({ prefix: id + "/" });
-      if (list.objects.length)
-        await env.FILES.delete(list.objects.map((o) => o.key));
-      if (!list.truncated)
-        await env.DB.prepare("DELETE FROM plops WHERE id=? AND expires<=?")
-          .bind(id, now)
-          .run();
-    }
-    // Abandoned uploads: delete bytes that no committed version references.
-    const stale = await env.DB.prepare(
-      "SELECT token_hash,id,digest FROM uploads WHERE expires<=? LIMIT 50",
-    )
-      .bind(now)
-      .all<{ token_hash: string; id: string; digest: string }>();
-    for (const { token_hash, id, digest } of stale.results) {
-      const kept = await env.DB.prepare(
-        "SELECT 1 FROM plop_versions WHERE id=? AND instr(manifest,?)>0 UNION ALL SELECT 1 FROM uploads WHERE id=? AND digest=? AND expires>? LIMIT 1",
-      )
-        .bind(id, `"digest":"${digest}"`, id, digest, now)
-        .first();
-      if (!kept) await env.FILES.delete(id + "/" + digest);
-      await env.DB.prepare("DELETE FROM uploads WHERE token_hash=?")
-        .bind(token_hash)
-        .run();
-    }
-    await env.DB.prepare("DELETE FROM rate_buckets WHERE expires<=?")
-      .bind(now)
-      .run();
+    await sweep(env, Date.now() + 25000);
   },
 } satisfies ExportedHandler<Env>;
+
+// Each run stops at the deadline or after this many batches. The cron runs
+// every 10 minutes, so a backlog clears over the next runs.
+const plopBatch = 50;
+const plopBatches = 4;
+const uploadBatch = 200;
+const uploadBatches = 5;
+
+/** Deletes expired Plops, abandoned uploads and old rate buckets. */
+export async function sweep(env: Env, deadline: number) {
+  const now = Date.now();
+  for (let i = 0; i < plopBatches && Date.now() < deadline; i++) {
+    const rows = await env.DB.prepare(
+      "SELECT id FROM plops WHERE expires<=? LIMIT ?",
+    )
+      .bind(now, plopBatch)
+      .all<{ id: string }>();
+    for (const { id } of rows.results) {
+      if (Date.now() >= deadline) return;
+      await purge(env, id, now);
+    }
+    if (rows.results.length < plopBatch) break;
+  }
+  // Abandoned uploads: delete bytes that no committed version and no live
+  // upload references.
+  for (let i = 0; i < uploadBatches && Date.now() < deadline; i++) {
+    const stale = await env.DB.prepare(
+      `SELECT token_hash,id,digest,
+        EXISTS(SELECT 1 FROM plop_versions v WHERE v.id=u.id AND instr(v.manifest,'"digest":"'||u.digest||'"')>0)
+        OR EXISTS(SELECT 1 FROM uploads w WHERE w.id=u.id AND w.digest=u.digest AND w.expires>?1) AS kept
+       FROM uploads u WHERE u.expires<=?1 LIMIT ?2`,
+    )
+      .bind(now, uploadBatch)
+      .all<{ token_hash: string; id: string; digest: string; kept: number }>();
+    const rows = stale.results;
+    if (!rows.length) break;
+    const keys = [
+      ...new Set(rows.filter((r) => !r.kept).map((r) => r.id + "/" + r.digest)),
+    ];
+    if (keys.length) await env.FILES.delete(keys);
+    // D1 binds at most 100 values in one statement.
+    const statements = [];
+    for (let j = 0; j < rows.length; j += 90) {
+      const part = rows.slice(j, j + 90).map((r) => r.token_hash);
+      statements.push(
+        env.DB.prepare(
+          `DELETE FROM uploads WHERE token_hash IN (${part.map(() => "?").join(",")})`,
+        ).bind(...part),
+      );
+    }
+    await env.DB.batch(statements);
+    if (rows.length < uploadBatch) break;
+  }
+  await env.DB.prepare("DELETE FROM rate_buckets WHERE expires<=?")
+    .bind(now)
+    .run();
+}

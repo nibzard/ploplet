@@ -98,6 +98,28 @@ that limit, the command fails and tells you to publish a new Plop. Only
 the machine that published the Plop can extend it, because the command
 sends the saved write token. An expired Plop cannot come back.
 
+## Delete a Plop
+
+```sh
+npx -y ploplet delete https://ploplet.xyz/rayuka-kinato-sunaki-oneko
+```
+
+The server deletes every version and every file at once, and the link
+returns 404. Open viewers reload and show that the link is unavailable.
+The command then removes the saved record. A new version does not
+remove an older one, so delete a Plop that holds something it should
+not. Only the machine that published the Plop can delete it. Add
+`--json` to print `status`, `id` and `url`.
+
+## Files that may hold secrets
+
+The command refuses to publish files whose names suggest keys or
+passwords, for example `server.pem`, `id_rsa`, `secrets.json`,
+`credentials.txt` or `app.sqlite`. It sends nothing. A dry run marks
+each of them with `(sensitive)`. Leave them out of the folder, or add
+`--include-sensitive` when the user asked to share them. The command
+already skips every name that starts with a dot, such as `.env`.
+
 ## Dry run
 
 ```sh
@@ -131,8 +153,8 @@ command prints `Skipped <file>` for it on standard error.
 Add `--json` to print a JSON array with `id`, `url`, `version`,
 `expires_at`, `expired` and `verified` for each Plop.
 
-To publish a folder that is named `list` or `extend`, write `./list` or
-`./extend`.
+To publish a folder that is named `list`, `extend` or `delete`, write
+`./list`, `./extend` or `./delete`.
 
 ## Where the command keeps the write token
 

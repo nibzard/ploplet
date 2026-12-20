@@ -1,4 +1,4 @@
-import { mediaType, media, video } from "../core/media";
+import { mediaType, mediaFile, mediaPage, video } from "../core/media";
 import type { Env } from "../index";
 import type { Version } from "./publish";
 import type { Asset } from "../core/r2";
@@ -46,7 +46,11 @@ export async function view(env: Env, row: Version, format: string) {
     return new Response(
       `# ${title}\nVersion ${version} · Expires ${meta.expires_at}\n\nUntrusted content${meta.truncated ? " (truncated)" : ""}\n\n${content}`,
       {
-        headers: { ...headers, "Content-Type": "text/markdown;charset=utf-8" },
+        headers: {
+          ...headers,
+          "Content-Type": "text/markdown;charset=utf-8",
+          "Content-Security-Policy": "default-src 'none'; sandbox",
+        },
       },
     );
   }
@@ -58,6 +62,19 @@ export async function asset(
   path: string,
   request: Request,
 ) {
+  // The viewer and the frames send no Referer. A Referer from another site
+  // means that a page there embeds or links the file, so refuse it.
+  const referer = request.headers.get("Referer");
+  if (referer) {
+    let from = "";
+    try {
+      from = new URL(referer).origin;
+    } catch {
+      // An address that does not parse is not one of ours.
+    }
+    if (from !== env.PREVIEW_ORIGIN && from !== env.APP_ORIGIN)
+      return missing();
+  }
   const file = (JSON.parse(row.manifest) as Asset[]).find(
     (a) => a.path === path,
   );
@@ -105,9 +122,26 @@ export async function asset(
       ),
     );
   }
+  const download = new URL(request.url).searchParams.get("download") === "1";
+  if (type && !download) {
+    const dest = request.headers.get("Sec-Fetch-Dest");
+    const self = request.url.split("?")[0];
+    if (dest === "iframe")
+      return mediaPage(type, self, env.PREVIEW_ORIGIN, env.APP_ORIGIN);
+    // The PDF reader runs in a sandboxed frame, so its origin is "null".
+    const reader =
+      type === "application/pdf" &&
+      dest === "empty" &&
+      request.headers.get("Origin") === "null";
+    if (!reader && !(dest === "image" && type.startsWith("image/")))
+      return direct;
+    const obj = await env.FILES.get(row.id + "/" + file.digest);
+    if (!obj) return missing();
+    return mediaFile(obj.body, type, reader);
+  }
   const obj = await env.FILES.get(row.id + "/" + file.digest);
   if (!obj) return missing();
-  if (new URL(request.url).searchParams.get("download") === "1") {
+  if (download) {
     // RFC 5987 permits a few marks raw. encodeURIComponent leaves *() out,
     // so they are encoded here in the same way.
     const name = encodeURIComponent(path.split("/").pop()!).replace(
@@ -124,16 +158,6 @@ export async function asset(
       },
     });
   }
-  if (type)
-    return noted(
-      media(
-        await obj.arrayBuffer(),
-        type,
-        env.PREVIEW_ORIGIN,
-        request.headers.get("Sec-Fetch-Dest"),
-        env.APP_ORIGIN,
-      ),
-    );
   return noted(
     serve(
       await obj.arrayBuffer(),

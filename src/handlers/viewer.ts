@@ -220,7 +220,7 @@ export function viewer(
    const socket=new WebSocket(location.origin.replace(/^http/,'ws')+location.pathname+'/live');
    socket.onopen=()=>{dot.classList.add('live');$('#state').textContent='Live';refresh()};
    socket.onmessage=refresh;
-   socket.onclose=()=>{dot.classList.remove('live');$('#state').textContent=Date.now()<expires?'Reconnecting':'Offline';if(Date.now()<expires)setTimeout(connect,2500)};
+   socket.onclose=e=>{if(e.code===4000)return location.reload();dot.classList.remove('live');$('#state').textContent=Date.now()<expires?'Reconnecting':'Offline';if(Date.now()<expires)setTimeout(connect,2500)};
  }
  if(expires)connect();`,
   });

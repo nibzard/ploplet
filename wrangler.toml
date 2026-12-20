@@ -11,6 +11,9 @@ workers_dev = false
 [vars]
 APP_ORIGIN = "http://127.0.0.1:8787"
 PREVIEW_ORIGIN = "http://localhost:8787"
+# Local development and tests only. Production reads a Worker secret:
+# `npx wrangler secret put PLOPLET_SECRET --env production`.
+PLOPLET_SECRET = "local-development-secret-not-for-production"
 
 [[d1_databases]]
 binding = "DB"
@@ -30,7 +33,7 @@ tag = "v1"
 new_sqlite_classes = ["LiveRoom"]
 
 [triggers]
-crons = ["17 * * * *"]
+crons = ["*/10 * * * *"]
 
 [assets]
 directory = "./public"
@@ -72,7 +75,12 @@ tag = "v1"
 new_sqlite_classes = ["LiveRoom"]
 
 [env.production.triggers]
-crons = ["17 * * * *"]
+crons = ["*/10 * * * *"]
 
 [env.production.observability]
 enabled = true
+
+# Request URLs hold Plop links and upload tickets. Keep errors from
+# console.error, but log no request.
+[env.production.observability.logs]
+invocation_logs = false

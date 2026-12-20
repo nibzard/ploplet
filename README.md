@@ -38,6 +38,7 @@ The npm package `ploplet` needs Node.js 22.13 or later. It has no dependencies.
 | `npx -y ploplet ./report --dry-run`       | Lists the files and sends nothing.                          |
 | `npx -y ploplet ./report --update <link>` | Adds a version at the same link. The expiry stays the same. |
 | `npx -y ploplet extend <link>`            | Sets the expiry to 72 hours from now, up to 30 days in all. |
+| `npx -y ploplet delete <link>`            | Deletes every version and file now.                         |
 | `npx -y ploplet list`                     | Shows the Plops that this computer can update.              |
 
 Add `--json` to get `id`, `url`, `version` and `expires_at` as one JSON object. Add `--entry <path>` to select the file that the link opens.
@@ -45,6 +46,8 @@ Add `--json` to get `id`, `url`, `version` and `expires_at` as one JSON object. 
 After a publish, the command compares the path, size and SHA-256 digest of each stored file with your files. It prints the link on standard output only when this check passes.
 
 If npm cannot reach the registry, run `npx -y https://ploplet.xyz/ploplet.tgz ./report`. That address always serves the current version.
+
+The agent instructions at `/SKILL.md` name an exact version, for example `npx -y ploplet@0.0.6`. A new npm release reaches agents only after a deploy names it.
 
 See the [command line README](cli/README.md) for all options.
 

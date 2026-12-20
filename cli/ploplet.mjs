@@ -15,8 +15,9 @@ import {
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 
-const usage = `Usage: ploplet <file-or-folder> [--title <text>] [--update <link>] [--entry <path>] [--json] [--dry-run]
+const usage = `Usage: ploplet <file-or-folder> [--title <text>] [--update <link>] [--entry <path>] [--json] [--dry-run] [--include-sensitive]
        ploplet extend <link> [--json]
+       ploplet delete <link> [--json]
        ploplet list [--json]
 
 Publish a file or folder to an unlisted link. The command then checks
@@ -30,8 +31,13 @@ Standard output holds only the link.
                    the only Markdown file, or the only file.
   --json           Print id, url, version and expires_at as JSON.
   --dry-run        List the files to publish. Send nothing and save nothing.
+  --include-sensitive
+                   Send files whose names suggest keys or passwords, for
+                   example key.pem or secrets.json. The command refuses
+                   them without this option.
   extend <link>    Set the expiry to 72 hours from now, up to 30 days
                    after the first publish.
+  delete <link>    Delete every version and file of the Plop now.
   list             Show the Plops that this machine can update.
   --version        Show the Ploplet version.
 
@@ -44,6 +50,18 @@ const limits = { files: 100, bytes: 20 * 1024 * 1024, inline: 30720 };
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const slugPattern = /^[a-z]{3,6}(?:-[a-z]{3,6}){3}$/;
 const media = /\.(png|jpe?g|gif|webp|avif|pdf|mp4|webm)$/i;
+// Names that often hold keys, passwords or private data. Anyone with the
+// link can read a published file, so the command asks for an option first.
+const sensitive = (path) => {
+  const name = path.split("/").pop().toLowerCase();
+  return (
+    /\.(pem|key|p12|pfx|jks|keystore|kdbx|ovpn|tfstate|sqlite3?|db|env)$/.test(
+      name,
+    ) ||
+    /^id_(rsa|dsa|ecdsa|ed25519)$/.test(name) ||
+    /secret|credential|password|passwd|private[-_.]?key/.test(name)
+  );
+};
 const decoder = new TextDecoder("utf8", { fatal: true, ignoreBOM: true });
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const count = (n, noun) => `${n} ${n === 1 ? noun : noun + "s"}`;
@@ -108,6 +126,7 @@ async function main() {
     title,
     entry: chosen,
     asJson,
+    includeSensitive,
   } = parse(args);
   const root = server();
   // Write tokens stay apart for each server.
@@ -116,6 +135,7 @@ async function main() {
     join(homedir(), ".ploplet", new URL(root).host.replace(/[^\w.-]/g, "_"));
   if (source === "list") return list(dir, root, asJson);
   if (source === "extend") return extend(dir, root, target, asJson);
+  if (source === "delete") return destroy(dir, root, target, asJson);
   if (!source) throw usageError("Give a file or folder to publish.");
   const update = ref === undefined ? undefined : await resolve(dir, root, ref);
   // An update needs the write token of the first publish. An update
@@ -133,7 +153,15 @@ async function main() {
   const entry = chosen ?? entryFile(found);
   const job = { root, dir, found, update, previous, title, entry: chosen };
   const files = prepare(found, size > limits.inline);
-  if (dryRun) return plan({ ...job, size, source, entry });
+  const flagged = found.map((f) => f.path).filter(sensitive);
+  const guard =
+    flagged.length && !includeSensitive
+      ? Error(
+          `These files may hold keys or passwords: ${flagged.slice(0, 5).join(", ")}${flagged.length > 5 ? ` and ${flagged.length - 5} more` : ""}. Anyone who has the link can read every published file. Leave them out of ${source}, or run again with --include-sensitive if the user asked to share them. The command sent nothing.`,
+        )
+      : undefined;
+  if (dryRun) return plan({ ...job, size, source, entry, flagged, guard });
+  if (guard) throw guard;
   // The server refuses both, so stop before it makes a Plop.
   if (!entry) throw Error(noEntry);
   // A lost write token costs each later version. Make sure that this
@@ -234,6 +262,35 @@ async function resolve(dir, root, ref) {
 const badReference = (ref) =>
   `Give the link of the Plop, for example https://ploplet.xyz/rayuka-kinato-sunaki-oneko, its four names, or its id from \`ploplet list\`. This is none of them: ${ref}`;
 
+/** Deletes a saved Plop on the server, then the saved record. */
+async function destroy(dir, root, ref, asJson) {
+  if (!ref) throw usageError("Give the link of the Plop to delete.");
+  const id = await resolve(dir, root, ref);
+  const previous = await saved(dir, id, root);
+  const send = () =>
+    fetch(`${root}/v1/delete`, {
+      method: "POST",
+      redirect: "error",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, write_token: previous.write_token }),
+    });
+  const response = await send()
+    .catch(send)
+    .catch(() => undefined);
+  const data = await answer(response);
+  const name = previous.url ?? id;
+  if (!response?.ok || data.status !== "deleted" || data.id !== id) {
+    let text = `Delete of ${name} failed: ${reason(data, response?.status, root)}`;
+    if (data.code === "not_found")
+      text += ` The Plop may have expired, or an earlier delete may have finished. Open ${name} to check that it is gone. The saved file ${join(dir, `${id}.json`)} stays.`;
+    throw Error(text);
+  }
+  // The token has no use now, so the record goes.
+  await rm(join(dir, `${id}.json`), { force: true });
+  console.error(`✓ Deleted · ${name} and all its versions no longer work\n`);
+  if (asJson) json({ status: "deleted", id, url: data.url ?? previous.url });
+}
+
 /** Moves the expiry of a saved Plop to 72 hours from now. */
 async function extend(dir, root, ref, asJson) {
   if (!ref) throw usageError("Give the link of the Plop to extend.");
@@ -294,6 +351,7 @@ function parse(args) {
     const arg = args[i];
     if (arg === "--dry-run") options.dryRun = true;
     else if (arg === "--json") options.asJson = true;
+    else if (arg === "--include-sensitive") options.includeSensitive = true;
     else if (arg === "--title" || arg.startsWith("--title=")) {
       if (options.title !== undefined)
         throw usageError("Give --title one time.");
@@ -312,14 +370,20 @@ function parse(args) {
     } else if (arg.startsWith("-"))
       throw usageError(`Unknown argument: ${arg}`);
     else if (options.source === undefined) options.source = arg;
-    else if (options.source === "extend" && options.target === undefined)
+    else if (
+      (options.source === "extend" || options.source === "delete") &&
+      options.target === undefined
+    )
       options.target = arg;
     // The first command line took the id as a second path.
     else if (options.update === undefined) options.update = arg;
     else throw usageError(`Unknown argument: ${arg}`);
   }
-  if (options.source === "extend" && options.update !== undefined)
-    throw usageError("extend takes a link, not --update.");
+  if (
+    (options.source === "extend" || options.source === "delete") &&
+    options.update !== undefined
+  )
+    throw usageError(`${options.source} takes a link, not --update.`);
   for (const ref of [options.update, options.target])
     if (
       ref !== undefined &&
@@ -374,10 +438,10 @@ async function collect(source) {
       throw Error(`Only regular files are supported: ${file}`);
     // The server normalizes each path to NFC.
     path = (path || basename(file)).normalize("NFC");
-    if (/[\\?#%\p{Cc}]/u.test(path) || path.length > 512)
+    if (/[\\?#%\p{Cc}\p{Cf}]/u.test(path) || path.length > 512)
       // JSON quotes show a control character as text.
       throw Error(
-        `A link cannot carry this file name. Use 512 characters or fewer, with no ?, #, %, \\ or control character: ${JSON.stringify(path)}`,
+        `A link cannot carry this file name. Use 512 characters or fewer, with no ?, #, %, \\, control character or invisible format character: ${JSON.stringify(path)}`,
       );
     if (found.some((f) => f.path === path))
       throw Error(
@@ -433,7 +497,17 @@ function entryFile(found) {
 }
 
 /** Prints what a publish sends. A dry run makes no request and writes no file. */
-function plan({ found, size, root, previous, update, source, entry }) {
+function plan({
+  found,
+  size,
+  root,
+  previous,
+  update,
+  source,
+  entry,
+  flagged,
+  guard,
+}) {
   const uploads = found.filter((f) => f.form === undefined).length;
   const how =
     uploads === found.length
@@ -450,7 +524,7 @@ function plan({ found, size, root, previous, update, source, entry }) {
   console.log(`Entry file: ${entry ?? "none"}`);
   for (const file of found)
     console.log(
-      `${String(file.size).padStart(10)}  ${file.path}${file.form === undefined ? "  (upload)" : ""}`,
+      `${String(file.size).padStart(10)}  ${file.path}${file.form === undefined ? "  (upload)" : ""}${flagged.includes(file.path) ? "  (sensitive)" : ""}`,
     );
   // The clock of this machine is the only source here, so say that.
   if (past(previous.expires_at))
@@ -461,6 +535,7 @@ function plan({ found, size, root, previous, update, source, entry }) {
     console.log(
       `Command: ${command(root)} ${source} --update ${previous.url ?? update}`,
     );
+  if (guard) throw guard;
   if (!entry) throw Error(noEntry);
 }
 

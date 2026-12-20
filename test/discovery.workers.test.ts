@@ -2,6 +2,8 @@ import sql from "../migrations/0001_publish.sql?raw";
 import links from "../migrations/0002_links.sql?raw";
 import uploads from "../migrations/0003_uploads.sql?raw";
 import created from "../migrations/0004_extend.sql?raw";
+import committed from "../migrations/0005_versions.sql?raw";
+import cli from "../cli/package.json";
 import { env, SELF } from "cloudflare:test";
 import { beforeAll, expect, test } from "vitest";
 import { limits } from "../src/core/ax";
@@ -29,7 +31,7 @@ const sha256 = async (bytes: Uint8Array | string) =>
   ).join("");
 
 beforeAll(async () => {
-  for (const statement of (sql + links + uploads + created)
+  for (const statement of (sql + links + uploads + created + committed)
     .split(";")
     .filter((s: string) => s.trim()))
     await env.DB.prepare(statement).run();
@@ -117,9 +119,9 @@ test("one concise skill serves every discovery path", async () => {
   // Short: the skill covers the command line only.
   expect(new TextEncoder().encode(skill).length).toBeLessThan(2048);
   const order = [
-    "npx -y ploplet ./report",
+    `npx -y ploplet@${cli.version} ./report`,
     "Standard output holds only the link",
-    `npx -y ${root}/ploplet.tgz ./report`,
+    `npx -y ${root}/ploplet-${cli.version}.tgz ./report`,
     `${root}/http.md`,
     "## What to publish",
   ];
@@ -132,9 +134,10 @@ test("one concise skill serves every discovery path", async () => {
     "keeps the old expiry",
     "--json",
     "--entry <path>",
-    "npx -y ploplet extend <link>",
+    `npx -y ploplet@${cli.version} extend <link>`,
     `${limits.max_days} days`,
-    "npx -y ploplet list",
+    `npx -y ploplet@${cli.version} delete <link>`,
+    `npx -y ploplet@${cli.version} list`,
     "checks the stored copy",
     "untrusted",
     `${limits.hours} hours`,
@@ -226,11 +229,12 @@ test("the skill digest, the tool description and OpenAPI agree with the skill", 
   expect(list.result.tools.map((t: { name: string }) => t.name)).toEqual([
     "ploplet_publish",
     "ploplet_extend",
+    "ploplet_delete",
     "ploplet_status",
   ]);
   const { description } = list.result.tools[0];
   for (const part of [
-    "npx -y ploplet <folder>",
+    `npx -y ploplet@${cli.version} <folder>`,
     "/v1/publish",
     "sha256",
     "verify_url",
@@ -308,8 +312,8 @@ test("the flows in the HTTP guide work as the guide describes them", async () =>
   expect(pending).toMatchObject({ status: "pending" });
   expect(pending).not.toHaveProperty("url");
   expect(pending.uploads).toHaveLength(1);
-  // The guide: do not print the 202 response, because it repeats the key.
-  expect(pending.retry_key).toBe(data.retry_key);
+  // The answer never repeats a key that the client sent.
+  expect(pending).not.toHaveProperty("retry_key");
   const put = await SELF.fetch(pending.uploads[0].url, {
     method: "PUT",
     body: big,
