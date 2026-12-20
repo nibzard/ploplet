@@ -36,6 +36,16 @@ Plop is the name of the entry file.
 An empty folder, or a folder without an entry file, stops the command
 before it sends a request.
 
+## Set a title
+
+```sh
+npx -y ploplet ./report --title "Quarterly report"
+```
+
+The viewer and the link preview show the title. Without `--title`, the
+title is the name of the entry file. An update keeps the title of the
+first publish, unless you give `--title` again.
+
 ## Add a version
 
 ```sh
@@ -156,5 +166,5 @@ corrected version with `--update`. `ploplet list` marks the Plop with
 ## For maintainers
 
 The npm package is this directory. It ships `ploplet.mjs` only.
-`takedown.mjs` is an operator script and is not in the package. To see
+`admin.mjs` is an operator script and is not in the package. To see
 the contents of the package, run `npm pack --dry-run` in this directory.

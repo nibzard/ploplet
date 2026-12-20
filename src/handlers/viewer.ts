@@ -58,7 +58,6 @@ export function viewer(
   { title, path, src, version, expires, entry, assets }: Preview,
 ) {
   const url = env.APP_ORIGIN + path;
-  const sample = expires === 0;
   const nickname = path.match(/^\/([a-z]+)-/)?.[1];
   if (title === entry)
     title =
@@ -76,7 +75,7 @@ export function viewer(
     .join("");
   return page(brand, {
     title,
-    socialTitle: sample ? undefined : "An unlisted Plop · Ploplet",
+    socialTitle: "An unlisted Plop · Ploplet",
     frames: env.PREVIEW_ORIGIN,
     connect: env.APP_ORIGIN.replace(/^http/, "ws"),
     standaloneStyle: style,
@@ -84,7 +83,7 @@ export function viewer(
  <aside id="dock" hidden aria-label="Preview controls">
  <section id="panel" hidden aria-labelledby="title">
  <header><h1 id="title">${escape(title)}</h1>
- <small>${sample ? "Ploplet example" : `${nickname ? nickname + " · " : ""}<span id="state">Connecting</span> · v<span id="version">${version}</span> · <time title="${new Date(expires).toUTCString()}"></time>`}</small></header>
+ <small>${nickname ? nickname + " · " : ""}<span id="state">Connecting</span> · v<span id="version">${version}</span> · <time title="${new Date(expires).toUTCString()}"></time></small></header>
  <select id="files" aria-label="Preview file" ${assets.length < 2 ? "hidden" : ""}>${options}</select>
  <hr>
  <button id="share" hidden>${icon("M12 16V3m-5 5 5-5 5 5M4 13v8h16v-8")}Share</button>
@@ -164,11 +163,11 @@ export function viewer(
    const minutes=Math.ceil((expires-Date.now())/60000);
    const days=Math.ceil(minutes/1440);
    const hours=Math.ceil(minutes/60);
-   $('time').textContent=minutes<=0?'Expired':'Expires in '+(minutes>1440?days+' days':minutes>60?hours+' hours':minutes+' min');
+   $('time').textContent=minutes<=0?'Expired':days>3650?'Does not expire':'Expires in '+(minutes>1440?days+' days':minutes>60?hours+' hours':minutes+' min');
    if(minutes<=0){dot.classList.remove('live');$('#state').textContent='Offline';return}
    setTimeout(countdown,Math.min(60000,expires-Date.now()));
  }
- if(expires)countdown();
+ countdown();
  let pending;
  function swap(src,done){
    pending?.remove();

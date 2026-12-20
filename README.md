@@ -88,7 +88,8 @@ To deploy, see [Operations](docs/operations.md).
 | `cli/`        | The `ploplet` npm package                                             |
 | `migrations/` | D1 schema migrations                                                  |
 | `test/`       | Node.js tests and Workers runtime tests                               |
-| `public/`     | Static assets, examples and the command archives                      |
+| `public/`     | Static assets and the command archives                                |
+| `examples/`   | The files of the home page examples                                   |
 | `spec.md`     | The product specification                                             |
 | `notes/`      | Research and evaluation notes                                         |
 

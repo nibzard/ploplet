@@ -270,25 +270,19 @@ test("binary previews use the sandbox and the file metadata omits bytes", async 
   expect((await post({ files: { "bad.html": { base64 } } })).status).toBe(400);
 });
 
-test("the homepage connects all examples to isolated previews", async () => {
+test("the homepage links each example to a regular Plop", async () => {
   const html = await (await SELF.fetch(root)).text();
   expect(html).toContain("Copy prompt");
-  for (const key of ["rayuka", "kinato", "miyuma"]) {
-    const path = "/examples/" + key;
-    const redirect = await SELF.fetch(preview + path, { redirect: "manual" });
-    expect(redirect.headers.get("Location")).toBe(root + path);
-    expect(html).toContain('href="' + path + '"');
-    const page = await (await SELF.fetch(root + path)).text();
-    expect(page).toContain("Ploplet example");
-    const src = page.match(/<iframe[^>]+src="([^"]+)"/)![1];
-    expect(src.startsWith(preview + path + "/")).toBe(true);
-    const frame = await SELF.fetch(src, {
-      headers: { "Sec-Fetch-Dest": "iframe" },
-    });
-    expect(frame.status).toBe(200);
-    expect(frame.headers.get("Content-Security-Policy")).toContain("sandbox");
-    expect((await SELF.fetch(root + path + ".md")).status).toBe(200);
-  }
+  const links = [
+    ...html.matchAll(/href="(https:\/\/ploplet\.xyz\/[a-z-]+)"/g),
+  ].map((m) => m[1]);
+  expect(links).toHaveLength(3);
+  for (const link of links)
+    expect(link).toMatch(
+      /^https:\/\/ploplet\.xyz\/[a-z]{3,6}(?:-[a-z]{3,6}){3}$/,
+    );
+  // The old static example route is gone.
+  expect((await SELF.fetch(root + "/examples/rayuka")).status).toBe(404);
 });
 test("unavailable links show recovery only for HTML and generic cards for unlisted files", async () => {
   const item = await (await post({ files, title: "Private report" })).json();
@@ -303,6 +297,8 @@ test("unavailable links show recovery only for HTML and generic cards for unlist
     expect(res.status).toBe(404);
     const html = await res.text();
     expect(html).toContain("ask the sender");
+    // The page names the full link, so a reader can copy it.
+    expect(html).toContain("Link: <code>" + url + "</code>");
     expect(html).not.toContain("Private report");
     expect(
       (await SELF.fetch(url + ".json", { headers })).headers.get(
@@ -310,6 +306,16 @@ test("unavailable links show recovery only for HTML and generic cards for unlist
       ),
     ).toContain("application/json");
   }
+  // A link copied only in part gets the same page. The path is escaped.
+  for (const [path, shown] of [
+    ["/rayuka-kinato", "/rayuka-kinato"],
+    ["/a%3Cb%3E", "/a%3Cb%3E"],
+  ]) {
+    const res = await SELF.fetch(root + path, { headers });
+    expect(res.status).toBe(404);
+    expect(await res.text()).toContain("Link: <code>" + root + shown);
+  }
+  expect((await SELF.fetch(root + "/rayuka-kinato")).status).toBe(404);
 });
 
 const sha256 = async (bytes: Uint8Array) =>

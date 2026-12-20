@@ -47,7 +47,16 @@ Each IP address can create a limited number of Plops in an hour. Other abuse han
 
 ## Examples
 
-The home page examples live in `public/examples/<key>/` and ship as static assets. `npm run assets` copies the PDF.js files into `public/`. The `dev`, `test` and `deploy` scripts run it first.
+The three home page examples are regular Plops on `ploplet.xyz`. Their files live in `examples/<key>/`, and [src/examples.ts](../src/examples.ts) holds their links. Their expiry is 9999-12-31, so the cron never deletes them.
+
+To replace an example:
+
+1. Publish the folder with a title: `node cli/ploplet.mjs examples/<key> --title "<title>"`.
+2. Keep the new Plop: `npm run keep -- <link>`.
+3. Put the new link in `src/examples.ts`, then deploy.
+4. Take down the old Plop: `npm run takedown -- <old link>`.
+
+To change the files but keep the link, run `node cli/ploplet.mjs examples/<key> --update <id>` on the computer that published the example. `ploplet list` shows the id. An update keeps the expiry.
 
 ## Not built yet
 

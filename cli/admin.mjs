@@ -1,13 +1,19 @@
 #!/usr/bin/env node
-// Take down a Plop in production: `npm run takedown -- <link-or-id>`.
-// Setting `expires` to 0 hides every version at once, because all reads
-// filter on expiry and responses use `Cache-Control: no-store`. The owner
-// cannot update it again. The hourly cron deletes the rows and R2 bytes.
+// Change the expiry of a Plop in production:
+//
+//   npm run takedown -- <link-or-id>   Hide the Plop now.
+//   npm run keep -- <link-or-id>       Keep the Plop until 9999-12-31.
+//
+// Takedown sets `expires` to 0. That hides every version at once, because
+// all reads filter on expiry and responses use `Cache-Control: no-store`.
+// The owner cannot update it again. The hourly cron deletes the rows and
+// the R2 bytes. Keep is for the home page examples.
 import { execFileSync } from "node:child_process";
 
-const input = process.argv[2];
-if (!input) {
-  console.error("Usage: npm run takedown -- <viewer-link-or-id> [--local]");
+const [mode, input] = process.argv.slice(2);
+const expires = { takedown: 0, keep: Date.UTC(9999, 11, 31) }[mode];
+if (expires === undefined || !input) {
+  console.error("Usage: npm run takedown|keep -- <link-or-id> [--local]");
   process.exit(1);
 }
 const key = input
@@ -37,7 +43,7 @@ const out = execFileSync(
     ...target,
     "--json",
     "--command",
-    `UPDATE plops SET expires=0 WHERE ${where} AND expires>0 RETURNING id`,
+    `UPDATE plops SET expires=${expires} WHERE ${where} AND expires>0 RETURNING id`,
   ],
   { encoding: "utf8", env: { ...process.env, WRANGLER_HIDE_BANNER: "true" } },
 );
@@ -46,4 +52,8 @@ if (!rows.length) {
   console.error(`No Plop matched ${value}. It may have expired already.`);
   process.exit(2);
 }
-console.log(`Took down ${rows[0].id}. The hourly cron deletes its files.`);
+console.log(
+  mode === "keep"
+    ? `Kept ${rows[0].id} until 9999-12-31.`
+    : `Took down ${rows[0].id}. The hourly cron deletes its files.`,
+);

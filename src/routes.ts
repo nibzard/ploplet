@@ -1,8 +1,8 @@
-import { examplePage, gallery } from "./examples";
+import { exampleLink, gallery } from "./examples";
 import type { Env } from "./index";
 import { read, readLink, publish, upload } from "./handlers/publish";
 import { asset, view } from "./handlers/view";
-import { code, page } from "./core/ui";
+import { code, escape, page } from "./core/ui";
 import { brand } from "./brand";
 import { rpc } from "./core/mcp";
 import { hash } from "./core/auth";
@@ -56,21 +56,6 @@ export async function route(req: Request, env: Env): Promise<Response> {
     ["localhost", "127.0.0.1", "[::1]"].includes(hostname) &&
     req.method === "GET";
   const localPage = localGet && localDocs;
-  if (
-    localGet &&
-    origin !== env.APP_ORIGIN &&
-    /^\/examples\/[a-z]+(?:\.md)?$/.test(path)
-  )
-    return Response.redirect(
-      env.APP_ORIGIN + path + new URL(req.url).search,
-      302,
-    );
-  if (
-    req.method === "GET" &&
-    path.startsWith("/examples/") &&
-    (origin === env.APP_ORIGIN || origin === env.PREVIEW_ORIGIN)
-  )
-    return examplePage(req, env);
   if (!localPage && origin === env.PREVIEW_ORIGIN) {
     if (
       req.method === "GET" &&
@@ -242,21 +227,23 @@ export async function route(req: Request, env: Env): Promise<Response> {
       },
     });
   const match = path.match(viewer);
-  if (!match) return missing();
-  const row = await readLink(env, match[1]);
+  const row = match && (await readLink(env, match[1]));
+  // A browser gets a page that names the full link, so a reader can copy
+  // it into a bug report. A link copied only in part does not match the
+  // pattern, so it gets this page too.
   if (
     !row &&
-    !match[2] &&
-    !match[3] &&
+    !match?.[2] &&
+    !match?.[3] &&
     !markdown &&
     req.headers.get("Accept")?.includes("text/html")
   )
     return page(brand, {
       status: 404,
       title: "Link unavailable",
-      body: `<section class="wrap"><p class="small muted">404</p><h1 style="margin-top:8px">This link is unavailable.</h1><p class="lede">The link may have expired or been copied only in part. Check the full address or ask the sender for a fresh link.</p><div class="row" style="margin-top:28px"><a class="btn primary" href="/">Make a Plop</a><a class="btn secondary" href="/examples/rayuka">See an example</a></div></section>`,
+      body: `<section class="wrap"><p class="small muted">404</p><h1 style="margin-top:8px">This link is unavailable.</h1><p class="lede">The link may have expired or been copied only in part. Check the full address or ask the sender for a fresh link.</p><p class="small muted" style="overflow-wrap:anywhere">Link: <code>${escape(origin + path)}</code></p><div class="row" style="margin-top:28px"><a class="btn primary" href="/">Make a Plop</a><a class="btn secondary" href="${exampleLink}">See an example</a></div></section>`,
     });
-  if (!row) return missing();
+  if (!match || !row) return missing();
   if (match[3]) {
     if (req.headers.get("Origin") !== origin) return missing();
     const headers = new Headers(req.headers);

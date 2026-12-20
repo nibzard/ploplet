@@ -4,7 +4,16 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 
 ## [Unreleased]
 
+## [0.0.5] - 2026-12-20
+
+### Added
+
+- `--title <text>` gives a Plop a title.
+- The 404 page shows the full link, so readers can copy it into a bug report.
+
 ### Changed
+
+- The home page examples are regular Plops with long-lived links. The `/examples/<key>` route is gone.
 
 - New links are four generated names, for example `rayuka-kinato-sunaki-oneko`. They replace the `<name>-<token>` and `/p/<id>` formats. Links in the old formats stop working.
 
@@ -40,7 +49,8 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 - `--update`, `--dry-run` and `list`.
 - The command saves update credentials on your computer.
 
-[Unreleased]: https://github.com/nibzard/ploplet/compare/v0.0.4...HEAD
+[Unreleased]: https://github.com/nibzard/ploplet/compare/v0.0.5...HEAD
+[0.0.5]: https://github.com/nibzard/ploplet/compare/v0.0.4...v0.0.5
 [0.0.4]: https://github.com/nibzard/ploplet/compare/v0.0.3...v0.0.4
 [0.0.3]: https://github.com/nibzard/ploplet/compare/v0.0.2...v0.0.3
 [0.0.2]: https://github.com/nibzard/ploplet/compare/v0.0.1...v0.0.2

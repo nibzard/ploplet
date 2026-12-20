@@ -15,11 +15,12 @@ import {
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 
-const usage = `Usage: ploplet <file-or-folder> [--update <id>] [--dry-run]
+const usage = `Usage: ploplet <file-or-folder> [--title <text>] [--update <id>] [--dry-run]
        ploplet list
 
 Publish a file or folder to an unlisted link. The command then checks
 that the server stores the same files, sizes and SHA-256 digests.
+  --title <text> Give the Plop a title. Default: the entry file name.
   --update <id>  Add a version to a Plop that this machine published.
   --dry-run      List the files to publish. Send nothing and save nothing.
   list           Show the Plops that this machine can update.
@@ -77,7 +78,7 @@ async function main() {
     throw Error(
       `Ploplet needs Node.js 22.13 or later. This is Node.js ${process.version}.`,
     );
-  const { source, update, dryRun } = parse(args);
+  const { source, update, dryRun, title } = parse(args);
   const root = server();
   // Write tokens stay apart for each server.
   const dir =
@@ -94,7 +95,7 @@ async function main() {
       `There is no file to publish in ${source}. The command skips each name that starts with a dot, and it skips node_modules.`,
     );
   const entry = entryFile(found);
-  const job = { root, dir, found, update, previous };
+  const job = { root, dir, found, update, previous, title };
   const files = prepare(found, size > limits.inline);
   if (dryRun) return plan({ ...job, size, source, entry });
   // The server refuses both, so stop before it makes a Plop.
@@ -166,7 +167,12 @@ function parse(args) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--dry-run") options.dryRun = true;
-    else if (arg === "--update" || arg.startsWith("--update=")) {
+    else if (arg === "--title" || arg.startsWith("--title=")) {
+      if (options.title !== undefined)
+        throw usageError("Give --title one time.");
+      options.title = arg === "--title" ? args[++i] : arg.slice(8);
+      if (!options.title?.trim()) throw usageError("--title needs a text.");
+    } else if (arg === "--update" || arg.startsWith("--update=")) {
       if (options.update !== undefined)
         throw usageError("Give --update one time.");
       options.update = arg === "--update" ? args[++i] : arg.slice(9);
@@ -402,10 +408,11 @@ async function publish(job, files) {
   const { root, found, update } = job;
   const payload = JSON.stringify({
     files,
-    // An update keeps the title of the first publish. A request with no
-    // title gets the name of the entry file as its title.
+    // --title wins. Otherwise an update keeps the title of the first
+    // publish. A request with no title gets the name of the entry file.
     title:
-      typeof job.previous.title === "string" ? job.previous.title : undefined,
+      job.title ??
+      (typeof job.previous.title === "string" ? job.previous.title : undefined),
     id: update,
     expected_version: job.previous.version,
     write_token: job.previous.write_token,

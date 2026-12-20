@@ -249,3 +249,17 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
   dropped the `<name>-<token>` and `/p/<id>` formats, and links in those
   formats now return 404. Do not keep code for old formats.
 - Open question: the Letware contract still says `/<name>-<token>`.
+
+## 2026-12-20 · Examples as regular Plops
+
+- The home page examples are Plops on ploplet.xyz with an expiry of
+  9999-12-31. `npm run keep -- <link>` sets it. Their files moved from
+  `public/examples/` to `examples/`, so the Worker no longer ships them
+  as assets.
+- The command line had no way to set a title, so a published example
+  showed "index". `--title <text>` fixes this. It needs a CLI release to
+  reach npm.
+- The local database does not hold the examples. The home page links to
+  them on ploplet.xyz with absolute links.
+- The 404 page shows the full link. A link copied only in part gets the
+  same page in a browser, not a JSON error.

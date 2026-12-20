@@ -881,6 +881,22 @@ test("an update sends the title of the first publish", async () => {
   expect(update.body.title).toBe("Q3 report");
 });
 
+test("--title sets the title of a new Plop and of an update", async () => {
+  const site = await setup();
+  const report = await site.folder({ "index.html": "Hi" });
+  expect((await site.run([report, "--title", "Q3 report"])).code).toBe(0);
+  const [id] = await site.ids();
+  const first = site.calls.find((c) => c.path === "/v1/publish")!;
+  expect(first.body.title).toBe("Q3 report");
+  await site.save(id, { ...(await site.record(id)), title: "Q3 report" });
+  const result = await site.run([report, "--update", id, "--title=Q4 report"]);
+  expect(result.code, result.err).toBe(0);
+  const update = site.calls.find(
+    (c) => c.path === "/v1/publish" && c.body.id === id,
+  )!;
+  expect(update.body.title).toBe("Q4 report");
+});
+
 test("updates from a record of the first command line on a server without verify_url", async () => {
   const site = await setup();
   site.fault.omitVerifyUrl = true;
@@ -1598,6 +1614,13 @@ test("explains the arguments", async () => {
     [[report, "--unknown"], 1, /^$/, /^Unknown argument: --unknown\n\nUsage:/],
     [["-", report], 1, /^$/, /^Unknown argument: -\n\nUsage:/],
     [[report, "--update"], 1, /^$/, /^--update needs an id\.\n\nUsage:/],
+    [[report, "--title"], 1, /^$/, /^--title needs a text\.\n\nUsage:/],
+    [
+      [report, "--title", "a", "--title", "b"],
+      1,
+      /^$/,
+      /^Give --title one time\./,
+    ],
     [
       [report, "--update", "not-a-uuid"],
       1,
