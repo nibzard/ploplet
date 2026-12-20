@@ -5,6 +5,7 @@ export const limits = {
   files: 100,
   versions: 10,
   hours: 72,
+  max_days: 30,
   creates_per_hour: 10,
 };
 export function error(

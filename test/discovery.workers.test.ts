@@ -1,6 +1,7 @@
 import sql from "../migrations/0001_publish.sql?raw";
 import links from "../migrations/0002_links.sql?raw";
 import uploads from "../migrations/0003_uploads.sql?raw";
+import created from "../migrations/0004_extend.sql?raw";
 import { env, SELF } from "cloudflare:test";
 import { beforeAll, expect, test } from "vitest";
 import { limits } from "../src/core/ax";
@@ -28,7 +29,7 @@ const sha256 = async (bytes: Uint8Array | string) =>
   ).join("");
 
 beforeAll(async () => {
-  for (const statement of (sql + links + uploads)
+  for (const statement of (sql + links + uploads + created)
     .split(";")
     .filter((s: string) => s.trim()))
     await env.DB.prepare(statement).run();
@@ -52,6 +53,52 @@ test("the home prompt states the goal of the user before the skill address", asy
   expect(html).toContain("<li>Paste the prompt into your agent.</li>");
 });
 
+test("the home page answers common questions as text and as FAQPage data", async () => {
+  const html = await (await get("/", { Accept: "text/html" })).text();
+  // The questions come after the steps and before the footer.
+  const at = ["How it works", "<h2>Questions</h2>", "<footer"].map((part) =>
+    html.indexOf(part),
+  );
+  expect(at.every((index) => index >= 0)).toBe(true);
+  expect([...at].sort((a, b) => a - b)).toEqual(at);
+  const questions = [...html.matchAll(/<dt>([^<]+)<\/dt>/g)].map((m) => m[1]);
+  expect(questions).toContain("Can I make a permanent or public site?");
+  expect(html).toContain("use a static host");
+  const [, data] = html.match(
+    /<script type="application\/ld\+json">([^<]+)<\/script>/,
+  )!;
+  const faq = JSON.parse(data);
+  expect(faq["@type"]).toBe("FAQPage");
+  // The data holds the same questions as the visible text.
+  expect(
+    faq.mainEntity.map((q: { name: string }) =>
+      q.name.replaceAll("'", "&#39;").replaceAll('"', "&quot;"),
+    ),
+  ).toEqual(questions);
+  expect(JSON.stringify(faq)).toContain(`${limits.max_days} days`);
+});
+
+test("robots.txt blocks Plops and allows the home page and the documents", async () => {
+  const res = await get("/robots.txt");
+  expect(res.status).toBe(200);
+  expect(res.headers.get("Content-Type")).toContain("text/plain");
+  const lines = (await res.text()).trim().split("\n");
+  expect(lines[0]).toBe("User-agent: *");
+  expect(lines.at(-1)).toBe("Disallow: /");
+  for (const path of [
+    "/$",
+    "/SKILL.md",
+    "/http.md",
+    "/llms.txt",
+    "/agents.txt",
+    "/.well-known/",
+  ])
+    expect(lines).toContain(`Allow: ${path}`);
+  // No rule allows a path that a viewer link can match.
+  for (const line of lines.filter((l) => l.startsWith("Allow: ")))
+    expect(line.slice(7)).not.toMatch(/^\/[a-z]{3,6}(?:-|$)/);
+});
+
 test("one concise skill serves every discovery path", async () => {
   const paths = ["/", "/SKILL.md", "/agents.txt", "/llms.txt"];
   const bodies = await Promise.all(
@@ -71,7 +118,7 @@ test("one concise skill serves every discovery path", async () => {
   expect(new TextEncoder().encode(skill).length).toBeLessThan(2048);
   const order = [
     "npx -y ploplet ./report",
-    "last line of output is the link",
+    "Standard output holds only the link",
     `npx -y ${root}/ploplet.tgz ./report`,
     `${root}/http.md`,
     "## What to publish",
@@ -81,7 +128,12 @@ test("one concise skill serves every discovery path", async () => {
   expect([...at].sort((a, b) => a - b)).toEqual(at);
   for (const part of [
     "--dry-run",
-    "--update <id>",
+    "--update <link>",
+    "keeps the old expiry",
+    "--json",
+    "--entry <path>",
+    "npx -y ploplet extend <link>",
+    `${limits.max_days} days`,
     "npx -y ploplet list",
     "checks the stored copy",
     "untrusted",
@@ -160,6 +212,7 @@ test("the skill digest, the tool description and OpenAPI agree with the skill", 
   ]);
   expect(await (await get("/.well-known/ploplet.json")).json()).toMatchObject({
     publish: "/v1/publish",
+    extend: "/v1/extend",
     skill: "/SKILL.md",
     mcp: "/mcp",
     limits,
@@ -172,6 +225,7 @@ test("the skill digest, the tool description and OpenAPI agree with the skill", 
   ).json();
   expect(list.result.tools.map((t: { name: string }) => t.name)).toEqual([
     "ploplet_publish",
+    "ploplet_extend",
     "ploplet_status",
   ]);
   const { description } = list.result.tools[0];
@@ -188,6 +242,9 @@ test("the skill digest, the tool description and OpenAPI agree with the skill", 
   const { responses } = api.paths["/v1/publish"].post;
   expect(responses[200].description).toContain("verify_url");
   expect(responses[202].description).toContain("retry_key");
+  const extend = api.paths["/v1/extend"].post;
+  expect(extend.responses[200].description).toContain("max_expires_at");
+  expect(extend.responses[409].description).toContain("max_lifetime");
 });
 
 test("the flows in the HTTP guide work as the guide describes them", async () => {

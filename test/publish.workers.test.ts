@@ -1,5 +1,6 @@
 import links from "../migrations/0002_links.sql?raw";
 import uploads from "../migrations/0003_uploads.sql?raw";
+import created from "../migrations/0004_extend.sql?raw";
 import { env, SELF } from "cloudflare:test";
 import { beforeAll, test, expect } from "vitest";
 import sql from "../migrations/0001_publish.sql?raw";
@@ -13,7 +14,7 @@ const post = (input: unknown, path = "/v1/publish") =>
   });
 const files = { "index.html": "<h1>Hi</h1>", "a.css": "p{color:red}" };
 beforeAll(async () => {
-  for (const statement of (sql + links + uploads)
+  for (const statement of (sql + links + uploads + created)
     .split(";")
     .filter((s: string) => s.trim()))
     await env.DB.prepare(statement).run();
@@ -113,11 +114,85 @@ test("discovery and tool calls use the same publisher", async () => {
     ).json();
     return JSON.parse(result.result.content[0].text);
   };
-  const created = await call("ploplet_publish", { files });
-  expect(await call("ploplet_status", { id: created.id })).toMatchObject({
+  const made = await call("ploplet_publish", { files });
+  expect(await call("ploplet_status", { id: made.id })).toMatchObject({
     status: "ready",
     version: 1,
   });
+  expect(
+    await call("ploplet_extend", {
+      id: made.id,
+      write_token: made.write_token,
+    }),
+  ).toMatchObject({ status: "ready", id: made.id, url: made.url });
+});
+
+test("extend moves the expiry with the write token, up to the lifetime cap", async () => {
+  const hour = 3600000;
+  const first = await (
+    await post({ files, retry_key: crypto.randomUUID() })
+  ).json();
+  const auth = { id: first.id, write_token: first.write_token };
+  // A wrong token, an unknown id and a missing token look the same.
+  for (const bad of [
+    { ...auth, write_token: "plp_w_wrong" },
+    { ...auth, id: "00000000-0000-4000-a000-000000000000" },
+    { id: first.id },
+  ])
+    expect((await post(bad, "/v1/extend")).status).toBe(404);
+  // The Plop is two days old and has one day left.
+  const born = Date.now() - 48 * hour;
+  await env.DB.prepare("UPDATE plops SET created=?, expires=? WHERE id=?")
+    .bind(born, Date.now() + 24 * hour, first.id)
+    .run();
+  const res = await post(auth, "/v1/extend");
+  expect(res.status).toBe(200);
+  expect(res.headers.get("Cache-Control")).toBe("no-store");
+  const moved = await res.json();
+  expect(moved).toMatchObject({
+    status: "ready",
+    id: first.id,
+    url: first.url,
+    version: 1,
+    max_expires_at: new Date(born + 30 * 24 * hour).toISOString(),
+  });
+  expect(moved).not.toHaveProperty("write_token");
+  const until = Date.parse(moved.expires_at);
+  expect(until).toBeGreaterThan(Date.now() + 71 * hour);
+  expect(until).toBeLessThanOrEqual(Date.now() + 72 * hour);
+  // The viewer and the JSON list show the new expiry.
+  expect((await (await SELF.fetch(first.verify_url)).json()).expires_at).toBe(
+    moved.expires_at,
+  );
+  // An update keeps the extended expiry.
+  const update = await (
+    await post({
+      ...auth,
+      expected_version: 1,
+      files: { "index.html": "New" },
+      retry_key: crypto.randomUUID(),
+    })
+  ).json();
+  expect(update.expires_at).toBe(moved.expires_at);
+  // Near the cap, the expiry stops at the cap. Then it cannot move.
+  const old = Date.now() - 29 * 24 * hour;
+  await env.DB.prepare("UPDATE plops SET created=?, expires=? WHERE id=?")
+    .bind(old, Date.now() + hour, first.id)
+    .run();
+  const capped = await (await post(auth, "/v1/extend")).json();
+  expect(capped.expires_at).toBe(new Date(old + 30 * 24 * hour).toISOString());
+  const full = await post(auth, "/v1/extend");
+  expect(full.status).toBe(409);
+  expect(await full.json()).toMatchObject({
+    code: "max_lifetime",
+    expires_at: capped.expires_at,
+    max_expires_at: capped.expires_at,
+  });
+  // A takedown stays in place.
+  await env.DB.prepare("UPDATE plops SET expires=0 WHERE id=?")
+    .bind(first.id)
+    .run();
+  expect((await post(auth, "/v1/extend")).status).toBe(404);
 });
 
 test("local discovery works through forwarded ports without redirects", async () => {

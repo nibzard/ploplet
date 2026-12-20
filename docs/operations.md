@@ -11,6 +11,7 @@ This page covers the hosted service at `ploplet.xyz`. Use it as a model for your
 - The R2 bucket `ploplet-files` holds the file bytes.
 - The Durable Object `LiveRoom` sends live-reload messages.
 - An hourly cron job deletes expired Plops and unused uploads.
+- `plops.created` caps `extend`. A Plop expires at most `limits.max_days` (30) days after it was created. Migration `0004_extend.sql` dates existing rows to 72 hours before their expiry.
 
 The app origin and the preview origin must stay separate. Untrusted HTML runs only on the preview origin, in a frame without `allow-same-origin`.
 

@@ -4,6 +4,21 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 
 ## [Unreleased]
 
+### Added
+
+- `ploplet extend <link>` and `POST /v1/extend` set the expiry to 72 hours from now. A Plop expires at most 30 days after its first publish. The MCP endpoint has a `ploplet_extend` tool.
+- `--update` takes the link or its four names, as well as the id.
+- `--json` prints `id`, `url`, `version` and `expires_at` for a publish or an extend. `list --json` prints a JSON array.
+- `--entry <path>` selects the entry file.
+- An update with less than a day left prints the `extend` command.
+- The home page answers common questions, also as FAQPage data.
+
+### Changed
+
+- `robots.txt` allows the home page and the agent documents. Viewer links stay blocked.
+- `/SKILL.md` says that standard output holds only the link, and that an update keeps the expiry.
+- Open viewers show a later expiry after an extend.
+
 ## [0.0.5] - 2026-12-20
 
 ### Added
@@ -14,7 +29,6 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 ### Changed
 
 - The home page examples are regular Plops with long-lived links. The `/examples/<key>` route is gone.
-
 - New links are four generated names, for example `rayuka-kinato-sunaki-oneko`. They replace the `<name>-<token>` and `/p/<id>` formats. Links in the old formats stop working.
 
 ## [0.0.4] - 2026-12-19

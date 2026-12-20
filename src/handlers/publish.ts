@@ -8,6 +8,7 @@ export type Version = {
   id: string;
   slug: string;
   expires: number;
+  created: number;
   version: number;
   manifest: string;
   title: string;
@@ -171,8 +172,8 @@ export async function publish(
     if (token)
       statements.push(
         env.DB.prepare(
-          "INSERT INTO plops(id,write_hash,expires,slug) VALUES(?,?,?,?)",
-        ).bind(resource, await hash(token), expires, slug),
+          "INSERT INTO plops(id,write_hash,expires,slug,created) VALUES(?,?,?,?,?)",
+        ).bind(resource, await hash(token), expires, slug, Date.now()),
       );
     statements.push(
       env.DB.prepare("INSERT INTO plop_versions VALUES(?,?,?,?,?,?)").bind(
@@ -221,6 +222,61 @@ export async function publish(
       write_token: token,
       write_token_note: note,
       files: data.assets,
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}
+
+/**
+ * Moves the expiry of a Plop to now plus the usual lifetime. The write
+ * token is the only key. No Plop lives longer than `max_days` after its
+ * first publish.
+ */
+export async function extend(env: Env, input: Record<string, unknown>) {
+  const { id, write_token } = input;
+  const current = typeof id === "string" ? await read(env, id) : null;
+  if (
+    !current ||
+    typeof write_token !== "string" ||
+    !matches(await hash(write_token), current.write_hash)
+  )
+    return missing();
+  const now = Date.now();
+  const limit = current.created + limits.max_days * 86400000;
+  const expires = Math.min(now + limits.hours * 3600000, limit);
+  const dates = {
+    expires_at: new Date(current.expires).toISOString(),
+    max_expires_at: new Date(limit).toISOString(),
+  };
+  if (expires <= current.expires)
+    return Response.json(
+      {
+        code: "max_lifetime",
+        message: `This Plop already lives as long as it can. A Plop expires at most ${limits.max_days} days after its first publish.`,
+        next_action:
+          "Publish the files as a new Plop and send the user the new link.",
+        docs_url: "/SKILL.md",
+        ...dates,
+      },
+      { status: 409, headers: { "Cache-Control": "no-store" } },
+    );
+  // The condition keeps a takedown or a concurrent expiry in place.
+  const changed = await env.DB.prepare(
+    "UPDATE plops SET expires=? WHERE id=? AND expires=? RETURNING id",
+  )
+    .bind(expires, current.id, current.expires)
+    .first();
+  if (!changed)
+    return error(409, "concurrent", "Concurrent change.", "Try again.");
+  await env.ROOM.getByName(current.id).extend(expires);
+  return Response.json(
+    {
+      status: "ready",
+      id: current.id,
+      url: env.APP_ORIGIN + "/" + current.slug,
+      version: current.version,
+      expires_at: new Date(expires).toISOString(),
+      max_expires_at: dates.max_expires_at,
     },
     { headers: { "Cache-Control": "no-store" } },
   );

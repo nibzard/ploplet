@@ -32,12 +32,15 @@ The agent reads the skill, runs the command and sends you the link.
 
 The npm package `ploplet` needs Node.js 22.13 or later. It has no dependencies.
 
-| Command                                 | What it does                                               |
-| --------------------------------------- | ---------------------------------------------------------- |
-| `npx -y ploplet ./report`               | Publishes a file, or the folder that holds the entry file. |
-| `npx -y ploplet ./report --dry-run`     | Lists the files and sends nothing.                         |
-| `npx -y ploplet ./report --update <id>` | Adds a version at the same link.                           |
-| `npx -y ploplet list`                   | Shows the Plops that this computer can update.             |
+| Command                                   | What it does                                                |
+| ----------------------------------------- | ----------------------------------------------------------- |
+| `npx -y ploplet ./report`                 | Publishes a file, or the folder that holds the entry file.  |
+| `npx -y ploplet ./report --dry-run`       | Lists the files and sends nothing.                          |
+| `npx -y ploplet ./report --update <link>` | Adds a version at the same link. The expiry stays the same. |
+| `npx -y ploplet extend <link>`            | Sets the expiry to 72 hours from now, up to 30 days in all. |
+| `npx -y ploplet list`                     | Shows the Plops that this computer can update.              |
+
+Add `--json` to get `id`, `url`, `version` and `expires_at` as one JSON object. Add `--entry <path>` to select the file that the link opens.
 
 After a publish, the command compares the path, size and SHA-256 digest of each stored file with your files. It prints the link on standard output only when this check passes.
 
@@ -64,6 +67,7 @@ A link looks like `https://ploplet.xyz/rayuka-kinato-sunaki-oneko`. The Worker m
 | Inline content in one request | 30,720 bytes                    |
 | Versions in one Plop          | 10                              |
 | Lifetime                      | 72 hours from the first version |
+| Lifetime with `extend`        | 30 days from the first version  |
 
 The link is unlisted, not private. Anyone who has the full link can read every file. Publish only what you want to share.
 

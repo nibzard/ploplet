@@ -30,8 +30,19 @@ start with a dot, and it skips `node_modules`. Review the folder first:
 each remaining file is readable with the link. A file name can have 512
 characters or fewer. It cannot contain `?`, `#`, `%`, a backslash or a
 control character. The entry file is a root `index.html`. If there is
-none, it is the only Markdown file, or the only file. The title of the
-Plop is the name of the entry file.
+none, it is the only Markdown file, or the only file. To select another
+file, add `--entry <path>`, for example `--entry docs/report.md`.
+
+Add `--json` to print one JSON object in the place of the link:
+
+```json
+{
+  "id": "…",
+  "url": "https://ploplet.xyz/rayuka-kinato-sunaki-oneko",
+  "version": 1,
+  "expires_at": "2026-12-23T12:00:00.000Z"
+}
+```
 
 An empty folder, or a folder without an entry file, stops the command
 before it sends a request.
@@ -49,11 +60,15 @@ first publish, unless you give `--title` again.
 ## Add a version
 
 ```sh
-npx -y ploplet ./report --update <id>
+npx -y ploplet ./report --update https://ploplet.xyz/rayuka-kinato-sunaki-oneko
 ```
 
-Run `ploplet list` to find the id and update instructions. The link and the title stay the same, and readers
-who have the page open see the new version.
+`--update` takes the link, its four names, or the id from
+`ploplet list`. The link and the title stay the same, and readers who
+have the page open see the new version.
+
+An update keeps the expiry of the Plop. When less than a day is left, the
+command prints the `extend` command for the Plop.
 
 The write token of the first publish stays valid for every later
 version. An update response repeats no token. The command keeps the
@@ -70,6 +85,18 @@ reason and a way back:
   again.
 - `not_found`: the Plop expired, or the saved token is not valid for it.
   Publish the files as a new Plop.
+
+## Keep a Plop longer
+
+```sh
+npx -y ploplet extend https://ploplet.xyz/rayuka-kinato-sunaki-oneko
+```
+
+The Plop then expires 72 hours from now. You can run the command again
+at any time. A Plop expires at most 30 days after its first publish. At
+that limit, the command fails and tells you to publish a new Plop. Only
+the machine that published the Plop can extend it, because the command
+sends the saved write token. An expired Plop cannot come back.
 
 ## Dry run
 
@@ -101,7 +128,11 @@ server.
 A record of another server in the same directory is not in the list. The
 command prints `Skipped <file>` for it on standard error.
 
-To publish a folder that is named `list`, write `./list`.
+Add `--json` to print a JSON array with `id`, `url`, `version`,
+`expires_at`, `expired` and `verified` for each Plop.
+
+To publish a folder that is named `list` or `extend`, write `./list` or
+`./extend`.
 
 ## Where the command keeps the write token
 

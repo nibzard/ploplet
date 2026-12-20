@@ -29,3 +29,20 @@ test("link migration preserves existing rows and enforces unique links", () => {
   );
   db.close();
 });
+
+test("extend migration dates existing Plops from their expiry", () => {
+  const db = new Database(":memory:");
+  for (const file of ["0001_publish", "0002_links", "0003_uploads"])
+    db.exec(readFileSync(`migrations/${file}.sql`, "utf8"));
+  db.exec(
+    "INSERT INTO plops VALUES ('a','hash',259200001,'s'),('b','hash',0,'t')",
+  );
+  db.exec(readFileSync("migrations/0004_extend.sql", "utf8"));
+  expect(db.prepare("SELECT id, created FROM plops ORDER BY id").all()).toEqual(
+    [
+      { id: "a", created: 1 },
+      { id: "b", created: 0 },
+    ],
+  );
+  db.close();
+});

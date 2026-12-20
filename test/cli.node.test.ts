@@ -49,6 +49,7 @@ type Plop = {
   slug: string;
   token: string;
   expires: number;
+  created: number;
   version: number;
   files: Stored[];
   uploads: Map<string, Buffer>;
@@ -133,6 +134,7 @@ async function setup() {
         slug: newSlug(),
         token: "plp_w_" + sha256(Buffer.from("write:" + key)),
         expires: Date.now() + 72 * 3600000,
+        created: Date.now(),
         version: 0,
         files: [],
         uploads: new Map(),
@@ -198,6 +200,42 @@ async function setup() {
     return [200, ready];
   }
 
+  /** The extend contract: 72 hours from now, at most 30 days in all. */
+  function extend(input: Data): [number, unknown] {
+    const plop = plops.get(String(input.id));
+    if (!plop || input.write_token !== plop.token || plop.expires <= Date.now())
+      return [404, refuse("not_found", "Resource unavailable.")];
+    const limit = plop.created + 30 * 86400000;
+    const expires = Math.min(Date.now() + 72 * 3600000, limit);
+    const dates = {
+      expires_at: new Date(plop.expires).toISOString(),
+      max_expires_at: new Date(limit).toISOString(),
+    };
+    if (expires <= plop.expires)
+      return [
+        409,
+        {
+          ...refuse(
+            "max_lifetime",
+            "This Plop already lives as long as it can. A Plop expires at most 30 days after its first publish.",
+          ),
+          ...dates,
+        },
+      ];
+    plop.expires = expires;
+    return [
+      200,
+      {
+        status: "ready",
+        id: plop.id,
+        url: `${root}/${plop.slug}`,
+        version: plop.version,
+        ...dates,
+        expires_at: new Date(expires).toISOString(),
+      },
+    ];
+  }
+
   const list = (plop: Plop): Data => ({
     id: plop.id,
     version: plop.version,
@@ -240,6 +278,11 @@ async function setup() {
         );
       plops.get(row.id)!.uploads.set(row.digest, body);
       return json(200, { status: "uploaded", sha256: row.digest });
+    }
+    if (req.method === "POST" && pathname === "/v1/extend") {
+      const input: Data = body.length ? JSON.parse(body.toString("utf8")) : {};
+      calls.push({ method: "POST", path: pathname, body: input });
+      return json(...extend(input));
     }
     const posting = req.method === "POST" && pathname === "/v1/publish";
     if (posting && fault.dropRequest) {
@@ -605,7 +648,7 @@ test("a dry run for an update shows the saved version and the command", async ()
       "Publish 1 file, 9 bytes, inline.\n" +
       "Entry file: index.html\n" +
       "         9  index.html\n" +
-      `Command: ${hint(site, `${report} --update ${id}`)}\n`,
+      `Command: ${hint(site, `${report} --update ${(await site.record(id)).url}`)}\n`,
   );
   expect(site.calls).toHaveLength(before);
 });
@@ -1040,7 +1083,7 @@ test.each<[string, (meta: Data) => unknown, string]>([
   // The message gives the way back: the saved credentials and the command
   // for a corrected version.
   expect(result.err).toContain(
-    `Update credentials are saved in ${join(site.home, `${id}.json`)}. Publish a corrected version with: ${hint(site, `${report} --update ${id}`)}`,
+    `Update credentials are saved in ${join(site.home, `${id}.json`)}. Publish a corrected version with: ${hint(site, `${report} --update ${(await site.record(id)).url}`)}`,
   );
   // The credentials survive, so that a corrected version can follow.
   // The record says that the check did not pass.
@@ -1478,7 +1521,7 @@ test("list shows the saved Plops and no token", async () => {
   );
   expect(result.err).toBe(
     `Plops saved on this machine for ${site.root}.\n` +
-      `To update, run ${hint(site, "<file-or-folder> --update <id>")}\n` +
+      `To update, run ${hint(site, "<file-or-folder> --update <link>")}\n` +
       "Skipped 00000000-0000-4000-8000-000000000002.json: it holds no link.\n",
   );
   // No token reaches the output.
@@ -1521,7 +1564,7 @@ test("a hint repeats the command from the npm package", async () => {
   const [id] = await site.ids();
   expect(result.err).not.toContain("node_modules");
   const list = await site.run(["list"]);
-  expect(list.err).toContain("npx -y ploplet <file-or-folder> --update <id>");
+  expect(list.err).toContain("npx -y ploplet <file-or-folder> --update <link>");
   // The public server needs no PLOPLET_URL. A dry run sends nothing there.
   const { write_token } = await site.record(id);
   await site.save(id, {
@@ -1534,7 +1577,7 @@ test("a hint repeats the command from the npm package", async () => {
   });
   expect(dry.code, dry.err).toBe(0);
   expect(dry.out).toContain(
-    `Command: npx -y ploplet ${report} --update ${id}\n`,
+    `Command: npx -y ploplet ${report} --update https://ploplet.xyz/mikaro-kinato-sunaki-oneko\n`,
   );
 });
 
@@ -1613,7 +1656,7 @@ test("explains the arguments", async () => {
     [["list", "--version", "x"], 0, shown, /^$/],
     [[report, "--unknown"], 1, /^$/, /^Unknown argument: --unknown\n\nUsage:/],
     [["-", report], 1, /^$/, /^Unknown argument: -\n\nUsage:/],
-    [[report, "--update"], 1, /^$/, /^--update needs an id\.\n\nUsage:/],
+    [[report, "--update"], 1, /^$/, /^--update needs a link\.\n\nUsage:/],
     [[report, "--title"], 1, /^$/, /^--title needs a text\.\n\nUsage:/],
     [
       [report, "--title", "a", "--title", "b"],
@@ -1621,11 +1664,31 @@ test("explains the arguments", async () => {
       /^$/,
       /^Give --title one time\./,
     ],
+    [[report, "--entry"], 1, /^$/, /^--entry needs a path\.\n\nUsage:/],
+    [
+      [report, "--entry", "a", "--entry", "b"],
+      1,
+      /^$/,
+      /^Give --entry one time\./,
+    ],
+    [["extend"], 1, /^$/, /^Give the link of the Plop to extend\.\n\nUsage:/],
+    [
+      ["extend", "--update", id],
+      1,
+      /^$/,
+      /^extend takes a link, not --update\./,
+    ],
+    [
+      ["extend", "not-a-link"],
+      1,
+      /^$/,
+      /^Give the link of the Plop, for example/,
+    ],
     [
       [report, "--update", "not-a-uuid"],
       1,
       /^$/,
-      /^The id is a UUID, for example/,
+      /^Give the link of the Plop, for example/,
     ],
     [
       [report, "--update", id, "--update", id],
@@ -1682,5 +1745,175 @@ test("the npm package ships the command and not the operator script", async () =
   // The first line starts Node on every platform that has it.
   expect((await readFile(cli, "utf8")).split("\n")[0]).toBe(
     "#!/usr/bin/env node",
+  );
+});
+
+test("--update takes the link, the link with a suffix, or the four names", async () => {
+  const site = await setup();
+  const report = await site.folder({ "index.html": "Version 1" });
+  const first = await site.run([report]);
+  const url = first.out.trim();
+  const slug = new URL(url).pathname.slice(1);
+  const id = await site.idOf(url);
+  const forms = [url, `${url}.json`, slug, `--update=${url}`];
+  for (const [n, form] of forms.entries()) {
+    await writeFile(join(report, "index.html"), `Version ${n + 2}`);
+    const args = form.startsWith("--")
+      ? [report, form]
+      : [report, "--update", form];
+    const result = await site.run(args);
+    expect(result.code, result.err).toBe(0);
+    expect(result.out).toBe(first.out);
+    expect(site.calls.findLast((c) => c.path === "/v1/publish")!.body.id).toBe(
+      id,
+    );
+  }
+  expect(await site.record(id)).toMatchObject({ version: 5 });
+  expect(site.plops.size).toBe(1);
+  // A link that this machine did not publish, and a link of another server.
+  const before = site.calls.length;
+  const unknown = await site.run([
+    report,
+    "--update",
+    "rayuka-kinato-sunaki-oneko",
+  ]);
+  expect(unknown.code).toBe(1);
+  expect(unknown.out).toBe("");
+  expect(unknown.err).toContain(
+    "This machine has no saved update credentials for rayuka-kinato-sunaki-oneko.",
+  );
+  const other = await site.run([
+    report,
+    "--update",
+    `https://ploplet.xyz/${slug}`,
+  ]);
+  expect(other.code).toBe(1);
+  expect(other.err).toContain(
+    `The link https://ploplet.xyz/${slug} is on https://ploplet.xyz, but this command talks to ${site.root}.`,
+  );
+  expect(site.calls).toHaveLength(before);
+});
+
+test("--json prints one JSON object with the id, link, version and expiry", async () => {
+  const site = await setup();
+  const report = await site.folder({ "index.html": "Hi" });
+  const result = await site.run([report, "--json"]);
+  expect(result.code, result.err).toBe(0);
+  expect(result.out.endsWith("\n")).toBe(true);
+  expect(result.out.trim().split("\n")).toHaveLength(1);
+  const [id] = await site.ids();
+  const record = await site.record(id);
+  expect(JSON.parse(result.out)).toEqual({
+    id,
+    url: record.url,
+    version: 1,
+    expires_at: record.expires_at,
+  });
+  // No token reaches the output.
+  expect(result.out + result.err).not.toContain(String(record.write_token));
+  const listed = await site.run(["list", "--json"]);
+  expect(listed.code, listed.err).toBe(0);
+  expect(JSON.parse(listed.out)).toEqual([
+    {
+      id,
+      url: record.url,
+      version: 1,
+      expires_at: record.expires_at,
+      expired: false,
+      verified: true,
+    },
+  ]);
+  expect(listed.out).not.toContain(String(record.write_token));
+});
+
+test("--entry sends the chosen entry file and refuses one that is not there", async () => {
+  const site = await setup();
+  const report = await site.folder({ "a.html": "A", "b.html": "B" });
+  const result = await site.run([report, "--entry", "b.html"]);
+  expect(result.code, result.err).toBe(0);
+  expect(site.calls[0].body.entry).toBe("b.html");
+  // Without --entry the request holds no entry. The server picks one.
+  await site.run([await site.folder({ "index.html": "Hi" })]);
+  expect(
+    site.calls.findLast((c) => c.path === "/v1/publish")!.body,
+  ).not.toHaveProperty("entry");
+  const before = site.calls.length;
+  const dry = await site.run([report, "--entry=a.html", "--dry-run"]);
+  expect(dry.code, dry.err).toBe(0);
+  expect(dry.out).toContain("Entry file: a.html\n");
+  const missing = await site.run([report, "--entry", "c.html"]);
+  expect(missing.code).toBe(1);
+  expect(missing.err).toContain(`There is no file c.html in ${report}.`);
+  expect(site.calls).toHaveLength(before);
+});
+
+test("extend moves the expiry, saves it, and stops at the latest expiry", async () => {
+  const site = await setup();
+  const report = await site.folder({ "index.html": "Hi" });
+  const url = (await site.run([report])).out.trim();
+  const id = await site.idOf(url);
+  const plop = site.plops.get(id)!;
+  // The Plop was made two days ago and has one day left.
+  const hour = 3600000;
+  plop.created = Date.now() - 48 * hour;
+  plop.expires = Date.now() + 24 * hour;
+  const { write_token } = await site.record(id);
+  const result = await site.run(["extend", url]);
+  expect(result.code, result.err).toBe(0);
+  expect(result.out).toBe(url + "\n");
+  expect(result.err).toMatch(
+    /^✓ Extended · Expires .+ · Latest possible expiry .+ UTC\n\n$/,
+  );
+  expect(plop.expires).toBeGreaterThan(Date.now() + 71 * hour);
+  expect(site.calls.at(-1)).toMatchObject({
+    path: "/v1/extend",
+    body: { id, write_token },
+  });
+  expect(await site.record(id)).toMatchObject({
+    expires_at: new Date(plop.expires).toISOString(),
+    write_token,
+  });
+  expect(result.out + result.err).not.toContain(String(write_token));
+  // --json, with the four names.
+  const slug = new URL(url).pathname.slice(1);
+  const json = await site.run(["extend", slug, "--json"]);
+  expect(json.code, json.err).toBe(0);
+  expect(JSON.parse(json.out)).toMatchObject({
+    id,
+    url,
+    version: 1,
+    expires_at: new Date(plop.expires).toISOString(),
+    max_expires_at: new Date(plop.created + 30 * 24 * hour).toISOString(),
+  });
+  // Near the limit, the Plop expires at the limit. Then it cannot move.
+  plop.created = Date.now() - 29 * 24 * hour;
+  plop.expires = Date.now() + hour;
+  expect((await site.run(["extend", url])).code).toBe(0);
+  expect(plop.expires).toBe(plop.created + 30 * 24 * hour);
+  const full = await site.run(["extend", url]);
+  expect(full.code).toBe(1);
+  expect(full.out).toBe("");
+  expect(full.err).toContain(`${url} already expires at`);
+  expect(full.err).toContain("publish them again for a new link");
+  // An expired Plop cannot come back.
+  plop.expires = Date.now() - 1;
+  const gone = await site.run(["extend", url]);
+  expect(gone.code).toBe(1);
+  expect(gone.err).toContain(`Extend of ${url} failed: Resource unavailable.`);
+  expect(gone.err).toContain("An expired Plop cannot come back.");
+});
+
+test("an update with less than a day left names the extend command", async () => {
+  const site = await setup();
+  const report = await site.folder({ "index.html": "Version 1" });
+  const url = (await site.run([report])).out.trim();
+  const update = await site.run([report, "--update", url]);
+  expect(update.err).not.toContain("extend");
+  site.plops.get(await site.idOf(url))!.expires = Date.now() + 2 * 3600000;
+  const late = await site.run([report, "--update", url]);
+  expect(late.code, late.err).toBe(0);
+  expect(late.out).toBe(url + "\n");
+  expect(late.err).toContain(
+    `The Plop expires in 2 hours. To keep it 72 hours from now, run: ${hint(site, `extend ${url}`)}\n`,
   );
 });

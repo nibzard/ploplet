@@ -141,6 +141,10 @@ code{font:.88em var(--mono);background:var(--soft);border-radius:4px;padding:1px
 .steps{margin:0;padding-left:1.3em;color:var(--ink)}
 .steps li{padding-left:4px;margin-block:6px}
 .steps li::marker{color:var(--muted);font-variant-numeric:tabular-nums}
+.faq{margin:0}
+.faq dt{font-weight:500;margin-top:20px}
+.faq dt:first-child{margin-top:0}
+.faq dd{margin:4px 0 0;color:var(--muted)}
 .foot{margin-top:96px;padding-block:24px 32px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:8px 24px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
 .family{display:flex;gap:4px 16px;flex-wrap:wrap}
 .family span{display:inline-flex;align-items:center;gap:6px}

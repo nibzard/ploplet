@@ -104,7 +104,7 @@ export function viewer(
     script: `
  const $=s=>document.querySelector(s);
  const dock=$('#dock'),panel=$('#panel'),toggle=$('#toggle'),files=$('#files'),full=$('#full'),dot=$('#dot');
- const expires=${expires};
+ let expires=${expires};
  let current=${version},newest=current,entry=files.value;
  const bundle=(src,name)=>src.split('/').slice(0,-name.split('/').length).join('/')+'/';
  let base=bundle($('iframe').src,entry);
@@ -159,13 +159,15 @@ export function viewer(
    if(e.key.toLowerCase()==='h'){e.preventDefault();hide(!clean())}
    if(e.key.toLowerCase()==='f'&&!full.hidden){e.preventDefault();full.click()}
  });
+ let tick;
  function countdown(){
+   clearTimeout(tick);
    const minutes=Math.ceil((expires-Date.now())/60000);
    const days=Math.ceil(minutes/1440);
    const hours=Math.ceil(minutes/60);
    $('time').textContent=minutes<=0?'Expired':days>3650?'Does not expire':'Expires in '+(minutes>1440?days+' days':minutes>60?hours+' hours':minutes+' min');
    if(minutes<=0){dot.classList.remove('live');$('#state').textContent='Offline';return}
-   setTimeout(countdown,Math.min(60000,expires-Date.now()));
+   tick=setTimeout(countdown,Math.min(60000,expires-Date.now()));
  }
  countdown();
  let pending;
@@ -196,6 +198,8 @@ export function viewer(
      const response=await fetch(location.pathname+'.json');
      if(!response.ok)return;
      const data=await response.json();
+     const until=Date.parse(data.expires_at);
+     if(until>expires){expires=until;$('time').title=new Date(until).toUTCString();countdown()}
      latest=Math.max(latest,data.version);
      if(data.version<=newest)return;
      newest=data.version;

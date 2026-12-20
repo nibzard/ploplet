@@ -22,6 +22,13 @@ export class LiveRoom extends DurableObject<Env> {
   async notify(version: number) {
     for (const ws of this.ctx.getWebSockets()) ws.send(String(version));
   }
+  /** Moves the close of open viewers to a new expiry, and tells them. */
+  async extend(expires: number) {
+    const sockets = this.ctx.getWebSockets();
+    if (!sockets.length) return;
+    await this.ctx.storage.setAlarm(expires);
+    for (const ws of sockets) ws.send("expires");
+  }
   async alarm() {
     for (const ws of this.ctx.getWebSockets()) ws.close(1000, "Expired");
   }

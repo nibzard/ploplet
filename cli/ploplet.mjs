@@ -15,16 +15,25 @@ import {
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 
-const usage = `Usage: ploplet <file-or-folder> [--title <text>] [--update <id>] [--dry-run]
-       ploplet list
+const usage = `Usage: ploplet <file-or-folder> [--title <text>] [--update <link>] [--entry <path>] [--json] [--dry-run]
+       ploplet extend <link> [--json]
+       ploplet list [--json]
 
 Publish a file or folder to an unlisted link. The command then checks
 that the server stores the same files, sizes and SHA-256 digests.
-  --title <text> Give the Plop a title. Default: the entry file name.
-  --update <id>  Add a version to a Plop that this machine published.
-  --dry-run      List the files to publish. Send nothing and save nothing.
-  list           Show the Plops that this machine can update.
-  --version      Show the Ploplet version.
+Standard output holds only the link.
+  --title <text>   Give the Plop a title. Default: the entry file name.
+  --update <link>  Add a version to a Plop that this machine published.
+                   The version keeps the expiry of the Plop. The link,
+                   its four names or the id from \`list\` all work.
+  --entry <path>   The file that the link opens. Default: index.html,
+                   the only Markdown file, or the only file.
+  --json           Print id, url, version and expires_at as JSON.
+  --dry-run        List the files to publish. Send nothing and save nothing.
+  extend <link>    Set the expiry to 72 hours from now, up to 30 days
+                   after the first publish.
+  list             Show the Plops that this machine can update.
+  --version        Show the Ploplet version.
 
 Environment:
   PLOPLET_URL    The server. Default: https://ploplet.xyz
@@ -33,6 +42,7 @@ Environment:
 
 const limits = { files: 100, bytes: 20 * 1024 * 1024, inline: 30720 };
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const slugPattern = /^[a-z]{3,6}(?:-[a-z]{3,6}){3}$/;
 const media = /\.(png|jpe?g|gif|webp|avif|pdf|mp4|webm)$/i;
 const decoder = new TextDecoder("utf8", { fatal: true, ignoreBOM: true });
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -62,6 +72,18 @@ function origin(link) {
   }
 }
 
+/** Prints a result for a program: one JSON object on one line. */
+const json = (value) => console.log(JSON.stringify(value));
+
+/** The fields of a result that `--json` prints. */
+const summary = (data) => ({
+  id: data.id,
+  url: data.url,
+  version: data.version,
+  expires_at: data.expires_at,
+  ...(data.max_expires_at ? { max_expires_at: data.max_expires_at } : {}),
+});
+
 /** Gives the message of an error from the file system or the network. */
 const detail = (e) => String(e?.message ?? e);
 
@@ -78,14 +100,24 @@ async function main() {
     throw Error(
       `Ploplet needs Node.js 22.13 or later. This is Node.js ${process.version}.`,
     );
-  const { source, update, dryRun, title } = parse(args);
+  const {
+    source,
+    update: ref,
+    target,
+    dryRun,
+    title,
+    entry: chosen,
+    asJson,
+  } = parse(args);
   const root = server();
   // Write tokens stay apart for each server.
   const dir =
     process.env.PLOPLET_HOME ||
     join(homedir(), ".ploplet", new URL(root).host.replace(/[^\w.-]/g, "_"));
-  if (source === "list") return list(dir, root);
+  if (source === "list") return list(dir, root, asJson);
+  if (source === "extend") return extend(dir, root, target, asJson);
   if (!source) throw usageError("Give a file or folder to publish.");
+  const update = ref === undefined ? undefined : await resolve(dir, root, ref);
   // An update needs the write token of the first publish. An update
   // response repeats no token, so the saved token stays in the record.
   const previous = update === undefined ? {} : await saved(dir, update, root);
@@ -94,8 +126,12 @@ async function main() {
     throw Error(
       `There is no file to publish in ${source}. The command skips each name that starts with a dot, and it skips node_modules.`,
     );
-  const entry = entryFile(found);
-  const job = { root, dir, found, update, previous, title };
+  if (chosen !== undefined && !found.some((f) => f.path === chosen))
+    throw Error(
+      `There is no file ${chosen} in ${source}. --entry takes a path inside the folder, for example index.html or docs/report.md.`,
+    );
+  const entry = chosen ?? entryFile(found);
+  const job = { root, dir, found, update, previous, title, entry: chosen };
   const files = prepare(found, size > limits.inline);
   if (dryRun) return plan({ ...job, size, source, entry });
   // The server refuses both, so stop before it makes a Plop.
@@ -131,7 +167,7 @@ async function main() {
     );
   if (problem && !unsaved)
     throw Error(
-      `The server reports version ${data.version} as ready, but the check failed: ${problem}. Update credentials are saved in ${location}. Publish a corrected version with: ${command(root)} ${source} --update ${data.id}`,
+      `The server reports version ${data.version} as ready, but the check failed: ${problem}. Update credentials are saved in ${location}. Publish a corrected version with: ${command(root)} ${source} --update ${data.url}`,
     );
   if (unsaved) {
     // The Plop is live. Its link goes to standard error only, because this
@@ -152,8 +188,98 @@ async function main() {
   console.error(
     `✓ ${action} and verified · ${count(found.length, "file")}${expiry}\n`,
   );
+  // An update keeps the expiry, so a late update can have little time.
+  const left = Date.parse(data.expires_at) - Date.now();
+  if (update && left < 24 * 3600000)
+    console.error(
+      `The Plop expires in ${count(Math.max(1, Math.round(left / 3600000)), "hour")}. To keep it 72 hours from now, run: ${command(root)} extend ${data.url}\n`,
+    );
   // Standard output holds the link and nothing else.
+  if (asJson) return json(summary(data));
   console.log(data.url);
+}
+
+/**
+ * Finds the id of a saved Plop from its link, its four names or its id.
+ * Only the records of this server count.
+ */
+async function resolve(dir, root, ref) {
+  if (idPattern.test(ref)) return ref;
+  let slug = ref;
+  const from = origin(ref);
+  if (from) {
+    if (from !== origin(root))
+      throw Error(
+        `The link ${ref} is on ${from}, but this command talks to ${root}. To use that link, set PLOPLET_URL to ${from}.`,
+      );
+    slug = new URL(ref).pathname.slice(1).replace(/\.(?:json|md)$/, "");
+  }
+  if (!slugPattern.test(slug)) throw usageError(badReference(ref));
+  for (const name of await readdir(dir).catch(() => [])) {
+    if (!name.endsWith(".json") || !idPattern.test(name.slice(0, -5))) continue;
+    try {
+      const record = JSON.parse(await readFile(join(dir, name), "utf8"));
+      const url = new URL(record.url);
+      if (url.origin === origin(root) && url.pathname === `/${slug}`)
+        return name.slice(0, -5);
+    } catch {
+      // `list` reports a damaged file. It holds no usable link here.
+    }
+  }
+  throw Error(
+    `This machine has no saved update credentials for ${slug}. Only the machine that published a Plop can change it. \`ploplet list\` shows what this machine can update.`,
+  );
+}
+
+const badReference = (ref) =>
+  `Give the link of the Plop, for example https://ploplet.xyz/rayuka-kinato-sunaki-oneko, its four names, or its id from \`ploplet list\`. This is none of them: ${ref}`;
+
+/** Moves the expiry of a saved Plop to 72 hours from now. */
+async function extend(dir, root, ref, asJson) {
+  if (!ref) throw usageError("Give the link of the Plop to extend.");
+  const id = await resolve(dir, root, ref);
+  const previous = await saved(dir, id, root);
+  const send = () =>
+    fetch(`${root}/v1/extend`, {
+      method: "POST",
+      redirect: "error",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, write_token: previous.write_token }),
+    });
+  // A repeat is safe. It sets the same expiry, or one a few seconds later.
+  const response = await send()
+    .catch(send)
+    .catch(() => undefined);
+  const data = await answer(response);
+  const location = join(dir, `${id}.json`);
+  const name = previous.url ?? id;
+  if (data.code === "max_lifetime" && typeof data.expires_at === "string") {
+    // The saved expiry follows the server, so `list` stays right.
+    await store(location, { ...previous, expires_at: data.expires_at }).catch(
+      () => {},
+    );
+    throw Error(
+      `${name} already expires at ${formatExpiry(data.expires_at)}. That is the latest expiry: ${data.message ?? ""} To share the files after that, publish them again for a new link.`,
+    );
+  }
+  if (
+    !response?.ok ||
+    data.status !== "ready" ||
+    data.id !== id ||
+    typeof data.expires_at !== "string"
+  ) {
+    let text = `Extend of ${name} failed: ${reason(data, response?.status, root)}`;
+    if (data.code === "not_found")
+      text += ` The Plop may have expired${typeof previous.expires_at === "string" ? ` (the saved expiry is ${previous.expires_at})` : ""}. An expired Plop cannot come back. Publish the files again for a new link.`;
+    throw Error(text);
+  }
+  await store(location, { ...previous, expires_at: data.expires_at });
+  const limit = formatExpiry(data.max_expires_at);
+  console.error(
+    `✓ Extended · Expires ${formatExpiry(data.expires_at)}${limit ? ` · Latest possible expiry ${limit}` : ""}\n`,
+  );
+  if (asJson) return json(summary(data));
+  console.log(data.url ?? previous.url);
 }
 
 function formatExpiry(value) {
@@ -167,6 +293,7 @@ function parse(args) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--dry-run") options.dryRun = true;
+    else if (arg === "--json") options.asJson = true;
     else if (arg === "--title" || arg.startsWith("--title=")) {
       if (options.title !== undefined)
         throw usageError("Give --title one time.");
@@ -176,18 +303,31 @@ function parse(args) {
       if (options.update !== undefined)
         throw usageError("Give --update one time.");
       options.update = arg === "--update" ? args[++i] : arg.slice(9);
-      if (!options.update) throw usageError("--update needs an id.");
+      if (!options.update) throw usageError("--update needs a link.");
+    } else if (arg === "--entry" || arg.startsWith("--entry=")) {
+      if (options.entry !== undefined)
+        throw usageError("Give --entry one time.");
+      options.entry = arg === "--entry" ? args[++i] : arg.slice(8);
+      if (!options.entry) throw usageError("--entry needs a path.");
     } else if (arg.startsWith("-"))
       throw usageError(`Unknown argument: ${arg}`);
     else if (options.source === undefined) options.source = arg;
+    else if (options.source === "extend" && options.target === undefined)
+      options.target = arg;
     // The first command line took the id as a second path.
     else if (options.update === undefined) options.update = arg;
     else throw usageError(`Unknown argument: ${arg}`);
   }
-  if (options.update !== undefined && !idPattern.test(options.update))
-    throw usageError(
-      `The id is a UUID, for example 3f2a8c1b-5d0e-4f6a-9b1c-2d3e4f5a6b7c. \`ploplet list\` shows the ids on this machine.`,
-    );
+  if (options.source === "extend" && options.update !== undefined)
+    throw usageError("extend takes a link, not --update.");
+  for (const ref of [options.update, options.target])
+    if (
+      ref !== undefined &&
+      !idPattern.test(ref) &&
+      !slugPattern.test(ref) &&
+      !origin(ref)
+    )
+      throw usageError(badReference(ref));
   return options;
 }
 
@@ -318,7 +458,9 @@ function plan({ found, size, root, previous, update, source, entry }) {
       `The saved expiry of this Plop is in the past on the clock of this machine, so the server refuses an update.${entry ? ` To publish the files as a new Plop, run: ${command(root)} ${source}` : ""}`,
     );
   if (update)
-    console.log(`Command: ${command(root)} ${source} --update ${update}`);
+    console.log(
+      `Command: ${command(root)} ${source} --update ${previous.url ?? update}`,
+    );
   if (!entry) throw Error(noEntry);
 }
 
@@ -413,6 +555,7 @@ async function publish(job, files) {
     title:
       job.title ??
       (typeof job.previous.title === "string" ? job.previous.title : undefined),
+    entry: job.entry,
     id: update,
     expected_version: job.previous.version,
     write_token: job.previous.write_token,
@@ -567,7 +710,7 @@ async function verify(data, found) {
 }
 
 /** Prints the Plops of this server, newest expiry first. No token is printed. */
-async function list(dir, root) {
+async function list(dir, root, asJson) {
   const names = await readdir(dir).catch((e) => {
     if (e.code === "ENOENT") return [];
     throw e;
@@ -610,10 +753,21 @@ async function list(dir, root) {
   );
   if (rows.length)
     console.error(
-      `To update, run ${command(root)} <file-or-folder> --update <id>`,
+      `To update, run ${command(root)} <file-or-folder> --update <link>`,
     );
   for (const line of skipped) console.error(`Skipped ${line}`);
   rows.sort((a, b) => String(b.expires).localeCompare(String(a.expires)));
+  if (asJson)
+    return json(
+      rows.map(({ id, version, expires, url, checked }) => ({
+        id,
+        url,
+        version,
+        expires_at: expires,
+        expired: past(expires),
+        verified: !checked,
+      })),
+    );
   for (const { id, version, expires, url, checked } of rows) {
     if (process.stdout.isTTY) {
       const when = formatExpiry(expires);

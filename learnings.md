@@ -267,3 +267,20 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
   2100-01-01.
 - The 404 page shows the full link. A link copied only in part gets the
   same page in a browser, not a JSON error.
+
+## 2026-12-20 · Agent feedback: extend, link updates, robots
+
+- An agent could not update a Plop, because `--update` took only a UUID
+  that no output shows. `--update` now takes the link. The CLI finds the
+  saved record by its link, so the server needs no lookup by name.
+- `extend` keeps the no-account model: the saved write token is the
+  only key. `plops.created` caps the lifetime at 30 days, so an
+  `extend` loop cannot turn Ploplet into permanent hosting.
+- `extend` changes `expires` in place. The `LiveRoom` alarm closes
+  viewers at expiry, so `extend` moves the alarm and sends a message.
+  The viewer reads `expires_at` from `.json` on each message.
+- `robots.txt` with `Disallow: /` hid `/SKILL.md` from crawlers that
+  honor it. Viewer links sit at the root path, so the rules list each
+  allowed path before `Disallow: /`.
+- The home page FAQ has visible text and FAQPage JSON-LD. A data block
+  with a non-script `type` does not run, so the CSP nonce does not apply.
