@@ -56,8 +56,22 @@ const schema = {
   },
 };
 export async function route(req: Request, env: Env): Promise<Response> {
-  const { origin, hostname, pathname: path } = new URL(req.url);
+  const url = new URL(req.url);
+  const { origin, hostname, pathname: path } = url;
   if (env.APP_ORIGIN === env.PREVIEW_ORIGIN) return missing();
+  // A link without a scheme can open as http://. Every page lives on the
+  // https address, so each http request for a known origin moves there.
+  // 308 keeps the method and the body of an API call.
+  if (url.protocol === "http:") {
+    const httpsOrigin = "https:" + origin.slice("http:".length);
+    if (httpsOrigin === env.APP_ORIGIN || httpsOrigin === env.PREVIEW_ORIGIN) {
+      url.protocol = "https:";
+      return Response.redirect(
+        url.toString(),
+        req.method === "GET" || req.method === "HEAD" ? 301 : 308,
+      );
+    }
+  }
   // A local port forward preserves the browser's port in the Host header.
   // Allow only static discovery pages through loopback aliases.
   const discovery = ["/", "/SKILL.md", "/agents.txt", "/llms.txt"].includes(
@@ -92,10 +106,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
       viewer.test(path) &&
       !path.endsWith("/live")
     ) {
-      return Response.redirect(
-        env.APP_ORIGIN + path + new URL(req.url).search,
-        302,
-      );
+      return Response.redirect(env.APP_ORIGIN + path + url.search, 302);
     }
     const match = path.match(/^\/v\/([a-zA-Z0-9_-]+)\/(\d+)\/(.+)$/);
     if (!match || req.method !== "GET") return missing();
@@ -290,7 +301,8 @@ export async function route(req: Request, env: Env): Promise<Response> {
         },
       ],
     });
-  // Plops stay out of search. The home page and the agent documents do not.
+  // Search engines do not read Plops. Link previews and AI agents do.
+  // The rules and their reasons are in `robots`.
   if (path === "/robots.txt")
     return new Response(robots, {
       headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -419,20 +431,71 @@ export async function route(req: Request, env: Env): Promise<Response> {
   return view(env, row, match[2] ?? (markdown ? "md" : ""));
 }
 
-// Crawlers that honor robots.txt read the home page and the agent
-// documents. Viewer links share the root path, so the rule lists each
-// allowed path and blocks the rest. The examples are Plops, so they stay
-// out of search too.
-const robots = `User-agent: *
-Allow: /$
-Allow: /SKILL.md
-Allow: /http.md
-Allow: /llms.txt
-Allow: /agents.txt
-Allow: /openapi.json
-Allow: /.well-known/
-Disallow: /
-`;
+// X and other apps make a link preview when a person shares a Plop. AI
+// agents open a link for a person. A crawler reads only the group that
+// names it, so each of these can read every page.
+const previews = [
+  "Twitterbot",
+  "facebookexternalhit",
+  "LinkedInBot",
+  "Slackbot-LinkExpanding",
+  "Slack-ImgProxy",
+  "Discordbot",
+  "TelegramBot",
+  "Pinterestbot",
+  "BingPreview",
+  "MicrosoftPreview",
+  "GoogleMessages",
+];
+const agents = [
+  "ChatGPT-User",
+  "Claude-User",
+  "Claude-Agent",
+  "Perplexity-User",
+  "MistralAI-User",
+  "Google-Agent",
+  "Google-GeminiNotebook",
+  "Google-Lens",
+  "meta-externalfetcher",
+  "DuckAssistBot",
+];
+
+// All other crawlers read the last group: search engines and the
+// crawlers that train models. They read the home page, the agent
+// documents, the images and the API. Viewer links share the root path,
+// so the group lists each allowed path and blocks the rest. The examples
+// are Plops, so they stay out of search too. `/mcp` and `/health` are one
+// address each. A rule without `$` also allows a Plop with that first name.
+//
+// One group for each crawler, and the general group last, because a
+// simple parser can use the first group that matches. Do not write
+// `Allow: /?` for the home page with a query. The parser of Python reads
+// it as `Allow: /`, and that opens every Plop.
+const robots = [
+  ...[...previews, ...agents].flatMap((crawler) => [
+    `User-agent: ${crawler}`,
+    "Allow: /",
+    "",
+  ]),
+  "User-agent: *",
+  "Allow: /$",
+  "Allow: /?*",
+  "Allow: /SKILL.md",
+  "Allow: /http.md",
+  "Allow: /llms.txt",
+  "Allow: /agents.txt",
+  "Allow: /openapi.json",
+  "Allow: /.well-known/",
+  "Allow: /og.png",
+  "Allow: /assets/",
+  "Allow: /mark.svg",
+  "Allow: /v1/",
+  "Allow: /ploplet",
+  "Allow: /mcp$",
+  "Allow: /health$",
+  "Disallow: /",
+  "",
+].join("\n");
 
 // The prompt starts with the goal of the user, not with "Read <url>". A
 // prompt that starts with "Read <url> and do what it says" has the shape of

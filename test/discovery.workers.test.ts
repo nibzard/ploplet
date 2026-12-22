@@ -8,6 +8,7 @@ import cli from "../cli/package.json";
 import { env, SELF } from "cloudflare:test";
 import { beforeAll, expect, test } from "vitest";
 import { limits } from "../src/core/ax";
+import { route } from "../src/routes";
 
 // Discovery surfaces: the home prompt, the skill and the documents that
 // derive from it. The tests also run the flows that the HTTP guide describes,
@@ -54,6 +55,10 @@ test("the home prompt states the goal of the user before the skill address", asy
   expect(prompt).not.toMatch(/^Read /);
   // The steps stay short. The idle tip lives in the README.
   expect(html).toContain("<p>Paste the prompt into your agent.</p>");
+  // Search engines and agents read the description from the usual tag.
+  expect(html).toContain(
+    '<meta name="description" content="Share a file from your agent with a single link.">',
+  );
 });
 
 test("the home page answers common questions as text and as FAQPage data", async () => {
@@ -89,25 +94,172 @@ test("the home page answers common questions as text and as FAQPage data", async
   expect(JSON.stringify(faq)).toContain(`${limits.max_days} days`);
 });
 
-test("robots.txt blocks Plops and allows the home page and the documents", async () => {
+test("robots.txt keeps Plops out of search and opens them to previews and agents", async () => {
   const res = await get("/robots.txt");
   expect(res.status).toBe(200);
   expect(res.headers.get("Content-Type")).toContain("text/plain");
-  const lines = (await res.text()).trim().split("\n");
-  expect(lines[0]).toBe("User-agent: *");
-  expect(lines.at(-1)).toBe("Disallow: /");
+  // Each "User-agent" line starts a group.
+  const groups: [string, string[]][] = [];
+  for (const line of (await res.text()).trim().split("\n")) {
+    if (line.startsWith("User-agent: "))
+      groups.push([line.slice("User-agent: ".length), []]);
+    else if (line) groups.at(-1)![1].push(line);
+  }
+  // A crawler that finds no group with its name reads the last group. It
+  // gets the home page, the documents, the images, the API and the package.
+  const general = groups.pop()!;
+  expect(general[0]).toBe("*");
+  expect(general[1].at(-1)).toBe("Disallow: /");
   for (const path of [
     "/$",
+    "/?*",
     "/SKILL.md",
     "/http.md",
     "/llms.txt",
     "/agents.txt",
+    "/openapi.json",
     "/.well-known/",
+    "/og.png",
+    "/assets/",
+    "/mark.svg",
+    "/v1/",
+    "/ploplet",
+    "/mcp$",
+    "/health$",
   ])
-    expect(lines).toContain(`Allow: ${path}`);
-  // No rule allows a path that a viewer link can match.
-  for (const line of lines.filter((l) => l.startsWith("Allow: ")))
-    expect(line.slice(7)).not.toMatch(/^\/[a-z]{3,6}(?:-|$)/);
+    expect(general[1]).toContain(`Allow: ${path}`);
+  // No rule of that group allows a path that a viewer link starts with, or
+  // matches a viewer link via a root/wildcard pattern.
+  const link = /^\/[a-z]{3,6}(?:-[a-z]{3,6}){3}(?:$|\.)/;
+  const matchRule = (pattern: string, target: string) => {
+    const anchored = pattern.endsWith("$");
+    const body = (anchored ? pattern.slice(0, -1) : pattern)
+      .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+      .replaceAll("*", ".*");
+    return new RegExp(`^${body}${anchored ? "$" : ""}`).test(target);
+  };
+  const allows = (rules: string[], target: string) => {
+    let best: { allow: boolean; len: number } | undefined;
+    for (const rule of rules) {
+      const allow = rule.startsWith("Allow: ");
+      const pattern = rule.slice(allow ? "Allow: ".length : "Disallow: ".length);
+      if (!matchRule(pattern, target)) continue;
+      if (
+        !best ||
+        pattern.length > best.len ||
+        (pattern.length === best.len && allow)
+      )
+        best = { allow, len: pattern.length };
+    }
+    return best ? best.allow : true;
+  };
+  for (const rule of general[1].filter((r) => r.startsWith("Allow: "))) {
+    const path = rule.slice("Allow: ".length);
+    const unsafe =
+      path === "/" ||
+      (path.endsWith("$")
+        ? link.test(path.slice(0, -1))
+        : /^\/[a-z]{1,6}(?:-|$)/.test(path));
+    expect(unsafe, rule).toBe(false);
+  }
+  for (const allowed of [
+    "/",
+    "/?utm_source=x",
+    "/SKILL.md",
+    "/http.md",
+    "/llms.txt",
+    "/agents.txt",
+    "/openapi.json",
+    "/.well-known/ploplet.json",
+    "/og.png",
+    "/assets/plop-stamp.webp",
+    "/mark.svg",
+    "/v1/limits",
+    "/ploplet.tgz",
+    "/ploplet-0.0.7.tgz",
+    "/mcp",
+    "/health",
+  ])
+    expect(allows(general[1], allowed), allowed).toBe(true);
+  for (const blocked of [
+    "/pehanu-rimire-humimu-nirama",
+    "/pehanu-rimire-humimu-nirama.md",
+    "/pehanu-rimire-humimu-nirama.json",
+    "/pehanu-rimire-humimu-nirama/og.png",
+    "/mcp-bbb-ccc-ddd",
+    "/health-bbb-ccc-ddd",
+    "/og-bbb-ccc-ddd",
+    "/assets-bbb-ccc-ddd",
+  ])
+    expect(allows(general[1], blocked), blocked).toBe(false);
+  // The parser of Python reads this rule as `Allow: /`.
+  expect(general[1]).not.toContain("Allow: /?");
+  // Every other group names one crawler (with no duplicates) and allows every
+  // path, so X can read a Plop page and its card image.
+  for (const [, rules] of groups) expect(rules).toEqual(["Allow: /"]);
+  const names = groups.map(([name]) => name);
+  expect(new Set(names).size).toBe(names.length);
+  expect(names).toEqual(
+    expect.arrayContaining([
+      "Twitterbot",
+      "facebookexternalhit",
+      "ChatGPT-User",
+      "Claude-User",
+      "Perplexity-User",
+    ]),
+  );
+  // Search engines and training crawlers have no group, so they read "*".
+  for (const crawler of [
+    "Googlebot",
+    "bingbot",
+    "GPTBot",
+    "ClaudeBot",
+    "PerplexityBot",
+  ])
+    expect(names).not.toContain(crawler);
+});
+
+test("a request over http moves to the https address", async () => {
+  const site = {
+    ...env,
+    APP_ORIGIN: "https://ploplet.xyz",
+    PREVIEW_ORIGIN: "https://preview.ploplet.xyz",
+  };
+  const page = await route(
+    new Request("http://ploplet.xyz/a-b-c-d?from=x"),
+    site,
+  );
+  expect(page.status).toBe(301);
+  expect(page.headers.get("Location")).toBe(
+    "https://ploplet.xyz/a-b-c-d?from=x",
+  );
+  const head = await route(
+    new Request("http://ploplet.xyz/a-b-c-d", { method: "HEAD" }),
+    site,
+  );
+  expect(head.status).toBe(301);
+  expect(head.headers.get("Location")).toBe("https://ploplet.xyz/a-b-c-d");
+  // An API call keeps its method and its body.
+  const call = await route(
+    new Request("http://ploplet.xyz/v1/publish", { method: "POST" }),
+    site,
+  );
+  expect(call.status).toBe(308);
+  expect(call.headers.get("Location")).toBe("https://ploplet.xyz/v1/publish");
+  // Preview origin also upgrades to https, while unknown hosts get 404.
+  const preview = await route(
+    new Request("http://preview.ploplet.xyz/v/a-b-c-d/1/index.html"),
+    site,
+  );
+  expect(preview.status).toBe(301);
+  expect(preview.headers.get("Location")).toBe(
+    "https://preview.ploplet.xyz/v/a-b-c-d/1/index.html",
+  );
+  const unknown = await route(
+    new Request("http://other.example/a-b-c-d"),
+    site,
+  );
+  expect(unknown.status).toBe(404);
 });
 
 test("one concise skill serves every discovery path", async () => {

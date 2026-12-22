@@ -89,6 +89,9 @@ export function viewer(
       ? `${title} · Ploplet`
       : "An unlisted Plop · Ploplet",
     socialImage: `${url}/og.png?v=${version}`,
+    // The page as text is the entry file, so an agent reads the Plop and
+    // not the skill.
+    alternate: path + ".md",
     frames: env.PREVIEW_ORIGIN,
     connect: env.APP_ORIGIN.replace(/^http/, "ws"),
     standaloneStyle: style,

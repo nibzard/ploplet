@@ -2,6 +2,19 @@
 
 This file lists the notable changes to the `ploplet` command line and the hosted service. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- `robots.txt` opens every page to the crawlers that make a link preview (X, Facebook, LinkedIn, Slack, Discord, Telegram, Pinterest, Microsoft and Google Messages). It also opens every page to the AI agents that open a link for a person (ChatGPT, Claude, Perplexity, Mistral, Google, Meta AI and DuckDuckGo). Each crawler has a group with `Allow: /`, so a Plop can have a card on X.
+- Search engines and the crawlers that train models read the last group, as before. That group now also allows the card image, the site assets, the API, the package archives, `/mcp`, `/health` and the home page with a query.
+- The Markdown link in the head of a Plop page points to its `.md` view. An agent that follows the link reads the Plop and not the skill.
+
+### Fixed
+
+- A request over `http://` moves to the `https://` address with 301, or with 308 when it has a body. Before, the Worker returned 404.
+- Each page has a `description` tag.
+
 ## [0.0.7] - 2026-12-22
 
 ### Added

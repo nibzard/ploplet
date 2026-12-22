@@ -730,6 +730,13 @@ test("OG images render PNGs with mascot and explicit title, cached in R2", async
   );
   expect(viewerHtml).toContain("?download=1");
   expect(viewerHtml).toContain(`${root}/SKILL.md`);
+  // An agent that follows the Markdown link reads the Plop, not the skill.
+  expect(viewerHtml).toContain(
+    `<link rel="alternate" type="text/markdown" href="${new URL(titled.url).pathname}.md">`,
+  );
+  expect(viewerHtml).toContain(
+    '<meta name="description" content="Open this shared file in your browser. Anyone with the full link can read it.">',
+  );
   const ogRes = await SELF.fetch(titled.url + "/og.png");
   expect(ogRes.status).toBe(200);
   expect(ogRes.headers.get("Content-Type")).toBe("image/png");

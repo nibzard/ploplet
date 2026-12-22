@@ -179,6 +179,9 @@ export type PageOptions = {
   socialTitle?: string;
   socialImage?: string;
   standaloneStyle?: string;
+  /** The page as Markdown. The skill is the default, because the home page
+   * returns the skill to a request for Markdown. */
+  alternate?: string;
   /** Page-specific CSS, added after the shared CSS. */
   style?: string;
   /** Document title. The product name is appended. */
@@ -203,6 +206,11 @@ export function page(brand: Brand, options: PageOptions) {
     script = "",
   } = options;
   const nonce = crypto.randomUUID();
+  // Search engines and agents read the description from the usual tag.
+  // Link previews read the Open Graph tag.
+  const description = options.socialTitle
+    ? "Open this shared file in your browser. Anyone with the full link can read it."
+    : "Share a file from your agent with a single link.";
   const family_ = family
     .map(
       (p) =>
@@ -216,12 +224,12 @@ export function page(brand: Brand, options: PageOptions) {
 <meta name="referrer" content="no-referrer">
 <meta property="og:title" content="${escape(options.socialTitle ?? title ?? "Ploplet · One file. One live link.")}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Ploplet">
-<meta property="og:description" content="${options.socialTitle ? "Open this shared file in your browser. Anyone with the full link can read it." : "Share a file from your agent with a single link."}">
+<meta name="description" content="${description}"><meta property="og:description" content="${description}">
 ${options.socialImage ? `<meta property="og:image" content="${escape(options.socialImage)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${escape(options.socialImage)}">` : `<meta name="twitter:card" content="summary">`}
 <meta name="theme-color" content="#0E0D0C">
 <script nonce="${nonce}">${themeScript}</script><link rel="icon" href="/mark.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/newsreader-display.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="alternate" type="text/markdown" href="/SKILL.md"><style>${palette(brand.accent)}${options.standaloneStyle ?? css + (options.style ?? "")}</style></head>
+<link rel="alternate" type="text/markdown" href="${escape(options.alternate ?? "/SKILL.md")}"><style>${palette(brand.accent)}${options.standaloneStyle ?? css + (options.style ?? "")}</style></head>
 <body>${options.standaloneStyle ? body : header + "<main>" + body + "</main>" + footer}
 <script nonce="${nonce}">${copyScript}${script}</script></body></html>`;
   return new Response(html, {

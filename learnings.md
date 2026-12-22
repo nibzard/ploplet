@@ -347,3 +347,33 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
 - `urllib.robotparser` in Python 3.12.3 reports that `Allow: /$` does not
   match `/`. The rules of Google say that it matches only the root. Do
   not trust that parser for a rule that ends in `$`.
+- The first bullet describes the rules before the change of the same day.
+  The next entry has the change.
+
+## 2026-12-22 robots.txt for agents
+
+- One group for each crawler that must read a Plop, and the group for `*`
+  last. Google uses the group with the most specific name. Python uses the
+  first group that matches. Both orders of parser are safe with this
+  design. See the [social cards note](notes/social-cards.md).
+- The query string is part of the text that Google compares with a rule.
+  `Allow: /$` does not allow `/?utm_source=x`. `Allow: /?*` adds it.
+- `Allow: /?` opens every Plop in `urllib.robotparser`, because the parser
+  drops the empty query and keeps `Allow: /`. Check each new rule with that
+  parser and with a matcher that follows the rules of Google.
+- A prefix rule for one address can also start a Plop link. `Allow: /og`
+  allows the Plop `/og-bbb-ccc-ddd`. Write `Allow: /mcp$` for one address.
+- A request over plain `http://` got the JSON 404, because the Worker
+  compares the origin with `APP_ORIGIN`. Cloudflare then served its
+  Content Signals Policy text in place of the 404 for `/robots.txt`. The
+  Worker now redirects the request to `https://`.
+- `page()` adds `<link rel="alternate" type="text/markdown" href="/SKILL.md">`
+  to each page. A Plop page must pass `alternate`, or an agent that follows
+  the link reads the skill and not the Plop.
+- OpenAI, Perplexity and Meta write that they keep `robots.txt` for up to
+  24 hours. For X, a report of other developers says the same. A new rule
+  reaches these crawlers on the next day at the earliest.
+- A crawler that ignores `robots.txt` needs no group, but a wrong token
+  does no harm. OpenAI, Perplexity, Meta and Google write that their
+  fetchers for a user's request ignore the rules. Anthropic writes that
+  all its crawlers honor them, so `Claude-User` needs its group.

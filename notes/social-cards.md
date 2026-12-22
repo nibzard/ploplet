@@ -4,7 +4,9 @@ Researched 2026-12-22.
 
 ## Result
 
-X shows no card for a Plop link, because `robots.txt` denies the page and the image to the X crawler. The page tags and the card image are correct. [routes.ts](../src/routes.ts) holds the rules.
+X showed no card for a Plop link, because `robots.txt` denied the page and the image to the X crawler. The page tags and the card image are correct. [routes.ts](../src/routes.ts) holds the rules.
+
+The rules changed on the same day. After a deployment, each crawler that makes a link preview, or opens a link for a person, has a group with `Allow: /`. Search engines and the crawlers that train models read the last group, as before. See [Change of 2026-12-22](#change-of-2026-12-22).
 
 ## The case that was checked
 
@@ -23,8 +25,8 @@ Verified:
 - The Plop is 9 minutes newer than the deployment, so an old deployment is not the cause.
 - The HTML page has the correct tags: `og:image`, `twitter:image` and `twitter:card` = `summary_large_image`. The image is a PNG of 1200 × 630 pixels.
 - The Worker renders a card image on the first request and stores it in R2. The object for this Plop has an upload time of 18:41:11, which is the first test request. Thus no crawler requested the card image in the 26 minutes after the post.
-- `robots.txt` has one group, `User-agent: *`. It lists the allowed paths, then `Disallow: /`. No `Allow` rule matches a viewer link or its `og.png`. A crawler that honors the file may not fetch either path.
-- The Cloudflare bot settings of the zone are off: `fight_mode`, `ai_bots_protection` and `crawler_protection` are all disabled. `cf bot-management get -z <zone>` shows them. Cloudflare also does not manage `robots.txt` for this zone.
+- At that time, `robots.txt` had one group, `User-agent: *`. The group listed the allowed paths, then `Disallow: /`. No `Allow` rule matched a viewer link or its `og.png`. A crawler that honors the file could not fetch either path.
+- The Cloudflare bot settings of the zone are off: `fight_mode`, `ai_bots_protection` and `crawler_protection` are all disabled. `cf bot-management get -z <zone>` shows them. Cloudflare adds no rules to the file of this zone. When the Worker answered 404 for `/robots.txt` (a request over `http://`, or a request to the preview host), Cloudflare served its Content Signals Policy text. That text has comments and no rules.
 
 Reported by other developers, not confirmed in the X documentation, because `docs.x.com` returned an error:
 
@@ -33,33 +35,81 @@ Reported by other developers, not confirmed in the X documentation, because `doc
 
 ## Consequences
 
-- Every Plop link has no card on X, until the rules change. The home page is allowed, so it can have a card.
-- The same rules apply to each platform that honors `robots.txt`. This is not tested for other platforms.
-- A link that X has already seen may stay without a card. Test a change with a new Plop link, and allow up to 24 hours for the `robots.txt` cache.
+- Before the change, each Plop link had no card on X. The home page was allowed, so it can have a card.
+- The same rules apply to each platform that honors `robots.txt`.
+- A link that X has already seen can stay without a card. Test a change with a new Plop link, and allow up to 24 hours for the `robots.txt` cache of X.
 - A Plop without a title gets the card text "An unlisted Plop". Publish with `--title` to get a real title on the card.
 
-## Proposed change, not made
+## Change of 2026-12-22
 
-Add a second group for the crawlers that make previews. Allow the viewer links for that group. Keep the group for `*` unchanged, so search engines stay out and the FAQ keeps its promise.
+One group for each crawler, then the group for `*` last. [routes.ts](../src/routes.ts) holds the lists `previews` and `agents`.
 
-```
-User-agent: Twitterbot
-Allow: /*-*-*-*
-Disallow: /
-```
+| Crawler | Used for | `robots.txt` | Source |
+| --- | --- | --- | --- |
+| `Twitterbot` | Card on X | Honors, by a report of developers | X developer community |
+| `facebookexternalhit` | Previews on Facebook, Instagram and Messenger | Honors, but can bypass the rules for security checks | Meta |
+| `meta-externalfetcher` | Fetches a link that a person gives to Meta AI | Can bypass the rules | Meta |
+| `ChatGPT-User` | Opens a link for a person in ChatGPT | Rules "may not apply" | OpenAI |
+| `Claude-User` | Opens a link for a person in Claude | Honors | Anthropic |
+| `Claude-Agent` | Hosted browser of Anthropic | The article speaks of "allowing or disallowing" the traffic | Anthropic |
+| `Perplexity-User` | Opens a link for a person in Perplexity | Ignores, as a rule | Perplexity |
+| `MistralAI-User` | Opens a link for a person in Vibe | Honors | Mistral |
+| `Google-Agent` | Agents on Google infrastructure | Ignores, in general | Google |
+| `Google-GeminiNotebook` | Reads a source that a person adds | Ignores, in general | Google |
+| `Google-Lens` | Reads a link that a person submits to Lens | Ignores, in general | Google |
+| `GoogleMessages` | Previews in Google Messages | Ignores, in general | Google |
+| `DuckAssistBot` | AI answers of DuckDuckGo | Honors, 72 hours after a change | DuckDuckGo |
 
-- `/*-*-*-*` matches a path with three hyphens. A viewer link has four names. The other match is an upload path with an id. A `GET` on that path returns an error.
-- The pattern also matches `/<slug>.json` and `/<slug>.md`. These views return the text of the entry file. Add longer `Disallow` rules for them, if that matters.
-- The test in [discovery.workers.test.ts](../test/discovery.workers.test.ts) expects `User-agent: *` on the first line and `Disallow: /` on the last line. Put the new group between them.
-- Add more user agents to the group when a platform needs them, for example `facebookexternalhit`, `Slackbot-LinkExpanding` and `Discordbot`. Confirm first that the platform honors `robots.txt`.
+Not confirmed by the platform, and in the list `previews`: `LinkedInBot`, `Slackbot-LinkExpanding`, `Slack-ImgProxy`, `Discordbot`, `TelegramBot`, `Pinterestbot`, `BingPreview`, `MicrosoftPreview`. A wrong token in `robots.txt` has no effect, so the risk is small.
+
+These crawlers have no group, so they read the group for `*`: search engines (`Googlebot`, `bingbot`, `Applebot`, `Claude-SearchBot`, `PerplexityBot`, `OAI-SearchBot`, `MistralAI-Index`, `meta-webindexer`), crawlers that train models (`GPTBot`, `ClaudeBot`, `MistralAI-Training`, `meta-externalagent`) and the control token for training at Google (`Google-Extended`).
+
+Reasons for each part of the design:
+
+- `Allow: /` and not `Allow: /*-*-*-*`. Each parser reads `Allow: /` in the same way. A wildcard pattern depends on the parser. The crawler can then also read the `.md` and `.json` views of a Plop. These views show the text of the entry file to anybody who has the link. The crawler has the link because a person shared it.
+- One group for each crawler. The parser of Python gives a group with many `User-agent` lines only to the last name. Google merges the groups with the same name, and uses the group with the most specific name. Python uses the first group that applies. Both work when each name has its own group, and `*` is last.
+- The last group allows more paths: `/?*`, `/og.png`, `/assets/`, `/mark.svg`, `/v1/`, `/ploplet`, `/mcp$` and `/health$`. Google compares the query string with the rule, so `/$` alone denies `/?utm_source=x`.
+- `Allow: /?*` and not `Allow: /?`. The parser of Python drops the empty query and reads `Allow: /?` as `Allow: /`. That opens every Plop for a tool that uses that parser.
+- `Allow: /mcp$` and not `Allow: /mcp`. The prefix also allows a Plop such as `/mcp-bbb-ccc-ddd`. A parser that reads `$` as a literal character denies the address. That is safe.
+
+Checks:
+
+- The test in [discovery.workers.test.ts](../test/discovery.workers.test.ts) reads the groups. It fails when a rule of the last group allows a path that starts a viewer link.
+- A scratch check read the new file with `urllib.robotparser` of Python 3.12.3 and with a matcher that follows the rules of Google. It used 18 named user agents, 15 other user agents and 47 paths: 3102 checks, 0 problems. The new file has 1037 bytes and 22 groups. The old file failed 1782 of the same checks.
+
+## Other findings of the same day
+
+- A request over `http://` got the JSON 404, because the Worker compares the origin with `APP_ORIGIN`. The Worker now answers with a redirect to `https://` for known origins: 301 for `GET` and `HEAD`, 308 for other methods.
+- No page had a `description` tag. The page shell now sets it.
+- The page shell adds `<link rel="alternate" type="text/markdown" href="/SKILL.md">` to each page. A Plop page now points the link to its own `.md` view. An agent that follows the link reads the Plop and not the skill.
+- `www.ploplet.xyz` has no DNS record, so that address does not open the site. Not changed.
+- The home page has the title "Ploplet" and no other words. Not changed.
+- The Plop page answered the X crawler in 125 ms, and the card image in 190 ms. A first render of a card takes less than 200 ms in the local test.
 
 ## Sources
 
+All sources were read on 2026-12-22.
+
 - X developer community, "Twitter card image not working due to robots blocking", 2022-11-02: <https://devcommunity.x.com/t/twitter-card-image-not-working-due-to-robots-blocking/179418>
-- Google, "How Google interprets the robots.txt specification", updated 2025-09-24: <https://developers.google.com/search/docs/crawling-indexing/robots/robots_txt>. It states that `/$` matches only the root, so the home page stays allowed.
+- Google, "How Google interprets the robots.txt specification": <https://developers.google.com/search/docs/crawling-indexing/robots/robots_txt>. It states that `/$` matches only the root, and that the query string is part of the compared text.
+- Google, "Google's user triggered fetchers": <https://developers.google.com/search/docs/crawling-indexing/google-user-triggered-fetchers>. "Because the fetch was requested by a user, these fetchers generally ignore robots.txt rules."
+- Google, "Overview of Google common crawlers": <https://developers.google.com/search/docs/crawling-indexing/google-common-crawlers>
+- OpenAI, "Bots": <https://developers.openai.com/api/docs/bots>. It names four tokens only: `OAI-SearchBot`, `OAI-AdsBot`, `GPTBot`, `ChatGPT-User`. A change to `robots.txt` takes about 24 hours.
+- Anthropic, "Does Anthropic crawl data from the web and how can site owners block the crawler?": <https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler>. The bots honor `robots.txt`.
+- Anthropic, "How do Anthropic hosted browsers identify themselves": <https://support.claude.com/en/articles/18234133-how-do-anthropic-hosted-browsers-identify-themselves-when-they-browse-the-web-on-a-user-s-behalf>. The token is `Claude-Agent`.
+- Perplexity, "Perplexity crawlers": <https://docs.perplexity.ai/guides/bots>. `Perplexity-User` "generally ignores robots.txt rules". A change takes up to 24 hours.
+- Mistral, "Robots": <https://docs.mistral.ai/robots>. `MistralAI-User` does the requests of a person in Vibe.
+- Meta, "Meta web crawlers": <https://developers.facebook.com/docs/sharing/webmasters/web-crawlers/>. "Crawlers may cache the contents of `robots.txt` for up to 24 hours."
+- DuckDuckGo, "DuckAssistBot": <https://duckduckgo.com/duckassistbot.html>. A change takes effect after 72 hours.
+- Cloudflare, "robots.txt setting": <https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt>. A domain without its own `robots.txt` gets the Content Signals Policy text.
+- Roe AI, "Browser Agents: User Agents, CAPTCHAs and Blocking" (a guide of a vendor, not a primary source): <https://www.roe-ai.com/guides/browser-agents>
 
 ## Open questions
 
-- Does X show a card after the rules change? Test with a new Plop link, after the `robots.txt` cache of X expires.
-- Which platforms that honor `robots.txt` must show a card? Each one needs its user agent in the new group.
-- Does the X crawler read the wildcard pattern `/*-*-*-*` in the same way as Google? The community report describes one case where the two parsers disagree.
+- Does X show a card after the deployment? Test with a new Plop link, at least 24 hours after the deployment.
+- Does X open a link without a scheme as `http://`? No source was found. The redirect makes the question less important.
+- Which user agent does Grok of xAI use? No documentation was found.
+- Which platforms honor `robots.txt`? Each one that honors it needs its token in the list, or it cannot show a card.
+- Must an agent that honors `robots.txt` and is not in the lists read a Plop? Today it cannot. The other design allows all crawlers and names the ones that stay out. Then a small search engine that is not on that list can index a Plop. The owner must decide.
+- Must `www.ploplet.xyz` open the site? That needs a DNS record, a custom domain in `wrangler.toml` and a redirect in the Worker.
+- Must the home page have a longer title, for example "Ploplet · One file. One live link."?
