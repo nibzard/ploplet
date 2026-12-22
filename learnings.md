@@ -313,3 +313,17 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
   path entry. Bind a preview server to the Tailscale IP instead.
 - `agent-browser` needs `--args "--no-sandbox"` here, and an absolute
   path for `screenshot`.
+
+## 2026-12-22 release and deploy
+
+- `npm run deploy` does not apply D1 migrations. Run
+  `npm run migrate:prod` first, as `docs/operations.md` says. The
+  redesign deploy skipped it, and every Plop file returned 500 for
+  about 10 minutes until `0004` and `0005` ran.
+- npm trusted publishers made after 2026-09-03 allow only
+  `npm stage publish` by default. A direct `npm publish` then fails
+  with `403 OIDC permission denied`. Tick **npm publish** as well.
+- npm accepts `--provenance` only from a public GitHub repository.
+  A private mirror fails with `422 ... visibility: "private"`.
+- Glass over unknown content needs about 86% opacity to keep text
+  readable. The viewer dock uses it; the site glass stays clearer.

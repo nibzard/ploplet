@@ -1,6 +1,6 @@
 # Ploplet redesign exploration
 
-Date: 2026-12-22. Status: Night direction chosen and built. Not yet committed or deployed.
+Date: 2026-12-22. Status: Night direction built and deployed to ploplet.xyz on 2026-12-22.
 
 ## Sources
 
