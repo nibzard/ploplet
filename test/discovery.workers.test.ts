@@ -131,9 +131,16 @@ test("one concise skill serves every discovery path", async () => {
   for (const part of [
     "--dry-run",
     "--update <link>",
+    "--extend",
+    "--retry-key",
     "keeps the old expiry",
     "--json",
     "--entry <path>",
+    "PLOPLET_HOME",
+    "npm_config_cache",
+    "PLOPLET_WRITE_TOKEN",
+    "export <link>",
+    "Markdown",
     `npx -y ploplet@${cli.version} extend <link>`,
     `${limits.max_days} days`,
     `npx -y ploplet@${cli.version} delete <link>`,
@@ -145,6 +152,11 @@ test("one concise skill serves every discovery path", async () => {
     `${limits.version_bytes / 1048576} MiB`,
   ])
     expect(skill).toContain(part);
+  // The skill includes the exact SHA-256 of the fallback package archive.
+  const tgz = await get(`/ploplet-${cli.version}.tgz`);
+  expect(tgz.status).toBe(200);
+  const tgzDigest = await sha256(new Uint8Array(await tgz.arrayBuffer()));
+  expect(skill).toContain(tgzDigest);
   // The HTTP details stay out of the skill.
   for (const part of ["/v1/publish", "write_token", "retry_key"])
     expect(skill).not.toContain(part);

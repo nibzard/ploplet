@@ -2021,3 +2021,124 @@ test("files with names of keys or passwords need --include-sensitive", async () 
   });
   expect((await site.run([plain])).code).toBe(0);
 });
+
+test("dry-run with --json prints structured file and audience metadata", async () => {
+  const site = await setup();
+  const report = await site.folder({
+    "index.html": "<h1>Hello</h1>",
+    "notes.txt": "Details",
+  });
+  const res = await site.run([report, "--dry-run", "--json"]);
+  expect(res.code, res.err).toBe(0);
+  expect(site.calls).toEqual([]);
+  const parsed = JSON.parse(res.out);
+  expect(parsed).toMatchObject({
+    dry_run: true,
+    server: site.root,
+    action: "publish",
+    entry: "index.html",
+    visibility: "unlisted",
+    file_count: 2,
+    total_bytes: 21,
+    mode: "inline",
+  });
+  expect(parsed.files).toEqual([
+    {
+      path: "index.html",
+      size: 14,
+      sha256: sha256(bytes("<h1>Hello</h1>")),
+      transport: "inline",
+      sensitive: false,
+    },
+    {
+      path: "notes.txt",
+      size: 7,
+      sha256: sha256(bytes("Details")),
+      transport: "inline",
+      sensitive: false,
+    },
+  ]);
+
+  // Sensitive files still emit JSON and exit non-zero without --include-sensitive.
+  const risky = await site.folder({
+    "index.html": "Hi",
+    "key.pem": "secret",
+  });
+  const blocked = await site.run([risky, "--dry-run", "--json"]);
+  expect(blocked.code).toBe(1);
+  const blockedData = JSON.parse(blocked.out);
+  expect(blockedData.files.find((f: Data) => f.path === "key.pem")).toMatchObject({
+    sensitive: true,
+  });
+});
+
+test("--update --extend updates and extends the expiry in one command", async () => {
+  const site = await setup();
+  const report = await site.folder({ "index.html": "v1" });
+  const url = (await site.run([report])).out.trim();
+  const id = await site.idOf(url);
+  // Move expiry back so extend produces a strictly later expiry.
+  const plop = site.plops.get(id)!;
+  const earlier = Date.now() + 12 * 3600000;
+  plop.expires = earlier;
+  const v2 = await site.folder({ "index.html": "v2" });
+  const res = await site.run([v2, "--update", url, "--extend", "--json"]);
+  expect(res.code, res.err).toBe(0);
+  const out = JSON.parse(res.out);
+  expect(out.version).toBe(2);
+  expect(Date.parse(out.expires_at)).toBeGreaterThan(earlier);
+  expect(out.max_expires_at).toBeTruthy();
+  expect(res.err).toContain("Updated, verified and extended");
+  // --extend without --update is a usage error.
+  const bad = await site.run([v2, "--extend"]);
+  expect(bad.code).toBe(1);
+  expect(bad.err).toContain("--extend works with --update.");
+});
+
+test("--retry-key safely replays an interrupted publish without duplicating", async () => {
+  const site = await setup();
+  const report = await site.folder({ "index.html": "Retry me" });
+  const key = "11111111-2222-4333-8444-555555555555";
+  const first = await site.run([report, "--retry-key", key]);
+  expect(first.code, first.err).toBe(0);
+  const second = await site.run([report, "--retry-key", key]);
+  expect(second.code, second.err).toBe(0);
+  expect(second.out.trim()).toBe(first.out.trim());
+  expect(site.plops.size).toBe(1);
+  const invalid = await site.run([report, "--retry-key", "too-short"]);
+  expect(invalid.code).toBe(1);
+  expect(invalid.err).toContain("--retry-key needs 32 to 128");
+});
+
+test("export and PLOPLET_WRITE_TOKEN allow update, extend and delete from another machine", async () => {
+  const site = await setup();
+  const report = await site.folder({ "index.html": "Origin machine" });
+  const url = (await site.run([report])).out.trim();
+  const id = await site.idOf(url);
+  const exported = await site.run(["export", url]);
+  expect(exported.code, exported.err).toBe(0);
+  expect(exported.err).toContain("keep this write token private");
+  const token = exported.out.trim();
+  expect(token).toMatch(/^plp_w_/);
+
+  // Fresh machine with empty PLOPLET_HOME updates, extends, and deletes via PLOPLET_WRITE_TOKEN.
+  const otherHome = join(site.work, "other-machine-home");
+  const v2 = await site.folder({ "index.html": "Ephemeral machine" });
+  const env = { PLOPLET_HOME: otherHome, PLOPLET_WRITE_TOKEN: token };
+  const updated = await site.run([v2, "--update", url, "--json"], env);
+  expect(updated.code, updated.err).toBe(0);
+  expect(JSON.parse(updated.out)).toMatchObject({ id, url, version: 2 });
+
+  site.plops.get(id)!.expires = Date.now() + 10 * 3600000;
+  const extended = await site.run(["extend", url, "--json"], env);
+  expect(extended.code, extended.err).toBe(0);
+  expect(JSON.parse(extended.out).id).toBe(id);
+
+  const deleted = await site.run(["delete", url, "--json"], env);
+  expect(deleted.code, deleted.err).toBe(0);
+  expect(JSON.parse(deleted.out)).toMatchObject({
+    status: "deleted",
+    id,
+    url,
+  });
+});

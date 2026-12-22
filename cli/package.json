@@ -1,6 +1,6 @@
 {
   "name": "ploplet",
-  "version": "0.0.6",
+  "version": "0.0.7",
   "description": "Publish a file or folder to an unlisted live link, then verify the stored files.",
   "license": "MIT",
   "homepage": "https://ploplet.xyz",

@@ -15,9 +15,10 @@ import {
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 
-const usage = `Usage: ploplet <file-or-folder> [--title <text>] [--update <link>] [--entry <path>] [--json] [--dry-run] [--include-sensitive]
+const usage = `Usage: ploplet <file-or-folder> [--title <text>] [--update <link>] [--extend] [--entry <path>] [--retry-key <key>] [--json] [--dry-run] [--include-sensitive]
        ploplet extend <link> [--json]
        ploplet delete <link> [--json]
+       ploplet export <link> [--json]
        ploplet list [--json]
 
 Publish a file or folder to an unlisted link. The command then checks
@@ -25,11 +26,18 @@ that the server stores the same files, sizes and SHA-256 digests.
 Standard output holds only the link.
   --title <text>   Give the Plop a title. Default: the entry file name.
   --update <link>  Add a version to a Plop that this machine published.
-                   The version keeps the expiry of the Plop. The link,
-                   its four names or the id from \`list\` all work.
+                   The version keeps the expiry of the Plop unless
+                   --extend is also given. The link, its four names or
+                   the id from \`list\` all work.
+  --extend         With --update, also set the expiry to 72 hours from
+                   now, up to 30 days after the first publish.
   --entry <path>   The file that the link opens. Default: index.html,
                    the only Markdown file, or the only file.
-  --json           Print id, url, version and expires_at as JSON.
+  --retry-key <key>
+                   Reuse a private key (32-128 chars, e.g. a UUID) to
+                   safely retry an interrupted publish without creating
+                   a duplicate Plop.
+  --json           Print structured JSON instead of plain text.
   --dry-run        List the files to publish. Send nothing and save nothing.
   --include-sensitive
                    Send files whose names suggest keys or passwords, for
@@ -38,17 +46,22 @@ Standard output holds only the link.
   extend <link>    Set the expiry to 72 hours from now, up to 30 days
                    after the first publish.
   delete <link>    Delete every version and file of the Plop now.
+  export <link>    Print the private write token for a saved Plop so
+                   another machine can update it via PLOPLET_WRITE_TOKEN.
   list             Show the Plops that this machine can update.
   --version        Show the Ploplet version.
 
 Environment:
-  PLOPLET_URL    The server. Default: https://ploplet.xyz
-  PLOPLET_HOME   The directory for update credentials.
-                 Default: ~/.ploplet/<server host>`;
+  PLOPLET_URL          The server. Default: https://ploplet.xyz
+  PLOPLET_HOME         The directory for update credentials.
+                       Default: ~/.ploplet/<server host>
+  PLOPLET_WRITE_TOKEN  Private write token for --update, extend or delete
+                       when this machine has no saved credentials.`;
 
 const limits = { files: 100, bytes: 20 * 1024 * 1024, inline: 30720 };
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const slugPattern = /^[a-z]{3,6}(?:-[a-z]{3,6}){3}$/;
+const retryKeyPattern = /^[a-zA-Z0-9_-]{32,128}$/;
 const media = /\.(png|jpe?g|gif|webp|avif|pdf|mp4|webm)$/i;
 // Names that often hold keys, passwords or private data. Anyone with the
 // link can read a published file, so the command asks for an option first.
@@ -123,24 +136,31 @@ async function main() {
     update: ref,
     target,
     dryRun,
+    extendAfter,
+    retryKey,
     title,
     entry: chosen,
     asJson,
     includeSensitive,
   } = parse(args);
   const root = server();
+  const envToken = process.env.PLOPLET_WRITE_TOKEN?.trim() || undefined;
   // Write tokens stay apart for each server.
   const dir =
     process.env.PLOPLET_HOME ||
     join(homedir(), ".ploplet", new URL(root).host.replace(/[^\w.-]/g, "_"));
   if (source === "list") return list(dir, root, asJson);
-  if (source === "extend") return extend(dir, root, target, asJson);
-  if (source === "delete") return destroy(dir, root, target, asJson);
+  if (source === "extend") return extend(dir, root, target, asJson, envToken);
+  if (source === "delete") return destroy(dir, root, target, asJson, envToken);
+  if (source === "export") return exportToken(dir, root, target, asJson);
   if (!source) throw usageError("Give a file or folder to publish.");
-  const update = ref === undefined ? undefined : await resolve(dir, root, ref);
+  const resolved =
+    ref === undefined ? undefined : await loadTarget(dir, root, ref, envToken, true);
+  const update = resolved?.id;
   // An update needs the write token of the first publish. An update
   // response repeats no token, so the saved token stays in the record.
-  const previous = update === undefined ? {} : await saved(dir, update, root);
+  const previous = resolved?.record ?? {};
+  const fromEnv = resolved?.fromEnv ?? false;
   const { found, size } = await collect(source);
   if (!found.length)
     throw Error(
@@ -151,7 +171,16 @@ async function main() {
       `There is no file ${chosen} in ${source}. --entry takes a path inside the folder, for example index.html or docs/report.md.`,
     );
   const entry = chosen ?? entryFile(found);
-  const job = { root, dir, found, update, previous, title, entry: chosen };
+  const job = {
+    root,
+    dir,
+    found,
+    update,
+    previous,
+    title,
+    entry: chosen,
+    retryKey,
+  };
   const files = prepare(found, size > limits.inline);
   const flagged = found.map((f) => f.path).filter(sensitive);
   const guard =
@@ -160,13 +189,24 @@ async function main() {
           `These files may hold keys or passwords: ${flagged.slice(0, 5).join(", ")}${flagged.length > 5 ? ` and ${flagged.length - 5} more` : ""}. Anyone who has the link can read every published file. Leave them out of ${source}, or run again with --include-sensitive if the user asked to share them. The command sent nothing.`,
         )
       : undefined;
-  if (dryRun) return plan({ ...job, size, source, entry, flagged, guard });
+  if (dryRun)
+    return plan({
+      ...job,
+      size,
+      source,
+      entry,
+      flagged,
+      guard,
+      asJson,
+      extendAfter,
+    });
   if (guard) throw guard;
   // The server refuses both, so stop before it makes a Plop.
   if (!entry) throw Error(noEntry);
   // A lost write token costs each later version. Make sure that this
-  // machine can save it before the server makes a Plop.
-  const made = await writable(dir);
+  // machine can save it before the server makes a Plop. When updating with
+  // PLOPLET_WRITE_TOKEN, the caller already holds the token externally.
+  const made = fromEnv ? false : await writable(dir);
   let data;
   try {
     data = await publish(job, files);
@@ -176,26 +216,30 @@ async function main() {
     throw e;
   }
   const location = join(dir, `${data.id}.json`);
-  const record = { ...previous, ...data, verified: false };
+  let record = { ...previous, ...data, verified: false };
   let unsaved;
   // Save before the check. A failed check must not cost the credentials.
-  try {
-    await store(location, record);
-  } catch (e) {
-    unsaved = e;
+  if (!fromEnv) {
+    try {
+      await store(location, record);
+    } catch (e) {
+      unsaved = e;
+    }
   }
   const problem = await verify(data, found);
   // The saved result of the check is what `ploplet list` shows. The
   // credentials are safe at this point, so this save can fail with no loss.
-  if (!problem && !unsaved)
-    await store(location, { ...record, verified: true }).catch((e) =>
+  if (!problem && !unsaved && !fromEnv) {
+    record = { ...record, verified: true };
+    await store(location, record).catch((e) =>
       console.error(
         `This machine cannot save the result of the check: ${detail(e)}. \`ploplet list\` shows this Plop as "check failed".`,
       ),
     );
+  }
   if (problem && !unsaved)
     throw Error(
-      `The server reports version ${data.version} as ready, but the check failed: ${problem}. Update credentials are saved in ${location}. Publish a corrected version with: ${command(root)} ${source} --update ${data.url}`,
+      `The server reports version ${data.version} as ready, but the check failed: ${problem}.${fromEnv ? "" : ` Update credentials are saved in ${location}.`} Publish a corrected version with: ${command(root)} ${source} --update ${data.url}`,
     );
   if (unsaved) {
     // The Plop is live. Its link goes to standard error only, because this
@@ -210,15 +254,64 @@ async function main() {
         : `The server holds version ${data.version}, but the update credentials are not saved on this machine. This machine cannot update the Plop.`,
     );
   }
+  let extended = false;
+  if (update && extendAfter) {
+    const { response, data: ext } = await requestExtend(
+      root,
+      data.id,
+      previous.write_token,
+    );
+    if (
+      response?.ok &&
+      ext.status === "ready" &&
+      ext.id === data.id &&
+      typeof ext.expires_at === "string"
+    ) {
+      data = {
+        ...data,
+        expires_at: ext.expires_at,
+        ...(ext.max_expires_at ? { max_expires_at: ext.max_expires_at } : {}),
+      };
+      extended = true;
+      if (!fromEnv)
+        await store(location, {
+          ...record,
+          expires_at: ext.expires_at,
+        }).catch(() => {});
+    } else if (
+      ext.code === "max_lifetime" &&
+      typeof ext.expires_at === "string"
+    ) {
+      data = {
+        ...data,
+        expires_at: ext.expires_at,
+        ...(ext.max_expires_at ? { max_expires_at: ext.max_expires_at } : {}),
+      };
+      if (!fromEnv)
+        await store(location, {
+          ...record,
+          expires_at: ext.expires_at,
+        }).catch(() => {});
+      console.error(
+        `Note: ${data.url} already expires at ${formatExpiry(ext.expires_at)} (latest possible expiry).`,
+      );
+    } else {
+      console.error(
+        `Warning: version ${data.version} is live, but extending the expiry failed: ${reason(ext, response?.status, root)}`,
+      );
+    }
+  }
   const expires = formatExpiry(data.expires_at);
   const expiry = expires ? ` · Expires ${expires}` : "";
-  const action = update ? "Updated" : "Published";
-  console.error(
-    `✓ ${action} and verified · ${count(found.length, "file")}${expiry}\n`,
-  );
+  const action = update
+    ? extended
+      ? "Updated, verified and extended"
+      : "Updated and verified"
+    : "Published and verified";
+  console.error(`✓ ${action} · ${count(found.length, "file")}${expiry}\n`);
   // An update keeps the expiry, so a late update can have little time.
   const left = Date.parse(data.expires_at) - Date.now();
-  if (update && left < 24 * 3600000)
+  if (update && !extendAfter && left < 24 * 3600000)
     console.error(
       `The Plop expires in ${count(Math.max(1, Math.round(left / 3600000)), "hour")}. To keep it 72 hours from now, run: ${command(root)} extend ${data.url}\n`,
     );
@@ -262,11 +355,130 @@ async function resolve(dir, root, ref) {
 const badReference = (ref) =>
   `Give the link of the Plop, for example https://ploplet.xyz/rayuka-kinato-sunaki-oneko, its four names, or its id from \`ploplet list\`. This is none of them: ${ref}`;
 
-/** Deletes a saved Plop on the server, then the saved record. */
-async function destroy(dir, root, ref, asJson) {
-  if (!ref) throw usageError("Give the link of the Plop to delete.");
+/** Extracts a slug from a link or four-word name for `root`, or undefined. */
+function slugOf(root, ref) {
+  let slug = ref;
+  const from = origin(ref);
+  if (from) {
+    if (from !== origin(root))
+      throw Error(
+        `The link ${ref} is on ${from}, but this command talks to ${root}. To use that link, set PLOPLET_URL to ${from}.`,
+      );
+    slug = new URL(ref).pathname.slice(1).replace(/\.(?:json|md)$/, "");
+  }
+  return slugPattern.test(slug) ? slug : undefined;
+}
+
+/**
+ * Loads the id and credentials for a Plop reference. Prefers saved local
+ * credentials; falls back to PLOPLET_WRITE_TOKEN (fetching `<link>.json`
+ * when a link/slug is given so updates know the current version).
+ */
+async function loadTarget(dir, root, ref, envToken, needVersion) {
+  if (!envToken) {
+    const id = await resolve(dir, root, ref);
+    return { id, record: await saved(dir, id, root), fromEnv: false };
+  }
+  // If a valid local record already exists for this ref, keep using it
+  // (but allow PLOPLET_WRITE_TOKEN to supply credentials when none is saved).
+  try {
+    const id = await resolve(dir, root, ref);
+    return { id, record: await saved(dir, id, root), fromEnv: false };
+  } catch (localErr) {
+    // Only fall back when the local record is missing; surface wrong-server
+    // or bad-reference errors immediately.
+    if (localErr.usage || /talks to /.test(localErr.message)) throw localErr;
+  }
+  if (idPattern.test(ref)) {
+    if (needVersion)
+      throw Error(
+        `With PLOPLET_WRITE_TOKEN and no saved record, pass the Plop link (not just its id ${ref}) so this command can read the current version.`,
+      );
+    return {
+      id: ref,
+      record: { url: undefined, write_token: envToken },
+      fromEnv: true,
+    };
+  }
+  const slug = slugOf(root, ref);
+  if (!slug) throw usageError(badReference(ref));
+  const url = `${root}/${slug}`;
+  const get = () =>
+    fetch(`${url}.json`, {
+      redirect: "error",
+      headers: { Accept: "application/json" },
+    });
+  const response = await get()
+    .catch(get)
+    .catch(() => undefined);
+  const meta = await answer(response);
+  if (
+    !response?.ok ||
+    !idPattern.test(meta.id ?? "") ||
+    !Number.isInteger(meta.version)
+  )
+    throw Error(
+      `Could not read ${url}.json to resolve the Plop: ${reason(meta, response?.status, root)}`,
+    );
+  return {
+    id: meta.id,
+    record: {
+      url,
+      write_token: envToken,
+      version: meta.version,
+      title: typeof meta.title === "string" ? meta.title : undefined,
+      expires_at:
+        typeof meta.expires_at === "string" ? meta.expires_at : undefined,
+    },
+    fromEnv: true,
+  };
+}
+
+/** Prints the private write token for a saved Plop. */
+async function exportToken(dir, root, ref, asJson) {
+  if (!ref) throw usageError("Give the link of the Plop to export.");
   const id = await resolve(dir, root, ref);
-  const previous = await saved(dir, id, root);
+  const record = await saved(dir, id, root);
+  console.error(
+    "Warning: keep this write token private. Anyone with it can update, extend or delete this Plop. Use it on another machine via PLOPLET_WRITE_TOKEN.",
+  );
+  if (asJson)
+    return json({
+      id,
+      url: record.url,
+      write_token: record.write_token,
+      version: record.version,
+      expires_at: record.expires_at,
+    });
+  console.log(record.write_token);
+}
+
+/** Sends POST /v1/extend with one automatic network retry. */
+async function requestExtend(root, id, writeToken) {
+  const send = () =>
+    fetch(`${root}/v1/extend`, {
+      method: "POST",
+      redirect: "error",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, write_token: writeToken }),
+    });
+  // A repeat is safe. It sets the same expiry, or one a few seconds later.
+  const response = await send()
+    .catch(send)
+    .catch(() => undefined);
+  return { response, data: await answer(response) };
+}
+
+/** Deletes a saved Plop on the server, then the saved record. */
+async function destroy(dir, root, ref, asJson, envToken) {
+  if (!ref) throw usageError("Give the link of the Plop to delete.");
+  const { id, record: previous, fromEnv } = await loadTarget(
+    dir,
+    root,
+    ref,
+    envToken,
+    false,
+  );
   const send = () =>
     fetch(`${root}/v1/delete`, {
       method: "POST",
@@ -282,39 +494,38 @@ async function destroy(dir, root, ref, asJson) {
   if (!response?.ok || data.status !== "deleted" || data.id !== id) {
     let text = `Delete of ${name} failed: ${reason(data, response?.status, root)}`;
     if (data.code === "not_found")
-      text += ` The Plop may have expired, or an earlier delete may have finished. Open ${name} to check that it is gone. The saved file ${join(dir, `${id}.json`)} stays.`;
+      text += ` The Plop may have expired, or an earlier delete may have finished. Open ${name} to check that it is gone.${fromEnv ? "" : ` The saved file ${join(dir, `${id}.json`)} stays.`}`;
     throw Error(text);
   }
   // The token has no use now, so the record goes.
-  await rm(join(dir, `${id}.json`), { force: true });
+  if (!fromEnv) await rm(join(dir, `${id}.json`), { force: true });
   console.error(`✓ Deleted · ${name} and all its versions no longer work\n`);
   if (asJson) json({ status: "deleted", id, url: data.url ?? previous.url });
 }
 
 /** Moves the expiry of a saved Plop to 72 hours from now. */
-async function extend(dir, root, ref, asJson) {
+async function extend(dir, root, ref, asJson, envToken) {
   if (!ref) throw usageError("Give the link of the Plop to extend.");
-  const id = await resolve(dir, root, ref);
-  const previous = await saved(dir, id, root);
-  const send = () =>
-    fetch(`${root}/v1/extend`, {
-      method: "POST",
-      redirect: "error",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, write_token: previous.write_token }),
-    });
-  // A repeat is safe. It sets the same expiry, or one a few seconds later.
-  const response = await send()
-    .catch(send)
-    .catch(() => undefined);
-  const data = await answer(response);
+  const { id, record: previous, fromEnv } = await loadTarget(
+    dir,
+    root,
+    ref,
+    envToken,
+    false,
+  );
+  const { response, data } = await requestExtend(
+    root,
+    id,
+    previous.write_token,
+  );
   const location = join(dir, `${id}.json`);
   const name = previous.url ?? id;
   if (data.code === "max_lifetime" && typeof data.expires_at === "string") {
     // The saved expiry follows the server, so `list` stays right.
-    await store(location, { ...previous, expires_at: data.expires_at }).catch(
-      () => {},
-    );
+    if (!fromEnv)
+      await store(location, { ...previous, expires_at: data.expires_at }).catch(
+        () => {},
+      );
     throw Error(
       `${name} already expires at ${formatExpiry(data.expires_at)}. That is the latest expiry: ${data.message ?? ""} To share the files after that, publish them again for a new link.`,
     );
@@ -330,7 +541,8 @@ async function extend(dir, root, ref, asJson) {
       text += ` The Plop may have expired${typeof previous.expires_at === "string" ? ` (the saved expiry is ${previous.expires_at})` : ""}. An expired Plop cannot come back. Publish the files again for a new link.`;
     throw Error(text);
   }
-  await store(location, { ...previous, expires_at: data.expires_at });
+  if (!fromEnv)
+    await store(location, { ...previous, expires_at: data.expires_at });
   const limit = formatExpiry(data.max_expires_at);
   console.error(
     `✓ Extended · Expires ${formatExpiry(data.expires_at)}${limit ? ` · Latest possible expiry ${limit}` : ""}\n`,
@@ -351,6 +563,7 @@ function parse(args) {
     const arg = args[i];
     if (arg === "--dry-run") options.dryRun = true;
     else if (arg === "--json") options.asJson = true;
+    else if (arg === "--extend") options.extendAfter = true;
     else if (arg === "--include-sensitive") options.includeSensitive = true;
     else if (arg === "--title" || arg.startsWith("--title=")) {
       if (options.title !== undefined)
@@ -367,11 +580,21 @@ function parse(args) {
         throw usageError("Give --entry one time.");
       options.entry = arg === "--entry" ? args[++i] : arg.slice(8);
       if (!options.entry) throw usageError("--entry needs a path.");
+    } else if (arg === "--retry-key" || arg.startsWith("--retry-key=")) {
+      if (options.retryKey !== undefined)
+        throw usageError("Give --retry-key one time.");
+      options.retryKey = arg === "--retry-key" ? args[++i] : arg.slice(12);
+      if (!retryKeyPattern.test(options.retryKey ?? ""))
+        throw usageError(
+          "--retry-key needs 32 to 128 letters, digits, - or _ (for example a UUID).",
+        );
     } else if (arg.startsWith("-"))
       throw usageError(`Unknown argument: ${arg}`);
     else if (options.source === undefined) options.source = arg;
     else if (
-      (options.source === "extend" || options.source === "delete") &&
+      (options.source === "extend" ||
+        options.source === "delete" ||
+        options.source === "export") &&
       options.target === undefined
     )
       options.target = arg;
@@ -379,11 +602,22 @@ function parse(args) {
     else if (options.update === undefined) options.update = arg;
     else throw usageError(`Unknown argument: ${arg}`);
   }
+  const subcommand =
+    options.source === "extend" ||
+    options.source === "delete" ||
+    options.source === "export" ||
+    options.source === "list";
   if (
-    (options.source === "extend" || options.source === "delete") &&
+    (options.source === "extend" ||
+      options.source === "delete" ||
+      options.source === "export") &&
     options.update !== undefined
   )
     throw usageError(`${options.source} takes a link, not --update.`);
+  if (options.extendAfter && (subcommand || options.update === undefined))
+    throw usageError("--extend works with --update.");
+  if (options.retryKey !== undefined && subcommand)
+    throw usageError(`--retry-key cannot be used with ${options.source}.`);
   for (const ref of [options.update, options.target])
     if (
       ref !== undefined &&
@@ -507,33 +741,72 @@ function plan({
   entry,
   flagged,
   guard,
+  asJson,
+  extendAfter,
 }) {
   const uploads = found.filter((f) => f.form === undefined).length;
-  const how =
-    uploads === found.length
-      ? "by staged upload"
-      : uploads
-        ? `inline, with ${count(uploads, "file")} by staged upload`
-        : "inline";
-  console.log(`Dry run: nothing is sent to ${root}.`);
-  if (update)
-    console.log(
-      `Add a version to ${update}. This machine saved version ${previous.version}.${typeof previous.expires_at === "string" ? ` The Plop expires at ${previous.expires_at}.` : ""}`,
-    );
-  console.log(`Publish ${count(found.length, "file")}, ${size} bytes, ${how}.`);
-  console.log(`Entry file: ${entry ?? "none"}`);
-  for (const file of found)
-    console.log(
-      `${String(file.size).padStart(10)}  ${file.path}${file.form === undefined ? "  (upload)" : ""}${flagged.includes(file.path) ? "  (sensitive)" : ""}`,
-    );
+  const expired = past(previous.expires_at);
+  if (asJson) {
+    json({
+      dry_run: true,
+      server: root,
+      action: update ? "update" : "publish",
+      ...(update
+        ? {
+            id: update,
+            ...(previous.url ? { url: previous.url } : {}),
+            current_version: previous.version,
+            ...(typeof previous.expires_at === "string"
+              ? { expires_at: previous.expires_at }
+              : {}),
+            extend: Boolean(extendAfter),
+          }
+        : {}),
+      entry: entry ?? null,
+      visibility: "unlisted",
+      file_count: found.length,
+      total_bytes: size,
+      mode:
+        uploads === found.length
+          ? "staged"
+          : uploads
+            ? "mixed"
+            : "inline",
+      files: found.map((file) => ({
+        path: file.path,
+        size: file.size,
+        sha256: file.digest,
+        transport: file.form === undefined ? "upload" : "inline",
+        sensitive: flagged.includes(file.path),
+      })),
+    });
+  } else {
+    const how =
+      uploads === found.length
+        ? "by staged upload"
+        : uploads
+          ? `inline, with ${count(uploads, "file")} by staged upload`
+          : "inline";
+    console.log(`Dry run: nothing is sent to ${root}.`);
+    if (update)
+      console.log(
+        `Add a version to ${update}. This machine saved version ${previous.version}.${typeof previous.expires_at === "string" ? ` The Plop expires at ${previous.expires_at}.` : ""}${extendAfter ? " Expiry will be extended after update." : ""}`,
+      );
+    console.log(`Publish ${count(found.length, "file")}, ${size} bytes, ${how}.`);
+    console.log(`Entry file: ${entry ?? "none"}`);
+    for (const file of found)
+      console.log(
+        `${String(file.size).padStart(10)}  ${file.path}${file.form === undefined ? "  (upload)" : ""}${flagged.includes(file.path) ? "  (sensitive)" : ""}`,
+      );
+  }
   // The clock of this machine is the only source here, so say that.
-  if (past(previous.expires_at))
+  if (expired)
     throw Error(
       `The saved expiry of this Plop is in the past on the clock of this machine, so the server refuses an update.${entry ? ` To publish the files as a new Plop, run: ${command(root)} ${source}` : ""}`,
     );
-  if (update)
+  if (!asJson && update)
     console.log(
-      `Command: ${command(root)} ${source} --update ${previous.url ?? update}`,
+      `Command: ${command(root)} ${source} --update ${previous.url ?? update}${extendAfter ? " --extend" : ""}`,
     );
   if (guard) throw guard;
   if (!entry) throw Error(noEntry);
@@ -634,7 +907,7 @@ async function publish(job, files) {
     id: update,
     expected_version: job.previous.version,
     write_token: job.previous.write_token,
-    retry_key: randomUUID(),
+    retry_key: job.retryKey ?? randomUUID(),
   });
   // A repeat sends the same retry key, so the server commits one version.
   const send = () =>

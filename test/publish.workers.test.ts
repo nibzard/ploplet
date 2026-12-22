@@ -36,7 +36,7 @@ test("private retries, version checks, stable viewer and immutable assets", asyn
   expect(html).not.toContain(first.write_token);
   const slug = new URL(first.url).pathname.slice(1);
   expect(slug).toMatch(/^[a-z]{3,6}(?:-[a-z]{3,6}){3}$/);
-  expect(html).toContain(first.url + ".md");
+  expect(html).toContain(`href="/${slug}.md"`);
   const link = preview + "/v/" + slug + "/1/index.html";
   const direct = await SELF.fetch(link);
   expect(direct.status).toBe(404);
@@ -251,7 +251,9 @@ test("viewer formats and live updates", async () => {
     redirect: "manual",
   });
   expect(redirected.headers.get("Location")).toBe(url + ".md");
-  expect(await (await SELF.fetch(url)).text()).toContain(url + ".md");
+  expect(await (await SELF.fetch(url)).text()).toContain(
+    `href="${new URL(url).pathname}.md"`,
+  );
   expect(await (await SELF.fetch(url + ".md")).text()).toContain("Hi");
   const meta = await (await SELF.fetch(url + ".json")).json();
   expect(meta.id).toBe(first.id);
@@ -380,12 +382,12 @@ test("the homepage links each example to a regular Plop", async () => {
   // The old static example route is gone.
   expect((await SELF.fetch(root + "/examples/rayuka")).status).toBe(404);
 });
-test("unavailable links show recovery only for HTML and generic cards for unlisted files", async () => {
+test("unavailable links show recovery only for HTML and explicit titles appear in cards", async () => {
   const item = await (await post({ files, title: "Private report" })).json();
   const headers = { Accept: "text/html" };
   const page = await (await SELF.fetch(item.url, { headers })).text();
   expect(page).toContain(
-    'property="og:title" content="An unlisted Plop · Ploplet"',
+    'property="og:title" content="Private report · Ploplet"',
   );
   await env.DB.prepare("UPDATE plops SET expires=0").run();
   for (const url of [item.url, root + "/rayuka-kinato-sunaki-oneko"]) {
@@ -687,4 +689,70 @@ test("a direct request for a PDF, image or video names the viewer", async () => 
   const saved = await SELF.fetch(base + "report.pdf?download=1");
   expect(saved.status).toBe(200);
   expect(saved.headers.get("Content-Disposition")).toContain("attachment");
+});
+
+test("OG images render PNGs with mascot and explicit title, cached in R2", async () => {
+  await fresh();
+  // Home page OG card
+  const homeHtml = await (
+    await SELF.fetch(root + "/", { headers: { Accept: "text/html" } })
+  ).text();
+  expect(homeHtml).toContain(`content="${root}/og.png"`);
+  expect(homeHtml).toContain('name="twitter:card" content="summary_large_image"');
+  const homeOg = await SELF.fetch(root + "/og.png");
+  expect(homeOg.status).toBe(200);
+  expect(homeOg.headers.get("Content-Type")).toBe("image/png");
+  const homeBytes = new Uint8Array(await homeOg.arrayBuffer());
+  expect(Array.from(homeBytes.slice(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47]);
+
+  // Plop with explicit --title exposes it in og:title and renders/caches /og.png
+  const titled = await (
+    await post({
+      files: { "report.md": "# Weekly Digest" },
+      title: "Weekly Weird-Jobs Digest",
+    })
+  ).json();
+  const viewerHtml = await (
+    await SELF.fetch(titled.url, { headers: { Accept: "text/html" } })
+  ).text();
+  expect(viewerHtml).toContain(
+    '<meta property="og:title" content="Weekly Weird-Jobs Digest · Ploplet">',
+  );
+  expect(viewerHtml).toContain(
+    `<meta property="og:image" content="${titled.url}/og.png?v=1">`,
+  );
+  // "Remix with agent" is the first item in the menu and copies a handoff prompt with the source download link.
+  expect(viewerHtml).toContain("<span>Remix with agent</span>");
+  expect(viewerHtml).not.toContain("Copy agent prompt");
+  expect(viewerHtml.indexOf('id="remix"')).toBeLessThan(
+    viewerHtml.indexOf('id="copy-link"'),
+  );
+  expect(viewerHtml).toContain("?download=1");
+  expect(viewerHtml).toContain(`${root}/SKILL.md`);
+  const ogRes = await SELF.fetch(titled.url + "/og.png");
+  expect(ogRes.status).toBe(200);
+  expect(ogRes.headers.get("Content-Type")).toBe("image/png");
+  const ogBytes = new Uint8Array(await ogRes.arrayBuffer());
+  expect(Array.from(ogBytes.slice(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47]);
+  // Cached in R2 under the Plop's prefix so purge() removes it automatically.
+  const cached = await env.FILES.head(`${titled.id}/og-v1.png`);
+  expect(cached?.size).toBe(ogBytes.length);
+
+  // Plop without explicit title keeps generic og:title so filenames never leak.
+  const untitled = await (
+    await post({ files: { "secret-salaries.md": "# Draft" } })
+  ).json();
+  const untitledHtml = await (
+    await SELF.fetch(untitled.url, { headers: { Accept: "text/html" } })
+  ).text();
+  expect(untitledHtml).toContain(
+    '<meta property="og:title" content="An unlisted Plop · Ploplet">',
+  );
+  expect(untitledHtml).not.toContain('content="secret-salaries');
+
+  // Unknown slug returns 404.
+  const missingOg = await SELF.fetch(
+    root + "/rayuka-kinato-sunaki-oneko/og.png",
+  );
+  expect(missingOg.status).toBe(404);
 });

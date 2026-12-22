@@ -1,7 +1,7 @@
 {
   "name": "ploplet-worker",
   "private": true,
-  "version": "0.0.6",
+  "version": "0.0.7",
   "description": "Publish a file or folder from an agent to an unlisted live link.",
   "license": "MIT",
   "homepage": "https://ploplet.xyz",
@@ -45,6 +45,7 @@
     "wrangler": "^4.20.0"
   },
   "dependencies": {
+    "@resvg/resvg-wasm": "^2.6.2",
     "pdfjs-dist": "^6.4.299"
   }
 }

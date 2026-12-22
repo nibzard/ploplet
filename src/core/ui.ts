@@ -177,6 +177,7 @@ for(const control of document.querySelectorAll('[data-copy]')){
 export type PageOptions = {
   status?: number;
   socialTitle?: string;
+  socialImage?: string;
   standaloneStyle?: string;
   /** Page-specific CSS, added after the shared CSS. */
   style?: string;
@@ -216,7 +217,7 @@ export function page(brand: Brand, options: PageOptions) {
 <meta property="og:title" content="${escape(options.socialTitle ?? title ?? "Ploplet · One file. One live link.")}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Ploplet">
 <meta property="og:description" content="${options.socialTitle ? "Open this shared file in your browser. Anyone with the full link can read it." : "Share a file from your agent with a single link."}">
-<meta name="twitter:card" content="summary">
+${options.socialImage ? `<meta property="og:image" content="${escape(options.socialImage)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${escape(options.socialImage)}">` : `<meta name="twitter:card" content="summary">`}
 <meta name="theme-color" content="#0E0D0C">
 <script nonce="${nonce}">${themeScript}</script><link rel="icon" href="/mark.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/newsreader-display.woff2" as="font" type="font/woff2" crossorigin>

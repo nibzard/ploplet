@@ -2,7 +2,22 @@
 
 This file lists the notable changes to the `ploplet` command line and the hosted service. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.0.7] - 2026-12-22
+
+### Added
+
+- `--dry-run --json` prints structured JSON with file paths, sizes, SHA-256 digests, transport mode, entry file, and sensitive-file flags.
+- `--update <link> --extend` extends expiry to 72 hours from now (up to 30 days) right after an update.
+- `--retry-key <key>` lets agents safely retry an interrupted publish without creating a duplicate Plop.
+- `ploplet export <link>` and `PLOPLET_WRITE_TOKEN` allow updating, extending, and deleting Plops from ephemeral or CI machines without local saved credentials.
+- Dynamic `1200×630` Open Graph PNG cards (`/og.png` and `/<slug>/og.png`) rendered with `@resvg/resvg-wasm` featuring the mascot, kana link seal, and explicit `--title`, cached in R2.
+- "Remix with agent" is the first item in the viewer menu, copying a handoff prompt with the source file download link and Ploplet re-upload instructions.
+
+### Changed
+
+- `/SKILL.md` documents sandbox environment variables (`npm_config_cache`, `PLOPLET_HOME`), proxy fallback, built-in rendering (HTML, Markdown, JSON, CSV, images, PDFs, video), and the exact SHA-256 of the fallback package archive.
+
+## [0.0.6] - 2026-12-21
 
 ### Added
 
