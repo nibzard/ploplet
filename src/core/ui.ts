@@ -134,9 +134,9 @@ p{margin:0;text-wrap:pretty}
 .primary:active{transform:scale(.97)}
 .secondary{background:none;color:var(--ink);border-color:var(--line)}
 .secondary:hover{border-color:var(--muted)}
-.code{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px 32px;padding:26px 30px;border:1px solid var(--line);border-radius:24px;background:var(--card)}
-.code-label{grid-column:1/-1;font-weight:620;font-size:16px}
-pre{margin:0;font:clamp(15px,1.5vw,19px)/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.code{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 32px;padding:22px 26px;border:1px solid var(--line);border-radius:24px;background:var(--card)}
+.code-label{grid-column:1/-1;font-weight:620;font-size:15px}
+pre{margin:0;font:clamp(13px,1.15vw,16px)/1.6 var(--mono);text-wrap:pretty;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
 .code button{min-height:54px;padding-inline:26px;font-size:17px;min-width:178px}
 .meta{margin-top:16px;font-size:15px;color:var(--muted)}
 code{font:.88em var(--mono);background:var(--soft);border-radius:5px;padding:1px 6px}
@@ -153,7 +153,7 @@ code{font:.88em var(--mono);background:var(--soft);border-radius:5px;padding:1px
 .family b{font-weight:620}
 @keyframes stamp{0%{opacity:0;transform:rotate(-7deg) scale(1.35)}60%{opacity:1;transform:rotate(-7deg) scale(.96)}100%{opacity:1;transform:rotate(-7deg) scale(1)}}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
-@media (max-width:720px){.wrap{width:calc(100% - 32px)}.nav a{padding-inline:12px}.code{grid-template-columns:1fr;padding:22px}.code button{width:100%}.family{margin-left:0}}
+@media (max-width:720px){.wrap{width:calc(100% - 32px)}.top{padding-block:10px}.mark{height:30px}.wordmark{font-size:19px}.nav{font-size:14px}.nav a{padding-inline:12px}.code{grid-template-columns:1fr;gap:8px;padding:16px 16px 14px;border-radius:20px}.code-label{font-size:14px}pre{font-size:12.5px;line-height:1.55}.code button{width:100%;min-height:48px;font-size:16px;margin-top:4px}.foot{margin-top:88px}.family{margin-left:0}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 `;
 
