@@ -333,3 +333,17 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
 - Test phone layouts at the height that Safari leaves, not at the screen
   height. A 430 × 932 iPhone shows about 745 px. See the
   [redesign notes](notes/redesign-2026-12.md).
+
+## 2026-12-22 cards on X
+
+- `robots.txt` denies every viewer link to all user agents, so the X
+  crawler never reads the card tags. X shows no card for a Plop link,
+  and the card images of 0.0.7 cannot fix that. See the
+  [social cards note](notes/social-cards.md).
+- The Worker stores a card image in R2 on the first request. The upload
+  time of `<id>/og-v<version>.png` shows whether a crawler asked for it.
+  Read it with `cf r2 objects list --bucket-name ploplet-files --prefix
+  <id>/`.
+- `urllib.robotparser` in Python 3.12.3 reports that `Allow: /$` does not
+  match `/`. The rules of Google say that it matches only the root. Do
+  not trust that parser for a rule that ends in `$`.

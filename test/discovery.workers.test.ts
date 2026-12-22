@@ -3,6 +3,7 @@ import links from "../migrations/0002_links.sql?raw";
 import uploads from "../migrations/0003_uploads.sql?raw";
 import created from "../migrations/0004_extend.sql?raw";
 import committed from "../migrations/0005_versions.sql?raw";
+import waitlistSql from "../migrations/0006_waitlist.sql?raw";
 import cli from "../cli/package.json";
 import { env, SELF } from "cloudflare:test";
 import { beforeAll, expect, test } from "vitest";
@@ -31,7 +32,7 @@ const sha256 = async (bytes: Uint8Array | string) =>
   ).join("");
 
 beforeAll(async () => {
-  for (const statement of (sql + links + uploads + created + committed)
+  for (const statement of (sql + links + uploads + created + committed + waitlistSql)
     .split(";")
     .filter((s: string) => s.trim()))
     await env.DB.prepare(statement).run();
@@ -65,7 +66,12 @@ test("the home page answers common questions as text and as FAQPage data", async
   expect([...at].sort((a, b) => a - b)).toEqual(at);
   const questions = [...html.matchAll(/<dt>([^<]+)<\/dt>/g)].map((m) => m[1]);
   expect(questions).toContain("Can I make a permanent or public site?");
+  expect(questions).toContain("Is Ploplet open source? Can I host it myself?");
   expect(html).toContain("use a static host");
+  expect(html).toContain("bring your own name and visuals");
+  expect(html).toContain('id="pricing"');
+  expect(html).toContain("$59");
+  expect(html).toContain("$5 <span>once</span>");
   const [, data] = html.match(
     /<script type="application\/ld\+json">([^<]+)<\/script>/,
   )!;
@@ -354,4 +360,27 @@ test("the flows in the HTTP guide work as the guide describes them", async () =>
     )
   ).json();
   expect(same).toMatchObject({ status: "ready", version: 2 });
+});
+
+test("POST /v1/waitlist validates email and stores founding signups", async () => {
+  const bad = await SELF.fetch(
+    root + "/v1/waitlist",
+    json({ email: "not-an-email", plan: "pro_annual" }),
+  );
+  expect(bad.status).toBe(400);
+  const ok = await SELF.fetch(
+    root + "/v1/waitlist",
+    json({ email: "Founder@Example.com", plan: "pro_annual" }),
+  );
+  expect(ok.status).toBe(200);
+  expect(await ok.json()).toEqual({ ok: true, plan: "pro_annual" });
+  const updated = await SELF.fetch(
+    root + "/v1/waitlist",
+    json({ email: "founder@example.com", plan: "single_keep" }),
+  );
+  expect(updated.status).toBe(200);
+  const row = await env.DB.prepare("SELECT email, plan FROM waitlist WHERE email=?")
+    .bind("founder@example.com")
+    .first<{ email: string; plan: string }>();
+  expect(row).toEqual({ email: "founder@example.com", plan: "single_keep" });
 });

@@ -19,3 +19,17 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+Brand and Visual Assets Notice (All Rights Reserved)
+
+The MIT License above applies to the source code, command line, and
+documentation in this repository. You are welcome to inspect, modify,
+reuse, and self-host the code.
+
+The Ploplet and Letware names, trademarks, mascot illustrations, and brand
+artwork (including `public/assets/plop-*.webp`, `public/assets/og-mascot.png`,
+and the Ploplet seal mark) are excluded from the MIT License and remain
+All Rights Reserved by nibzard. If you self-host or build on this code,
+please bring your own name and visuals.

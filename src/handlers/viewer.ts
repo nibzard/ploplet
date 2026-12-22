@@ -36,6 +36,8 @@ kbd{margin-left:auto}
 @media(hover:none){kbd{display:none}}
 hr{border:0;border-top:1px solid var(--line);margin:5px 0}
 #remix,#publish{color:var(--accent);font-weight:550}
+#keep-link{min-height:0;padding:2px 0 0;font:12px var(--sans);color:var(--accent);display:inline-flex}
+#keep-link:hover{background:none;text-decoration:underline}
 #report{font-size:13px}
 select{max-width:100%;background:var(--soft)}
 /* The note sits above the toggle, so it never covers the control that
@@ -95,7 +97,8 @@ export function viewer(
  <section id="panel" hidden aria-labelledby="title">
  <header><h1 id="title">${escape(title)}</h1>${linkSeal(path.slice(1))}
  <span class="addr">${escape(url.replace(/^https?:\/\//, ""))}</span>
- <small><span id="state">Connecting</span> · v<span id="version">${version}</span> · <time title="${new Date(expires).toUTCString()}"></time></small></header>
+ <small><span id="state">Connecting</span> · v<span id="version">${version}</span> · <time title="${new Date(expires).toUTCString()}"></time></small>
+ <a id="keep-link" href="/#pricing">Keep forever · Add password →</a></header>
  <select id="files" aria-label="Preview file" ${assets.length < 2 ? "hidden" : ""}>${options}</select>
  <hr>
  <button id="remix" data-copy="${escape(prompt)}" data-done="Remix prompt copied">${icon("M3 5h18v13H3zM7 9l3 3-3 3m6 0h4")}<span>Remix with agent</span></button>

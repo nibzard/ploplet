@@ -3,6 +3,7 @@ import links from "../migrations/0002_links.sql?raw";
 import uploads from "../migrations/0003_uploads.sql?raw";
 import created from "../migrations/0004_extend.sql?raw";
 import committed from "../migrations/0005_versions.sql?raw";
+import waitlistSql from "../migrations/0006_waitlist.sql?raw";
 import { env, SELF } from "cloudflare:test";
 import { beforeAll, beforeEach, expect, test } from "vitest";
 import { limits } from "../src/core/ax";
@@ -36,7 +37,7 @@ const slugOf = (url: string) => new URL(url).pathname.slice(1);
 const fake = (n: number) => n.toString(16).padStart(64, "0");
 
 beforeAll(async () => {
-  for (const statement of (sql + links + uploads + created + committed)
+  for (const statement of (sql + links + uploads + created + committed + waitlistSql)
     .split(";")
     .filter((s: string) => s.trim()))
     await env.DB.prepare(statement).run();

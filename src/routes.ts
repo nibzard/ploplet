@@ -15,7 +15,7 @@ import { linkSeal, markFile } from "./core/seal";
 import { brand } from "./brand";
 import { rpc } from "./core/mcp";
 import { renderOgPng } from "./core/og";
-import { hash } from "./core/auth";
+import { hash, hmac, network } from "./core/auth";
 import { error, missing, limits } from "./core/ax";
 
 // Agents run the exact package version that this Worker documents, so a
@@ -159,7 +159,9 @@ export async function route(req: Request, env: Env): Promise<Response> {
   };
   if (
     req.method === "POST" &&
-    ["/v1/publish", "/v1/extend", "/v1/delete", "/mcp"].includes(path)
+    ["/v1/publish", "/v1/extend", "/v1/delete", "/v1/waitlist", "/mcp"].includes(
+      path,
+    )
   ) {
     if (req.headers.has("Origin") && req.headers.get("Origin") !== origin)
       return missing();
@@ -191,6 +193,8 @@ export async function route(req: Request, env: Env): Promise<Response> {
     if (path === "/v1/publish") return run(data);
     if (path === "/v1/extend") return extend(env, data);
     if (path === "/v1/delete") return remove(env, data);
+    if (path === "/v1/waitlist")
+      return waitlist(env, req.headers.get("CF-Connecting-IP") ?? "local", data);
     const credentials = {
       type: "object",
       required: ["id", "write_token"],
@@ -245,10 +249,11 @@ export async function route(req: Request, env: Env): Promise<Response> {
   if (req.method !== "GET") return error(405, "method", "Method unavailable.");
   if (path === "/" && !markdown)
     return page(brand, {
-      nav: `<a href="/SKILL.md">Agent instructions <span aria-hidden="true">↗</span></a>`,
+      nav: `<a href="#pricing">Pricing</a><a href="/SKILL.md">Agent instructions <span aria-hidden="true">↗</span></a>`,
       socialImage: `${env.APP_ORIGIN}/og.png`,
       body: home(promptText(env.APP_ORIGIN)),
       style: homeStyle,
+      script: homeScript,
     });
   if (discovery)
     return new Response(await getSkill(), {
@@ -568,6 +573,68 @@ const home = (prompt: string) => `
     )
     .join("")}</ol>
 </section>
+<section class="wrap block" id="pricing">
+  <div class="block-head">
+    <div><h2>Keep links forever. Lock them behind a password.</h2><p class="lede pricing-lede">Free Plops stay unlisted and vanish after ${limits.hours} hours. When a report matters—for a client, a teammate, or your own archive—lock it down and keep it live as long as you want.</p></div>
+  </div>
+  <div class="plans">
+    <article class="plan glass">
+      <p class="plan-kicker">Free</p>
+      <p class="plan-price">$0</p>
+      <p class="plan-sub">No account. Start in 10 seconds.</p>
+      <ul class="plan-list">
+        <li>Unlimited ${limits.hours}-hour unlisted Plops</li>
+        <li>Extendable up to ${limits.max_days} days</li>
+        <li>Up to ${limits.version_bytes / 1048576} MiB and ${limits.files} files</li>
+        <li>Live reload, Remix with agent &amp; OG cards</li>
+      </ul>
+      <a class="btn secondary plan-cta" href="#">Copy agent prompt</a>
+    </article>
+    <article class="plan plan-pro glass">
+      <p class="plan-kicker">Pro · Infinite Plops <span class="badge">Save 45%</span></p>
+      <p class="plan-price">$59 <span>/ year</span></p>
+      <p class="plan-sub">$4.92/mo · One receipt a year (or $9/month)</p>
+      <ul class="plan-list">
+        <li>Unlimited permanent Plops (fair use)</li>
+        <li>Password-protected secret Plops</li>
+        <li>Up to 100 MiB &amp; 50 versions per Plop</li>
+        <li>Update from any machine or CI runner</li>
+        <li>One-click full export if you ever cancel</li>
+      </ul>
+      <button type="button" class="btn primary plan-cta" data-plan="pro_annual">Reserve Founding Access →</button>
+    </article>
+    <article class="plan glass">
+      <p class="plan-kicker">Single Keep</p>
+      <p class="plan-price">$5 <span>once</span></p>
+      <p class="plan-sub">No subscription. Ever.</p>
+      <ul class="plan-list">
+        <li>Keep 1 Plop live permanently</li>
+        <li>Optional password protection</li>
+        <li>Up to 100 MiB for that Plop</li>
+        <li>Instant upgrade by Plop link</li>
+      </ul>
+      <button type="button" class="btn secondary plan-cta" data-plan="single_keep">Reserve Single Keep</button>
+    </article>
+  </div>
+  <form id="waitlist" class="waitlist glass" novalidate>
+    <div class="waitlist-copy">
+      <h3>Founding access is opening now.</h3>
+      <p class="muted">We're onboarding the first Pro &amp; Single Keep users personally. Leave your email to lock in founding pricing ($59/yr)—no card required today, and you're never charged until it's live.</p>
+    </div>
+    <div class="waitlist-fields">
+      <label class="sr" for="wl-plan">Plan</label>
+      <select id="wl-plan" name="plan" aria-label="Choose a plan">
+        <option value="pro_annual">Pro — $59/year (Founding rate)</option>
+        <option value="pro_monthly">Pro — $9/month</option>
+        <option value="single_keep">Single Keep — $5 one-time</option>
+      </select>
+      <label class="sr" for="wl-email">Email</label>
+      <input id="wl-email" name="email" type="email" autocomplete="email" placeholder="you@domain.com" required>
+      <button type="submit" class="btn primary">Reserve spot</button>
+    </div>
+    <p id="wl-msg" class="small muted" role="status" aria-live="polite">No spam. Cancel or export everything in one click once live.</p>
+  </form>
+</section>
 <section class="wrap block questions">
   <div><h2>Questions</h2>
   <ul class="docs">
@@ -620,6 +687,26 @@ const homeStyle = `
 .steps h3{display:flex;align-items:baseline;gap:14px;padding-top:20px;border-top:1px solid var(--line);font-size:22px}
 .steps h3 span{font:500 17px var(--mono);color:var(--accent)}
 .steps p{margin-top:10px;color:var(--muted)}
+.pricing-lede{margin-top:18px;max-width:44em}
+.plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;margin-top:40px;align-items:stretch}
+.plan{display:flex;flex-direction:column;padding:28px;border-radius:26px}
+.plan-pro{border-color:color-mix(in oklab,var(--accent) 60%,var(--glass-edge));box-shadow:inset 0 1px 0 var(--glass-edge),0 24px 64px color-mix(in oklab,var(--accent) 16%,transparent)}
+.plan-kicker{display:flex;align-items:center;justify-content:space-between;gap:8px;font:600 13px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.plan-pro .plan-kicker{color:var(--accent)}
+.badge{font:600 11px var(--mono);padding:3px 9px;border-radius:999px;background:color-mix(in oklab,var(--accent) 18%,transparent);color:var(--accent)}
+.plan-price{margin-top:14px;font:400 48px/1 var(--serif);letter-spacing:-.03em}
+.plan-price span{font:400 17px var(--sans);color:var(--muted)}
+.plan-sub{margin-top:8px;font-size:15px;color:var(--muted)}
+.plan-list{list-style:none;margin:24px 0 28px;padding:20px 0 0;border-top:1px solid var(--line);display:grid;gap:10px;font-size:15px;flex:1}
+.plan-list li{padding-left:20px;position:relative}
+.plan-list li::before{content:"✓";position:absolute;left:0;color:var(--accent);font-weight:700}
+.plan-cta{width:100%}
+.waitlist{margin-top:24px;padding:28px;border-radius:26px;display:grid;gap:18px}
+.waitlist-copy h3{font-size:21px}
+.waitlist-copy p{margin-top:6px;max-width:58em;font-size:15px}
+.waitlist-fields{display:grid;grid-template-columns:minmax(220px,1.1fr) minmax(220px,1.2fr) auto;gap:12px}
+.waitlist input,.waitlist select{font:inherit;font-size:15px;min-height:48px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.waitlist input:focus-visible,.waitlist select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .questions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:24px 48px;align-items:start}
 .docs{list-style:none;margin:36px 0 0;padding:0;display:grid;gap:14px;font-size:15px}
 .docs li{display:grid;gap:2px}
@@ -644,7 +731,7 @@ const homeStyle = `
 .stage-plop{width:min(320px,42vw);right:-12px}
 .stage .namecard{min-height:180px}
 .stamped{width:120px;right:26px;top:20px}
-.cards,.steps{grid-template-columns:1fr}
+.cards,.steps,.plans,.waitlist-fields{grid-template-columns:1fr}
 .steps li{display:grid;grid-template-columns:120px 1fr;gap:0 20px;align-items:center}
 .steps img{width:120px;grid-row:span 2;margin:0}
 .steps h3{border:0;padding:0}
@@ -693,6 +780,91 @@ const faq: [string, string][] = [
   ],
   [
     "Can I make a permanent or public site?",
-    "Ploplet is for short-term sharing. For a permanent or public site, use a static host, for example GitHub Pages, Cloudflare Pages or Netlify.",
+    "Ploplet is for short-term sharing on the free tier, with permanent and password-protected Plops coming in Pro. For a public permanent website, you can also use a static host like GitHub Pages, Cloudflare Pages or Netlify.",
+  ],
+  [
+    "Which AI agents work with Ploplet?",
+    "Any agent with a shell or HTTP access—including Claude Code, Codex, Gemini CLI, Cursor, Windsurf, and OpenCode. Agents can publish with one npx command, over plain HTTP (/http.md), or via the Model Context Protocol endpoint (POST /mcp).",
+  ],
+  [
+    "What file types can I publish?",
+    `HTML pages and multi-file sites, Markdown reports (rendered to clean HTML automatically), JSON, CSV tables, images (PNG, JPEG, WebP, AVIF, GIF), PDFs, and MP4/WebM video—up to ${limits.files} files and ${limits.version_bytes / 1048576} MiB per Plop.`,
+  ],
+  [
+    "Is it safe to open a Plop link?",
+    "Every Plop renders inside a sandboxed iframe on a separate preview origin with a strict Content Security Policy and no access to Ploplet cookies or storage. Executables, installers, disk images, and macro documents are blocked.",
+  ],
+  [
+    "Is Ploplet open source? Can I host it myself?",
+    "Yes. The code is open source under the MIT License—you can inspect it, reuse it, and self-host your own instance on Cloudflare Workers. The Ploplet name, mascot, and artwork stay ours, so just bring your own name and visuals.",
   ],
 ];
+
+const homeScript = `
+const form=document.getElementById('waitlist');
+const planSelect=document.getElementById('wl-plan');
+const emailInput=document.getElementById('wl-email');
+const msg=document.getElementById('wl-msg');
+for(const btn of document.querySelectorAll('[data-plan]')){
+  btn.addEventListener('click',()=>{
+    if(planSelect)planSelect.value=btn.dataset.plan;
+    form?.scrollIntoView({behavior:'smooth',block:'center'});
+    emailInput?.focus();
+  });
+}
+form?.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const email=emailInput.value.trim();
+  if(!email||!email.includes('@')){msg.textContent='Enter a valid email address.';emailInput.focus();return}
+  const btn=form.querySelector('button[type=submit]');
+  btn.disabled=true;
+  msg.textContent='Reserving your spot…';
+  try{
+    const res=await fetch('/v1/waitlist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,plan:planSelect.value})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok)throw new Error(data.message||'Could not save your signup. Try again.');
+    msg.textContent='You are on the list! We will email you personally as soon as Pro is ready.';
+    emailInput.value='';
+  }catch(err){
+    msg.textContent=err.message||'Could not save your signup. Try again.';
+  }finally{btn.disabled=false}
+});
+`;
+
+const waitlistPlans = new Set(["pro_annual", "pro_monthly", "single_keep"]);
+
+async function waitlist(
+  env: Env,
+  ip: string,
+  input: Record<string, unknown>,
+) {
+  const email =
+    typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+  const plan =
+    typeof input.plan === "string" && waitlistPlans.has(input.plan)
+      ? input.plan
+      : "pro_annual";
+  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    return error(400, "invalid_email", "Enter a valid email address.");
+  const hour = Math.floor(Date.now() / 3600000);
+  const bucket = await hmac(
+    env.PLOPLET_SECRET,
+    "waitlist:" + network(ip) + ":" + hour,
+  );
+  const hits = await env.DB.prepare(
+    "INSERT INTO rate_buckets VALUES (?,1,?) ON CONFLICT(bucket) DO UPDATE SET hits=hits+1 RETURNING hits",
+  )
+    .bind(bucket, (hour + 1) * 3600000)
+    .first<number>("hits");
+  if (!hits || hits > 10)
+    return error(429, "limited", "Too many requests.", "Try again next hour.");
+  await env.DB.prepare(
+    "INSERT INTO waitlist(email,plan,created) VALUES(?,?,?) ON CONFLICT(email) DO UPDATE SET plan=excluded.plan, created=excluded.created",
+  )
+    .bind(email, plan, Date.now())
+    .run();
+  return Response.json(
+    { ok: true, plan },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}
