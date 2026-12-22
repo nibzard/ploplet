@@ -15,6 +15,7 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 
 ### Changed
 
+- The site has a new design. Each link has its own seal, drawn from the kana of its four names. The home page, the 404 page and the viewer menu show the link, its status and its seal. Dark is the default theme.
 - `robots.txt` allows the home page and the agent documents. Viewer links stay blocked.
 - `/SKILL.md` says that standard output holds only the link, and that an update keeps the expiry.
 - Open viewers show a later expiry after an extend.
