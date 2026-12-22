@@ -13,7 +13,9 @@ iframe{position:fixed;inset:0;display:block;width:100%;height:100%;border:0;back
 #dock{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));display:grid;justify-items:end;gap:10px}
 button,a,select{color:inherit;font:inherit;cursor:pointer;background:none;text-decoration:none;border:0;min-height:44px;display:flex;align-items:center;gap:12px;padding:0 12px;border-radius:12px}
 button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-#toggle,#panel{background:var(--glass);border:1px solid var(--glass-edge);box-shadow:inset 0 1px 0 var(--glass-edge),var(--glass-shadow);-webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6)}
+/* The dock floats over any page, white or dark, so its glass is denser than
+   the site glass to keep the text readable. */
+#toggle,#panel{background:light-dark(rgb(255 255 255/.86),rgb(22 23 25/.86));border:1px solid var(--glass-edge);box-shadow:inset 0 1px 0 var(--glass-edge),var(--glass-shadow);-webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6)}
 #toggle{border-radius:40px;padding:0 14px 0 10px;gap:9px;transition:opacity .25s,padding .25s;transform-origin:bottom right}
 #toggle .mark{height:26px;width:auto;transform:rotate(-4deg)}
 #toggle.idle:not(:focus-visible):not(:hover)[aria-expanded=false]{opacity:.65;padding-inline:12px}
