@@ -871,6 +871,25 @@ async function waitlist(
   )
     .bind(email, plan, Date.now())
     .run();
+  if (env.RESEND_API_KEY && env.RESEND_SEGMENT_ID) {
+    try {
+      const synced = await fetch(
+        `https://api.resend.com/audiences/${encodeURIComponent(env.RESEND_SEGMENT_ID)}/contacts`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${env.RESEND_API_KEY}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ email, unsubscribed: false }),
+        },
+      );
+      if (!synced.ok)
+        console.error("Resend waitlist sync failed:", synced.status);
+    } catch (e) {
+      console.error("Resend waitlist sync error:", e);
+    }
+  }
   return Response.json(
     { ok: true, plan },
     { headers: { "Cache-Control": "no-store" } },

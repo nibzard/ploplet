@@ -12,6 +12,9 @@ export interface Env {
   ROOM: DurableObjectNamespace<LiveRoom>;
   /** Keys the write tokens, Plop ids, upload tickets and rate buckets. */
   PLOPLET_SECRET: string;
+  /** Optional Resend API key and segment ID for waitlist audience sync. */
+  RESEND_API_KEY?: string;
+  RESEND_SEGMENT_ID?: string;
 }
 export class LiveRoom extends DurableObject<Env> {
   async fetch(request: Request) {
