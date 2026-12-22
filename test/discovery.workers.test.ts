@@ -64,7 +64,9 @@ test("the home page answers common questions as text and as FAQPage data", async
   );
   expect(at.every((index) => index >= 0)).toBe(true);
   expect([...at].sort((a, b) => a - b)).toEqual(at);
-  const questions = [...html.matchAll(/<dt>([^<]+)<\/dt>/g)].map((m) => m[1]);
+  const questions = [...html.matchAll(/<summary>([^<]+)<\/summary>/g)].map(
+    (m) => m[1],
+  );
   expect(questions).toContain("Can I make a permanent or public site?");
   expect(questions).toContain("Is Ploplet open source? Can I host it myself?");
   expect(html).toContain("use a static host");

@@ -642,9 +642,12 @@ const home = (prompt: string) => `
     <li><a href="/http.md"><code>/http.md</code></a><span>The same steps over HTTP, for agents without a shell</span></li>
     <li><code>POST /mcp</code><span>Model Context Protocol (MCP) endpoint</span></li>
   </ul></div>
-  <dl class="faq">${faq
-    .map(([q, a]) => `<div><dt>${escape(q)}</dt><dd>${escape(a)}</dd></div>`)
-    .join("")}</dl>
+  <div class="faq">${faq
+    .map(
+      ([q, a]) =>
+        `<details><summary>${escape(q)}</summary><p>${escape(a)}</p></details>`,
+    )
+    .join("")}</div>
   <script type="application/ld+json">${JSON.stringify({
     "@context": "https://schema.org",
     "@type": "FAQPage",
@@ -713,9 +716,13 @@ const homeStyle = `
 .docs code{font-size:15px;justify-self:start}
 .docs span{color:var(--muted)}
 .faq{margin:0;border-top:1px solid var(--line)}
-.faq div{padding:22px 0;border-bottom:1px solid var(--line)}
-.faq dt{font-size:19px;font-weight:560}
-.faq dd{margin:8px 0 0;color:var(--muted)}
+.faq details{border-bottom:1px solid var(--line)}
+.faq summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:22px 0;font-size:19px;font-weight:560;min-height:44px}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";font:400 24px/1 var(--mono);color:var(--muted);flex:none;transition:transform .2s,color .2s}
+.faq summary:hover::after{color:var(--accent)}
+.faq details[open] summary::after{content:"−";color:var(--accent)}
+.faq details p{margin:0 0 22px;color:var(--muted)}
 .eyebrow{font:600 16px var(--mono);color:var(--accent)}
 .lost{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);align-items:center;gap:48px;padding-block:clamp(48px,10vh,120px) 0}
 .lost h1{margin-top:20px}
@@ -755,8 +762,8 @@ h1{max-width:7.6em;font-size:clamp(36px,10.4vw,50px);line-height:.97}
 .block{padding-top:72px}
 .cards,.steps{margin-top:28px}
 .card h3{font-size:20px}
-.faq div{padding:18px 0}
-.faq dt{font-size:17px}}
+.faq summary{padding:18px 0;font-size:17px}
+.faq details p{margin-bottom:18px}}
 `;
 
 // The same answers go to readers, search engines and agents: as visible
