@@ -1,5 +1,6 @@
 // Letware shared theme. Product-neutral: never import product tables,
 // routes or types here. Each product passes its own Brand.
+import { markSeal } from "./seal";
 
 export type Brand = {
   /** Full product name, for example "Ploplet". */
@@ -8,15 +9,15 @@ export type Brand = {
   stem: string;
   /** One-word job inside the family, for example "Publish". */
   verb: string;
-  /** AA accent (>= 4.5:1 on --bg, --card and --soft with white text). */
+  /** AA accent (>= 4.5:1 on the light canvas and with white text). */
   accent: string;
-  /** Inner SVG markup on a 24 x 24 grid, drawn in currentColor. */
-  glyph: string;
+  /** The mark: kana keys for a seal, one list per column, right to left. */
+  seal: string[][];
 };
 
 /** The Letware family, in build order. Shown in every footer. */
 export const family = [
-  { name: "Ploplet", verb: "Publish", accent: "#B93A14" },
+  { name: "Ploplet", verb: "Publish", accent: "#C8361B" },
   { name: "Plotlet", verb: "Own", accent: "#2E6A3E" },
   { name: "Passlet", verb: "Exchange", accent: "#3D4DB0" },
 ];
@@ -30,51 +31,47 @@ export function escape(text: string) {
     .replaceAll("'", "&#39;");
 }
 
-/** Accent tile with the product glyph. Same shape for every product. */
-export const mark = (brand: Brand, size = 28) =>
-  `<svg class="mark" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="${brand.accent}"/><g fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#fff">${brand.glyph}</g></svg>`;
+/** The product seal. The page shell serves the same seal as the favicon. */
+export const mark = (brand: Brand) => markSeal(brand.seal, "");
 
 /** Wordmark. The shared "let" suffix is the family signature. */
 export const wordmark = (brand: Brand) =>
   `<span class="wordmark">${escape(brand.stem)}<span>let</span></span>`;
 
+const copyIcon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg>`;
+
 /** A code block with a copy button. Wraps long commands. */
 export const code = (text: string, label: string) =>
-  `<div class="code"><pre>${escape(text)}</pre><div class="code-bar"><span>${escape(label)}</span><button class="primary" data-copy="${escape(text)}" aria-live="polite">Copy prompt</button></div></div>`;
+  `<div class="code"><p class="code-label">${escape(label)}</p><pre>${escape(text)}</pre><button class="pill primary" data-copy="${escape(text)}" aria-live="polite">${copyIcon}<span>Copy prompt</span></button></div>`;
 
-const favicon = (brand: Brand) =>
-  "data:image/svg+xml," +
-  encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${mark(brand).replace(/^<svg[^>]*>|<\/svg>$/g, "")}</svg>`,
-  );
+const themeIcon = `<svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.75a6.25 6.25 0 0 1 0 12.5z" fill="currentColor"/></svg>`;
 
-const themeIcon = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.75a6.25 6.25 0 0 1 0 12.5z" fill="currentColor"/></svg>`;
+/** Cycles Dark, Light and System. Hidden until the script wires it. */
+export const themePicker = `<button id="theme" type="button" aria-label="Color theme: Dark" hidden>${themeIcon}<span>Theme: Dark</span></button>`;
 
-/** Cycles System, Light and Dark. Hidden until the script wires it. */
-export const themePicker = `<button id="theme" type="button" aria-label="Color theme: System" hidden>${themeIcon}<span>Theme: System</span></button>`;
-
+// Dark is the default. "System" follows the device setting.
 const themeScript = `{
   const root=document.documentElement;
-  const order=['system','light','dark'];
-  const names={system:'System',light:'Light',dark:'Dark'};
+  const order=['dark','light','system'];
+  const names={dark:'Dark',light:'Light',system:'System'};
   try {
     const saved=localStorage.getItem('letware.theme');
-    if(saved==='light'||saved==='dark')root.dataset.theme=saved;
+    if(saved==='light'||saved==='system')root.dataset.theme=saved;
   } catch {}
   document.addEventListener('DOMContentLoaded',()=>{
     const picker=document.getElementById('theme');
     if(!picker)return;
     const label=picker.querySelector('span');
     const show=()=>{
-      const name=names[root.dataset.theme||'system'];
+      const name=names[root.dataset.theme||'dark'];
       label.textContent='Theme: '+name;
       picker.setAttribute('aria-label','Color theme: '+name);
     };
     show();
     picker.hidden=false;
     picker.addEventListener('click',()=>{
-      const next=order[(order.indexOf(root.dataset.theme||'system')+1)%order.length];
-      if(next==='system')delete root.dataset.theme;else root.dataset.theme=next;
+      const next=order[(order.indexOf(root.dataset.theme||'dark')+1)%order.length];
+      if(next==='dark')delete root.dataset.theme;else root.dataset.theme=next;
       try { localStorage.setItem('letware.theme',next); } catch {}
       show();
     });
@@ -83,74 +80,81 @@ const themeScript = `{
 
 /** Theme tokens. Shared by full pages and the standalone viewer. */
 const palette = (accent: string) => `
-:root{color-scheme:light dark;
---bg:light-dark(#fff,#111112);--card:light-dark(#fff,#161618);--soft:light-dark(#f5f5f4,#1c1c1f);
---ink:light-dark(#1c1c1c,#ececec);--muted:light-dark(#6e6e6e,#9b9b9b);--line:light-dark(#e7e7e5,#29292c);
---accent:light-dark(${accent},color-mix(in oklab,${accent} 68%,white));--on-accent:light-dark(#fff,#111112);
+@font-face{font-family:"Newsreader Display";src:url(/assets/newsreader-display.woff2) format("woff2");font-weight:400 500;font-display:swap}
+:root{color-scheme:dark;
+--bg:light-dark(#F4EFE6,#0E0D0C);--card:light-dark(#FBF8F2,#161514);--soft:light-dark(#EAE3D7,#1D1B19);
+--ink:light-dark(#0E0D0C,#F4EFE6);--muted:light-dark(#5F5A52,#A6A097);--line:light-dark(#DAD2C4,#2A2724);
+--accent:light-dark(${accent},color-mix(in oklab,${accent} 62%,white));--on-accent:#fff;
+--seal:${accent};--seal-ink:#F4EFE6;--live:light-dark(#1F7A4D,#6FD3A0);
+--glass:light-dark(rgb(255 255 255/.62),rgb(38 41 44/.55));--glass-edge:light-dark(rgb(255 255 255/.9),rgb(255 255 255/.13));
+--glass-shadow:light-dark(0 18px 50px rgb(80 60 30/.16),0 24px 60px rgb(0 0 0/.5));
 --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;
+--serif:"Newsreader Display","Iowan Old Style","Times New Roman",serif;
 --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
 :root[data-theme=light]{color-scheme:light}
-:root[data-theme=dark]{color-scheme:dark}
+:root[data-theme=system]{color-scheme:light dark}
 `;
 
 const css = `
 *{box-sizing:border-box}
-html{background:var(--bg);color:var(--ink);font:16px/1.65 var(--sans);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
-body{margin:0;min-height:100vh;display:flex;flex-direction:column}
-.wrap{width:min(640px,100% - 40px);margin-inline:auto}
+html{background:var(--bg);color:var(--ink);font:17px/1.6 var(--sans);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;overflow-x:hidden}
+.wrap{width:min(1200px,100% - 48px);margin-inline:auto}
 a{color:var(--accent);text-underline-offset:3px;text-decoration-thickness:1px}
 a:hover{text-decoration-thickness:2px}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
-.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:20px}
-.brand{display:inline-flex;align-items:center;gap:9px;min-height:44px;color:var(--ink);text-decoration:none}
-.wordmark{font:600 17px/1 var(--sans);letter-spacing:-.01em}
-.wordmark span{color:var(--muted);font-weight:400}
-.nav{display:flex;align-items:center;gap:4px;font-size:14px}
-.nav a{min-height:44px;display:inline-flex;align-items:center;padding-inline:10px;color:var(--muted);text-decoration:none}
-.nav a:hover{color:var(--ink)}
-#theme{display:inline-grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:none;color:var(--muted);cursor:pointer;border-radius:8px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:6px}
+img{display:block;max-width:100%;height:auto}
+.glass{background:var(--glass);border:1px solid var(--glass-edge);box-shadow:inset 0 1px 0 var(--glass-edge),var(--glass-shadow);-webkit-backdrop-filter:blur(20px) saturate(1.5);backdrop-filter:blur(20px) saturate(1.5)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:22px}
+.brand{display:inline-flex;align-items:center;gap:12px;min-height:44px;color:var(--ink);text-decoration:none}
+.mark{width:auto;height:34px;flex:none;transform:rotate(-4deg)}
+.wordmark{font:650 21px/1 var(--sans);letter-spacing:-.03em}
+.wordmark span{color:var(--muted);font-weight:500}
+.nav{display:flex;align-items:center;gap:2px;padding:3px;border-radius:999px;font-size:15px}
+.nav a{min-height:44px;display:inline-flex;align-items:center;gap:6px;padding-inline:16px;border-radius:999px;color:var(--ink);text-decoration:none}
+.nav a:hover{background:var(--soft)}
+.nav i{width:1px;height:20px;background:var(--line)}
+#theme{display:inline-grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:none;color:var(--ink);cursor:pointer;border-radius:999px}
 #theme[hidden]{display:none}
-#theme:hover{color:var(--ink);background:var(--soft)}
-#theme span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-main{flex:1;padding-block:clamp(40px,9vh,96px) 0}
-h1,h2,h3{font-weight:600;letter-spacing:-.015em;line-height:1.25;margin:0;text-wrap:balance}
-h1{font-size:clamp(26px,4.2vw,32px)}
-h2{font-size:15px;letter-spacing:0;margin:56px 0 12px}
+#theme:hover{background:var(--soft)}
+#theme span,.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+main{flex:1}
+h1,h2{font-family:var(--serif);font-weight:400;letter-spacing:-.035em;line-height:.98;margin:0;text-wrap:balance}
+h1{font-size:clamp(52px,7.4vw,108px)}
+h2{font-size:clamp(42px,5vw,68px)}
+h3{font-size:19px;font-weight:620;letter-spacing:-.01em;line-height:1.25;margin:0}
 p{margin:0;text-wrap:pretty}
-.lede{margin-top:14px;color:var(--muted);font-size:17px}
+.lede{margin-top:32px;max-width:34em;color:var(--muted);font-size:clamp(18px,1.6vw,21px);line-height:1.5}
 .muted{color:var(--muted)}
 .small{font-size:14px}
 .row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.btn,button{font:inherit;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid transparent;cursor:pointer;text-decoration:none;transition:background .15s,border-color .15s,color .15s}
+.btn,button{font:inherit;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:44px;padding:0 20px;border-radius:999px;border:1px solid transparent;cursor:pointer;text-decoration:none;transition:background .15s,border-color .15s,color .15s,transform .15s}
 .primary{background:var(--ink);color:var(--bg)}
-.primary:hover{background:color-mix(in oklab,var(--ink) 85%,var(--bg))}
+.primary:hover{background:color-mix(in oklab,var(--ink) 86%,var(--bg))}
+.primary:active{transform:scale(.97)}
 .secondary{background:none;color:var(--ink);border-color:var(--line)}
 .secondary:hover{border-color:var(--muted)}
-.code{margin-top:32px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
-pre{margin:0;padding:18px 20px 6px;font:14px/1.7 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
-.code-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 8px 8px 20px;font-size:13px;color:var(--muted)}
-.code-bar button{font-size:14px;min-height:36px;min-width:112px}
-.meta{margin-top:12px;font-size:14px;color:var(--muted)}
-code{font:.88em var(--mono);background:var(--soft);border-radius:4px;padding:1px 5px}
-.list{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
-.list a{display:flex;align-items:baseline;gap:16px;min-height:48px;padding:12px 0;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none}
-.list a:hover b{color:var(--accent)}
-.list b{font-weight:500;transition:color .15s}
-.list span{margin-left:auto;font-size:14px;color:var(--muted)}
-.list i{font-style:normal;color:var(--muted)}
-.steps{margin:0;padding-left:1.3em;color:var(--ink)}
-.steps li{padding-left:4px;margin-block:6px}
-.steps li::marker{color:var(--muted);font-variant-numeric:tabular-nums}
-.faq{margin:0}
-.faq dt{font-weight:500;margin-top:20px}
-.faq dt:first-child{margin-top:0}
-.faq dd{margin:4px 0 0;color:var(--muted)}
-.foot{margin-top:96px;padding-block:24px 32px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:8px 24px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
-.family{display:flex;gap:4px 16px;flex-wrap:wrap}
-.family span{display:inline-flex;align-items:center;gap:6px}
-.family [aria-current]{color:var(--ink)}
-.dot{width:7px;height:7px;border-radius:50%;flex:none}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.code{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px 32px;padding:26px 30px;border:1px solid var(--line);border-radius:24px;background:var(--card)}
+.code-label{grid-column:1/-1;font-weight:620;font-size:16px}
+pre{margin:0;font:clamp(15px,1.5vw,19px)/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.code button{min-height:54px;padding-inline:26px;font-size:17px;min-width:178px}
+.meta{margin-top:16px;font-size:15px;color:var(--muted)}
+code{font:.88em var(--mono);background:var(--soft);border-radius:5px;padding:1px 6px}
+.addr{font:15px/1.4 var(--mono);color:var(--ink);overflow-wrap:anywhere}
+.status{display:flex;align-items:center;gap:8px;font:14px/1.4 var(--mono);color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}
+.status .dot{background:var(--live);box-shadow:0 0 0 4px color-mix(in oklab,var(--live) 22%,transparent)}
+.namecard{position:relative;display:grid;gap:12px;padding:24px 28px;border-radius:24px}
+.foot{margin-top:120px;padding-block:32px 40px;border-top:1px solid var(--line);display:flex;align-items:center;gap:12px 28px;flex-wrap:wrap;font-size:15px;color:var(--muted)}
+.foot .brand{min-height:0}
+.foot .mark{height:28px}
+.family{display:flex;gap:6px 26px;flex-wrap:wrap;margin-left:auto}
+.family span{display:inline-flex;align-items:center;gap:8px;color:var(--ink)}
+.family b{font-weight:620}
+@keyframes stamp{0%{opacity:0;transform:rotate(-7deg) scale(1.35)}60%{opacity:1;transform:rotate(-7deg) scale(.96)}100%{opacity:1;transform:rotate(-7deg) scale(1)}}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@media (max-width:720px){.wrap{width:calc(100% - 32px)}.nav a{padding-inline:12px}.code{grid-template-columns:1fr;padding:22px}.code button{width:100%}.family{margin-left:0}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 `;
 
 // Wires every [data-copy] button. Shared by all products.
@@ -174,6 +178,8 @@ export type PageOptions = {
   status?: number;
   socialTitle?: string;
   standaloneStyle?: string;
+  /** Page-specific CSS, added after the shared CSS. */
+  style?: string;
   /** Document title. The product name is appended. */
   title?: string;
   body: string;
@@ -199,11 +205,11 @@ export function page(brand: Brand, options: PageOptions) {
   const family_ = family
     .map(
       (p) =>
-        `<span${p.name === brand.name ? ' aria-current="true"' : ""}><i class="dot" style="background:${p.accent}"></i>${p.name} · ${p.verb}</span>`,
+        `<span${p.name === brand.name ? ' aria-current="true"' : ""}><i class="dot" style="background:${p.accent}"></i><b>${p.name}</b> ${p.verb}</span>`,
     )
     .join("");
-  const header = `<header class="wrap top"><a class="brand" href="/" aria-label="${escape(brand.name)} home">${mark(brand, 22)}${wordmark(brand)}</a><nav class="nav">${nav}${themePicker}</nav></header>`;
-  const footer = `<footer class="wrap foot"><span>${escape(brand.name)} is part of Letware.</span><span class="family">${family_}</span></footer>`;
+  const header = `<header class="wrap top"><a class="brand" href="/" aria-label="${escape(brand.name)} home">${mark(brand)}${wordmark(brand)}</a><nav class="nav glass">${nav ? nav + "<i></i>" : ""}${themePicker}</nav></header>`;
+  const footer = `<footer class="wrap foot"><a class="brand" href="/" aria-label="${escape(brand.name)} home"><img class="mark" src="/mark.svg" alt="" width="26" height="36">${wordmark(brand)}</a><span>${escape(brand.name)} is part of Letware.</span><span class="family">${family_}</span></footer>`;
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(title ? `${title} · ${brand.name}` : brand.name)}</title>
 <meta name="referrer" content="no-referrer">
@@ -211,9 +217,10 @@ export function page(brand: Brand, options: PageOptions) {
 <meta property="og:type" content="website"><meta property="og:site_name" content="Ploplet">
 <meta property="og:description" content="${options.socialTitle ? "Open this shared file in your browser. Anyone with the full link can read it." : "Share a file from your agent with a single link."}">
 <meta name="twitter:card" content="summary">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111112">
-<script nonce="${nonce}">${themeScript}</script><link rel="icon" href="${favicon(brand)}">
-<link rel="alternate" type="text/markdown" href="/SKILL.md"><style>${palette(brand.accent)}${options.standaloneStyle ?? css}</style></head>
+<meta name="theme-color" content="#0E0D0C">
+<script nonce="${nonce}">${themeScript}</script><link rel="icon" href="/mark.svg" type="image/svg+xml">
+<link rel="preload" href="/assets/newsreader-display.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="alternate" type="text/markdown" href="/SKILL.md"><style>${palette(brand.accent)}${options.standaloneStyle ?? css + (options.style ?? "")}</style></head>
 <body>${options.standaloneStyle ? body : header + "<main>" + body + "</main>" + footer}
 <script nonce="${nonce}">${copyScript}${script}</script></body></html>`;
   return new Response(html, {
@@ -222,7 +229,7 @@ export function page(brand: Brand, options: PageOptions) {
       "Content-Type": "text/html;charset=UTF-8",
       "Cache-Control": "no-store",
       Vary: "Accept, Sec-Fetch-Dest",
-      "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; frame-src ${frames || "'none'"}; connect-src 'self' ${connect}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
+      "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data: 'self'; font-src 'self'; frame-src ${frames || "'none'"}; connect-src 'self' ${connect}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
     },
   });
 }

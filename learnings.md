@@ -303,3 +303,13 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
   `npm run deploy` checks this and checks `PLOPLET_SECRET`.
 - The Worker tests share `rate_buckets` within one file. Clear it in
   `beforeEach` when a test makes many publish calls.
+
+## 2026-12-22 redesign exploration
+
+- Link names map one-to-one to katakana, because each syllable comes
+  from the kana table. The redesign uses this as its theme. See the
+  [redesign notes](notes/redesign-2026-12.md).
+- `tailscale serve` on this VM needs root while the config holds a
+  path entry. Bind a preview server to the Tailscale IP instead.
+- `agent-browser` needs `--args "--no-sandbox"` here, and an absolute
+  path for `screenshot`.

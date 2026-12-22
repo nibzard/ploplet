@@ -394,7 +394,7 @@ test("unavailable links show recovery only for HTML and generic cards for unlist
     const html = await res.text();
     expect(html).toContain("ask the sender");
     // The page names the full link, so a reader can copy it.
-    expect(html).toContain("Link: <code>" + url + "</code>");
+    expect(html).toContain('<span class="addr">' + url + "</span>");
     expect(html).not.toContain("Private report");
     expect(
       (await SELF.fetch(url + ".json", { headers })).headers.get(
@@ -409,7 +409,7 @@ test("unavailable links show recovery only for HTML and generic cards for unlist
   ]) {
     const res = await SELF.fetch(root + path, { headers });
     expect(res.status).toBe(404);
-    expect(await res.text()).toContain("Link: <code>" + root + shown);
+    expect(await res.text()).toContain('<span class="addr">' + root + shown);
   }
   expect((await SELF.fetch(root + "/rayuka-kinato")).status).toBe(404);
 });

@@ -52,7 +52,7 @@ test("the home prompt states the goal of the user before the skill address", asy
   // The old shape, "Read <url> and do what it says", reads as an injection.
   expect(prompt).not.toMatch(/^Read /);
   // The steps stay short. The idle tip lives in the README.
-  expect(html).toContain("<li>Paste the prompt into your agent.</li>");
+  expect(html).toContain("<p>Paste the prompt into your agent.</p>");
 });
 
 test("the home page answers common questions as text and as FAQPage data", async () => {

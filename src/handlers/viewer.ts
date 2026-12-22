@@ -1,30 +1,34 @@
 import type { Env } from "../index";
 import type { Asset } from "../core/r2";
 import { frame } from "../core/preview";
-import { escape, page, themePicker, wordmark } from "../core/ui";
+import { escape, mark, page, themePicker, wordmark } from "../core/ui";
+import { linkSeal } from "../core/seal";
 import { brand } from "../brand";
 
 const style = `
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;overflow:hidden;font:14px/1.4 system-ui,sans-serif;color:var(--ink)}
+body{margin:0;overflow:hidden;font:14px/1.4 var(--sans);color:var(--ink)}
 iframe{position:fixed;inset:0;display:block;width:100%;height:100%;border:0;background:white}
 #dock{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));display:grid;justify-items:end;gap:10px}
-button,a,select{color:inherit;font:inherit;cursor:pointer;background:none;text-decoration:none;border:0;min-height:44px;display:flex;align-items:center;gap:12px;padding:0 12px;border-radius:10px}
+button,a,select{color:inherit;font:inherit;cursor:pointer;background:none;text-decoration:none;border:0;min-height:44px;display:flex;align-items:center;gap:12px;padding:0 12px;border-radius:12px}
 button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-#toggle,#panel{background:var(--card);border:1px solid var(--line);box-shadow:0 4px 18px #0002}
-#toggle{border-radius:40px;padding:0 15px;gap:9px;transition:opacity .25s,padding .25s;transform-origin:bottom right}
+#toggle,#panel{background:var(--glass);border:1px solid var(--glass-edge);box-shadow:inset 0 1px 0 var(--glass-edge),var(--glass-shadow);-webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6)}
+#toggle{border-radius:40px;padding:0 14px 0 10px;gap:9px;transition:opacity .25s,padding .25s;transform-origin:bottom right}
+#toggle .mark{height:26px;width:auto;transform:rotate(-4deg)}
 #toggle.idle:not(:focus-visible):not(:hover)[aria-expanded=false]{opacity:.65;padding-inline:12px}
 .wordmark{font:600 19px/1 var(--sans);letter-spacing:-.7px}
 .wordmark span{font-weight:400;color:var(--muted)}
 #dot{width:7px;height:7px;border-radius:50%;background:#a67936}
-#dot.live{background:#218057;box-shadow:0 0 0 3px #21805718}
-#panel{width:min(294px,100vw - 32px);max-height:calc(100dvh - 100px);overflow:auto;border-radius:12px;padding:7px;overscroll-behavior:contain}
+#dot.live{background:var(--live);box-shadow:0 0 0 3px color-mix(in oklab,var(--live) 22%,transparent)}
+#panel{width:min(320px,100vw - 32px);max-height:calc(100dvh - 100px);overflow:auto;border-radius:22px;padding:8px;overscroll-behavior:contain}
 #panel>*{width:100%}
 #panel button:hover,#panel a:hover,select:hover{background:var(--soft)}
-#panel header{padding:10px 12px}
-h1{font:500 21px/1.2 var(--sans);overflow-wrap:anywhere;margin:0 0 5px}
-small,kbd,#report{font:12px system-ui;color:var(--muted)}
+#panel header{display:grid;grid-template-columns:1fr auto;gap:4px 14px;padding:12px 12px 10px}
+h1{font:400 26px/1.08 var(--serif);letter-spacing:-.02em;overflow-wrap:anywhere;margin:0 0 4px}
+#panel header .seal{grid-row:span 3;width:62px;height:auto;transform:rotate(-5deg)}
+.addr{font:12px/1.4 var(--mono);color:var(--muted);overflow-wrap:anywhere}
+small,kbd,#report{font:12px var(--sans);color:var(--muted)}
 kbd{margin-left:auto}
 /* A key hint helps only where a mouse or a trackpad is the main pointer. */
 @media(hover:none){kbd{display:none}}
@@ -58,7 +62,6 @@ export function viewer(
   { title, path, src, version, expires, entry, assets }: Preview,
 ) {
   const url = env.APP_ORIGIN + path;
-  const nickname = path.match(/^\/([a-z]+)-/)?.[1];
   if (title === entry)
     title =
       entry
@@ -82,8 +85,9 @@ export function viewer(
     body: `${frame(escape(src))}
  <aside id="dock" hidden aria-label="Preview controls">
  <section id="panel" hidden aria-labelledby="title">
- <header><h1 id="title">${escape(title)}</h1>
- <small>${nickname ? nickname + " · " : ""}<span id="state">Connecting</span> · v<span id="version">${version}</span> · <time title="${new Date(expires).toUTCString()}"></time></small></header>
+ <header><h1 id="title">${escape(title)}</h1>${linkSeal(path.slice(1))}
+ <span class="addr">${escape(url.replace(/^https?:\/\//, ""))}</span>
+ <small><span id="state">Connecting</span> · v<span id="version">${version}</span> · <time title="${new Date(expires).toUTCString()}"></time></small></header>
  <select id="files" aria-label="Preview file" ${assets.length < 2 ? "hidden" : ""}>${options}</select>
  <hr>
  <button id="share" hidden>${icon("M12 16V3m-5 5 5-5 5 5M4 13v8h16v-8")}Share</button>
@@ -99,7 +103,7 @@ export function viewer(
  <a id="publish" href="/">${icon("M12 4v16M4 12h16")}Make a Plop</a>
  <a id="report" href="mailto:abuse@ploplet.xyz?subject=Report%20a%20Plop&body=${encodeURIComponent(url)}">${icon("M5 21V4q4-3 8 0t7 0v10q-4 3-8 0t-7 0")}Report abuse</a>
  </section>
- <button id="toggle" aria-expanded="false" aria-controls="panel" aria-label="Ploplet controls"><i id="dot"></i>${wordmark(brand)}${icon("M5 12h.6m6.1 0h.6m6.1 0h.6")}</button>
+ <button id="toggle" aria-expanded="false" aria-controls="panel" aria-label="Ploplet controls">${mark(brand)}${wordmark(brand)}<i id="dot"></i>${icon("M5 12h.6m6.1 0h.6m6.1 0h.6")}</button>
  </aside><div role="status" id="status"></div>`,
     script: `
  const $=s=>document.querySelector(s);
