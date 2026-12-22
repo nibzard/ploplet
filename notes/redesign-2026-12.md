@@ -57,3 +57,16 @@ Motifs, each with a job: the name card (link in romaji and katakana with real st
 - Should the per-link seal appear in the viewer, the social preview card and the CLI output?
 - `../letware/design.md` still describes the old shared theme. Update it, or let each product diverge.
 - A per-Plop social card (`og:image`) needs PNG rendering at the edge.
+
+## Phone hero, second pass (2026-12-22)
+
+Verified in Chromium at 430 × 745, 390 × 664, 375 × 553 and 320 × 568.
+
+- Safari toolbars leave about 745 px of height on a 430 × 932 iPhone. The
+  `max-height: 780px` rule for short phones matched it and moved Plop below
+  the prompt. The rule is gone; every phone uses one order.
+- Plop stands on the name card beside the intro text. This fills the empty
+  area at the left of Plop and saves about 100 px of height.
+- The example link is a showcase, so it stays on one line. Its size
+  follows the card width (`cqi`).
+- Open question: on a 375 × 553 view, Copy prompt is below the first screen.

@@ -496,8 +496,8 @@ const home = (prompt: string) => `
   <figure class="stage" aria-hidden="true">
     <div class="namecard glass">
       <img class="stage-plop" src="/assets/plop-stamp.webp" alt="" width="720" height="720" fetchpriority="high">
-      <span class="addr"><span class="muted">ploplet.xyz/</span><br>${heroLink}</span>
       <span class="status"><i class="dot"></i>v1 · live · verified</span>
+      <span class="addr"><span class="muted">ploplet.xyz/</span>${heroLink}</span>
       ${linkSeal(heroLink, "seal stamped")}
     </div>
   </figure>
@@ -543,12 +543,15 @@ const home = (prompt: string) => `
 const homeStyle = `
 .hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);grid-template-areas:"copy stage" "prompt prompt";align-items:center;gap:24px 48px;padding-block:clamp(32px,6vh,72px) 0}
 .hero-copy{grid-area:copy;animation:rise .6s ease-out both}
-.stage{grid-area:stage;margin:0;padding-top:min(400px,33vw);animation:rise .6s .1s ease-out both}
-.stage .namecard{position:relative;min-height:170px;padding:28px 210px 28px 28px;align-content:center}
-.stage .addr{font-size:17px;line-height:1.5}
-.stage-plop{position:absolute;z-index:1;right:-40px;bottom:calc(100% - 14px);width:min(430px,36vw);pointer-events:none}
+.stage{grid-area:stage;margin:0;padding-top:min(356px,29vw);animation:rise .6s .1s ease-out both}
+/* The link is 39 characters, about 23.5em of monospace. The card is a size
+   container, so the link always fits on one line. */
+.stage .namecard{container-type:inline-size;min-height:212px;padding:28px;align-content:end;gap:14px}
+.stage .status{padding-left:4px}
+.stage .addr{font-size:min(20px,4.2cqi);line-height:1.4;white-space:nowrap}
+.stage-plop{position:absolute;z-index:1;right:-40px;bottom:calc(100% - 14px);width:min(390px,32vw);pointer-events:none}
 .seal{display:block;height:auto}
-.stamped{position:absolute;right:30px;top:24px;width:146px;transform:rotate(-7deg);animation:stamp .5s .55s cubic-bezier(.3,1.4,.5,1) both;filter:drop-shadow(0 6px 14px rgb(0 0 0/.25))}
+.stamped{position:absolute;right:30px;top:24px;width:132px;transform:rotate(-7deg);animation:stamp .5s .55s cubic-bezier(.3,1.4,.5,1) both;filter:drop-shadow(0 6px 14px rgb(0 0 0/.25))}
 .prompt{grid-area:prompt;padding-top:24px}
 .block{padding-top:clamp(88px,12vh,140px)}
 .block-head{display:flex;align-items:end;justify-content:space-between;gap:12px 32px;flex-wrap:wrap}
@@ -590,8 +593,8 @@ const homeStyle = `
 .lost,.questions{grid-template-columns:1fr}
 .stage{padding-top:min(300px,40vw)}
 .stage-plop{width:min(320px,42vw);right:-12px}
-.stage .namecard{padding-right:170px}
-.stamped{width:120px;right:22px}
+.stage .namecard{min-height:180px}
+.stamped{width:120px;right:26px;top:20px}
 .cards,.steps{grid-template-columns:1fr}
 .steps li{display:grid;grid-template-columns:120px 1fr;gap:0 20px;align-items:center}
 .steps img{width:120px;grid-row:span 2;margin:0}
@@ -599,29 +602,25 @@ const homeStyle = `
 .lost-art{order:-1}
 .lost-art img{width:260px;margin:0 auto}
 .faded{width:120px;left:8%}}
-/* Phones: the headline, Plop with the name card, and the Copy prompt button
-   share the first screen. */
+/* Phones: Plop stands on the name card beside the intro text, so the whole
+   hero, with the Copy prompt button, fits the first screen. */
 @media (max-width:720px){
-.hero{gap:18px;padding-top:6px}
-h1{font-size:clamp(36px,10.4vw,50px);line-height:.97}
-.lede{margin-top:14px;font-size:16.5px;line-height:1.45}
-.stage{padding-top:clamp(104px,30vw,140px)}
-.stage-plop{width:clamp(128px,37vw,168px);right:-6px;bottom:calc(100% - 8px)}
-.stage .namecard{min-height:0;gap:6px;padding:14px 104px 14px 16px;border-radius:20px}
-.stage .addr{font-size:13px;line-height:1.45}
-.stage .status{font-size:12.5px}
-.stamped{width:80px;right:14px;top:50%;margin-top:-30px}
-.prompt{padding-top:2px}
+.hero{--plop:clamp(136px,42vw,184px);gap:14px;padding-top:12px}
+h1{max-width:7.6em;font-size:clamp(36px,10.4vw,50px);line-height:.97}
+.hero .lede{max-width:calc(100% - var(--plop) + 6px)}
+.lede{margin-top:14px;font-size:16px;line-height:1.42}
+.stage{padding-top:0}
+.stage-plop{width:var(--plop);right:-8px;bottom:calc(100% - 9px)}
+.stage .namecard{min-height:122px;gap:6px;padding:14px 16px;border-radius:20px}
+.stage .status{font-size:13px}
+.stamped{width:74px;right:16px;top:12px}
+.prompt{padding-top:0}
 .meta{font-size:14px;margin-top:12px}
 .block{padding-top:72px}
 .cards,.steps{margin-top:28px}
 .card h3{font-size:20px}
 .faq div{padding:18px 0}
 .faq dt{font-size:17px}}
-/* Short phones: Copy prompt comes before Plop, so it stays in view. */
-@media (max-width:720px) and (max-height:780px){
-.hero{grid-template-areas:"copy" "prompt" "stage"}
-.stage{margin-top:12px}}
 `;
 
 // The same answers go to readers, search engines and agents: as visible

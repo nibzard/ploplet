@@ -327,3 +327,9 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
   A private mirror fails with `422 ... visibility: "private"`.
 - Glass over unknown content needs about 86% opacity to keep text
   readable. The viewer dock uses it; the site glass stays clearer.
+
+## 2026-12-22 phone hero
+
+- Test phone layouts at the height that Safari leaves, not at the screen
+  height. A 430 × 932 iPhone shows about 745 px. See the
+  [redesign notes](notes/redesign-2026-12.md).
