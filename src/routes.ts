@@ -138,7 +138,6 @@ export async function route(req: Request, env: Env): Promise<Response> {
   if (req.method === "GET" && path === "/og.png") {
     const png = await renderOgPng(env.ASSETS, origin, {
       title: "Share a file from your agent with a single link.",
-      eyebrow: "UNLISTED · 72 HOURS",
       address: env.APP_ORIGIN.replace(/^https?:\/\//, ""),
     });
     return new Response(png, {
@@ -407,7 +406,6 @@ export async function route(req: Request, env: Env): Promise<Response> {
           const rendered = await renderOgPng(env.ASSETS, origin, {
             title:
               row.title !== row.entry ? row.title : "An unlisted Plop",
-            eyebrow: "UNLISTED PLOP",
             address: `${env.APP_ORIGIN.replace(/^https?:\/\//, "")}/${row.slug}`,
             slug: row.slug,
           });
