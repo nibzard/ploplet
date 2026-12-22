@@ -51,7 +51,7 @@ Assumes Cloudflare Workers Paid (`$5/mo` base), R2 Standard at **`$0.0185/GB-mo`
 | Tier | Price | Target | Included |
 | --- | --- | --- | --- |
 | **Free** *(Live now)* | **$0** | Everyone (viral wedge) | Unlimited 72-hour unlisted Plops (extendable to 30d), 20 MiB, 100 files, 10 versions, Remix with agent, OG cards. No account. |
-| **Single Keep** *(Decoy / impulse)* | **$5 once** | Occasional / anti-subscription | Keep 1 Plop permanent + optional password. Zero recurring billing. |
+| **Single Keep** *(Decoy / impulse)* | **$2 once** | Occasional / anti-subscription | Keep 1 Plop permanent (for as long as Ploplet operates) + optional password. Zero recurring billing. |
 | **Pro — Infinite Plops** *(Primary paid tier)* | **$59/yr** *($4.92/mo)* or **$9/mo** | Developers & heavy agent users | **Unlimited permanent Plops**, **password-protected secret Plops**, 100 MiB per Plop, 50 versions, portable CLI login across any machine/CI, soft 100 GB fair use. |
 | **Studio / Letware All** *(Future)* | **$19/mo** *(Studio)* / **$99/yr** *(Letware All)* | Consultants, agencies, suite buyers | Custom domains, unbranded viewer, view counts, shared team tokens / access to Plotlet & Passlet. |
 
@@ -71,15 +71,15 @@ a teammate, or your own archive—lock it down and keep it live as long as you w
 
 ┌──────────────────────────────┐  ┌────────────────────────────────────────┐  ┌──────────────────────────────┐
 │  FREE                        │  │  PRO · INFINITE PLOPS   [Save 45%]     │  │  SINGLE KEEP                 │
-│  $0                          │  │  $59 / year  (or $9/month)             │  │  $5 one-time                 │
-│  No account. Start now.      │  │  $4.92/mo · One receipt a year         │  │  No subscription. Ever.      │
+│  $0                          │  │  $59 / year  (or $9/month)             │  │  $2 one-time                 │
+│  No account. Start now.      │  │  $4.92/mo · One receipt a year         │  │  No subscription. Ever.*     │
 │                              │  │                                        │  │                              │
-│  ✓ Unlimited 72-hour Plops   │  │  ✓ Unlimited permanent Plops           │  │  ✓ Keep 1 Plop forever       │
+│  ✓ Unlimited 72-hour Plops   │  │  ✓ Unlimited permanent Plops           │  │  ✓ Keep 1 Plop forever*      │
 │  ✓ Extendable up to 30 days  │  │  ✓ Password-protected secret Plops     │  │  ✓ Optional password lock    │
 │  ✓ Up to 20 MiB & 100 files  │  │  ✓ Up to 100 MiB & 50 versions         │  │  ✓ Up to 100 MiB             │
 │  ✓ Live reload & OG cards    │  │  ✓ Update from any machine or CI       │  │  ✓ Instant upgrade by link   │
 │                              │  │  ✓ Full export if you ever cancel      │  │                              │
-│  [ Copy agent prompt ]       │  │  [ Get Pro — Founding Access → ]       │  │  [ Keep one Plop for $5 ]    │
+│  [ Copy agent prompt ]       │  │  [ Get Pro — Founding Access → ]       │  │  [ Keep one Plop for $2 ]    │
 └──────────────────────────────┘  └────────────────────────────────────────┘  └──────────────────────────────┘
 
 Founding access: Pro is rolling out now. Enter your email to claim founding pricing

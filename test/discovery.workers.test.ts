@@ -73,7 +73,8 @@ test("the home page answers common questions as text and as FAQPage data", async
   expect(html).toContain("bring your own name and visuals");
   expect(html).toContain('id="pricing"');
   expect(html).toContain("$59");
-  expect(html).toContain("$5 <span>once</span>");
+  expect(html).toContain("$2 <span>once</span>");
+  expect(html).toContain("as long as the Ploplet service remains in operation");
   const [, data] = html.match(
     /<script type="application\/ld\+json">([^<]+)<\/script>/,
   )!;

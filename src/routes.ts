@@ -605,10 +605,10 @@ const home = (prompt: string) => `
     </article>
     <article class="plan glass">
       <p class="plan-kicker">Single Keep</p>
-      <p class="plan-price">$5 <span>once</span></p>
-      <p class="plan-sub">No subscription. Ever.</p>
+      <p class="plan-price">$2 <span>once</span></p>
+      <p class="plan-sub">No subscription. Ever.*</p>
       <ul class="plan-list">
-        <li>Keep 1 Plop live permanently</li>
+        <li>Keep 1 Plop live permanently*</li>
         <li>Optional password protection</li>
         <li>Up to 100 MiB for that Plop</li>
         <li>Instant upgrade by Plop link</li>
@@ -626,7 +626,7 @@ const home = (prompt: string) => `
       <select id="wl-plan" name="plan" aria-label="Choose a plan">
         <option value="pro_annual">Pro — $59/year (Founding rate)</option>
         <option value="pro_monthly">Pro — $9/month</option>
-        <option value="single_keep">Single Keep — $5 one-time</option>
+        <option value="single_keep">Single Keep — $2 one-time</option>
       </select>
       <label class="sr" for="wl-email">Email</label>
       <input id="wl-email" name="email" type="email" autocomplete="email" placeholder="you@domain.com" required>
@@ -634,6 +634,7 @@ const home = (prompt: string) => `
     </div>
     <p id="wl-msg" class="small muted" role="status" aria-live="polite">No spam. Cancel or export everything in one click once live.</p>
   </form>
+  <p class="small muted" style="margin-top:14px">*“Forever” / “permanently” means for as long as the Ploplet service remains in operation, subject to fair use and our abuse policy. If the service ever winds down, you'll receive advance notice and a full export window.</p>
 </section>
 <section class="wrap block questions">
   <div><h2>Questions</h2>
