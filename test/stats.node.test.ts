@@ -2,7 +2,7 @@
 // ABOUTME: The rows have the shape of the Analytics Engine answer.
 import { expect, test } from "vitest";
 // @ts-expect-error The command line has no type declarations.
-import { report, summarize } from "../cli/stats.mjs";
+import { report, summarize } from "../scripts/stats.mjs";
 
 const now = Date.parse("2027-03-31T15:00:00Z");
 const row = (

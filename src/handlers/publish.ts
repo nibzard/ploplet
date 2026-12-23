@@ -1,7 +1,7 @@
 import { newSlug } from "../core/links";
 import type { Env } from "../index";
 import type { Event } from "../metrics";
-import { error, missing, title, limits } from "../core/ax";
+import { error, missing, noStoreJson, title, limits } from "../core/ax";
 import { hash, hmac, matches, network } from "../core/auth";
 import { program, snapshot } from "../core/r2";
 
@@ -243,7 +243,7 @@ export async function publish(
         });
       }
       await env.DB.batch(statements);
-      return Response.json(
+      return noStoreJson(
         {
           status: "pending",
           code: "upload_required",
@@ -254,7 +254,7 @@ export async function publish(
           ...(generated && { retry_key: key }),
           uploads,
         },
-        { status: 202, headers: { "Cache-Control": "no-store" } },
+        202,
       );
     }
     for (const [digest, body] of data.bodies)
@@ -308,23 +308,20 @@ export async function publish(
     : current
       ? "Not sent again. Keep using the write_token from the first publish. It stays valid for every later version."
       : "Not sent again, because the first publish was more than 15 minutes ago. Keep using the write_token from the first answer.";
-  return Response.json(
-    {
-      status: "ready",
-      id: resource,
-      title: name,
-      url,
-      // The same file list with stored digests, for a client that checks
-      // its upload without a browser.
-      verify_url: url + ".json",
-      version,
-      expires_at: new Date(expires).toISOString(),
-      write_token: token,
-      write_token_note: note,
-      files: data.assets,
-    },
-    { headers: { "Cache-Control": "no-store" } },
-  );
+  return noStoreJson({
+    status: "ready",
+    id: resource,
+    title: name,
+    url,
+    // The same file list with stored digests, for a client that checks
+    // its upload without a browser.
+    verify_url: url + ".json",
+    version,
+    expires_at: new Date(expires).toISOString(),
+    write_token: token,
+    write_token_note: note,
+    files: data.assets,
+  });
 }
 
 /**
@@ -347,7 +344,7 @@ export async function extend(
     max_expires_at: new Date(limit).toISOString(),
   };
   if (expires <= current.expires)
-    return Response.json(
+    return noStoreJson(
       {
         code: "max_lifetime",
         message: `This Plop already lives as long as it can. A Plop expires at most ${limits.max_days} days after its first publish.`,
@@ -356,7 +353,7 @@ export async function extend(
         docs_url: "/SKILL.md",
         ...dates,
       },
-      { status: 409, headers: { "Cache-Control": "no-store" } },
+      409,
     );
   // The condition keeps a takedown or a concurrent expiry in place.
   const changed = await env.DB.prepare(
@@ -368,17 +365,14 @@ export async function extend(
     return error(409, "concurrent", "Concurrent change.", "Try again.");
   await env.ROOM.getByName(current.id).extend(expires);
   await done("extend", current.id);
-  return Response.json(
-    {
-      status: "ready",
-      id: current.id,
-      url: env.APP_ORIGIN + "/" + current.slug,
-      version: current.version,
-      expires_at: new Date(expires).toISOString(),
-      max_expires_at: dates.max_expires_at,
-    },
-    { headers: { "Cache-Control": "no-store" } },
-  );
+  return noStoreJson({
+    status: "ready",
+    id: current.id,
+    url: env.APP_ORIGIN + "/" + current.slug,
+    version: current.version,
+    expires_at: new Date(expires).toISOString(),
+    max_expires_at: dates.max_expires_at,
+  });
 }
 
 /**
@@ -403,14 +397,11 @@ export async function remove(
   await env.ROOM.getByName(current.id).close();
   await purge(env, current.id, Date.now());
   await done("delete", current.id);
-  return Response.json(
-    {
-      status: "deleted",
-      id: current.id,
-      url: env.APP_ORIGIN + "/" + current.slug,
-    },
-    { headers: { "Cache-Control": "no-store" } },
-  );
+  return noStoreJson({
+    status: "deleted",
+    id: current.id,
+    url: env.APP_ORIGIN + "/" + current.slug,
+  });
 }
 
 /** Deletes the files and rows of a Plop that expired at or before `now`. */
@@ -488,10 +479,7 @@ export async function upload(env: Env, ticket: string, req: Request) {
   if (declared !== null && Number(declared) !== row.size)
     return error(400, "size_mismatch", "Upload size does not match.");
   const uploaded = () =>
-    Response.json(
-      { status: "uploaded", sha256: row.digest },
-      { headers: { "Cache-Control": "no-store" } },
-    );
+    noStoreJson({ status: "uploaded", sha256: row.digest });
   // A repeated upload of stored bytes writes nothing.
   const key = row.id + "/" + row.digest;
   const stored = await env.FILES.head(key);

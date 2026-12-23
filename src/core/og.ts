@@ -8,7 +8,6 @@ type FontMetrics = {
   unitsPerEm: number;
   advances: Uint16Array;
   cmap: Map<number, number>;
-  fallbackAdvance: number;
 };
 
 type Assets = {
@@ -102,11 +101,7 @@ function parseTtfMetrics(bytes: Uint8Array): FontMetrics {
       }
     }
   }
-  const spaceGid = map.get(0x6e) ?? 0; // 'n' as reasonable fallback width
-  const fallbackAdvance =
-    advances[Math.min(spaceGid, advances.length - 1)] ||
-    Math.round(unitsPerEm * 0.55);
-  return { unitsPerEm, advances, cmap: map, fallbackAdvance };
+  return { unitsPerEm, advances, cmap: map };
 }
 
 function measureText(
@@ -205,80 +200,50 @@ function splitLongTokens(
   return out;
 }
 
-/**
- * Balances `tokens` into at most `maxLines` lines within `maxWidth` by
- * minimizing raggedness (sum of squared slack). Returns null if they cannot fit.
- */
+function greedyWrap(
+  tokens: string[],
+  limit: number,
+  measure: (s: string) => number,
+): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const token of tokens) {
+    const next = line ? `${line} ${token}` : token;
+    if (line && measure(next) > limit) {
+      lines.push(line);
+      line = token;
+    } else {
+      line = next;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+/** Wraps `tokens` into at most `maxLines` balanced lines within `maxWidth`. */
 function balanceLines(
   tokens: string[],
   maxWidth: number,
   maxLines: number,
   measure: (s: string) => number,
 ): string[] | null {
-  const n = tokens.length;
-  // Precompute line text & width for every valid range [i, j).
-  const width: number[][] = Array.from({ length: n }, () =>
-    new Array<number>(n + 1).fill(-1),
-  );
-  for (let i = 0; i < n; i++) {
-    let line = "";
-    for (let j = i + 1; j <= n; j++) {
-      line = line ? `${line} ${tokens[j - 1]}` : tokens[j - 1];
-      const w = measure(line);
-      if (w > maxWidth) break;
-      width[i][j] = w;
+  let best = greedyWrap(tokens, maxWidth, measure);
+  if (best.length > maxLines) return null;
+  if (best.length === 1) return best;
+  const k = best.length;
+  let lo = 0,
+    hi = maxWidth;
+  for (let step = 0; step < 10; step++) {
+    const mid = (lo + hi) / 2;
+    const candidate = greedyWrap(tokens, mid, measure);
+    if (candidate.length <= k) {
+      best = candidate;
+      hi = mid;
+    } else {
+      lo = mid;
     }
   }
-
-  // dp[k][i] = min raggedness to place tokens[i..n) into exactly k lines.
-  const dp: number[][] = Array.from({ length: maxLines + 1 }, () =>
-    new Array<number>(n + 1).fill(Infinity),
-  );
-  const next: number[][] = Array.from({ length: maxLines + 1 }, () =>
-    new Array<number>(n + 1).fill(-1),
-  );
-  dp[0][n] = 0;
-
-  for (let k = 1; k <= maxLines; k++) {
-    for (let i = n - 1; i >= 0; i--) {
-      for (let j = i + 1; j <= n; j++) {
-        const w = width[i][j];
-        if (w < 0) break;
-        const rest = dp[k - 1][j];
-        if (!Number.isFinite(rest)) continue;
-        // Penalize raggedness and slightly penalize a very short lone last word.
-        const slack = maxWidth - w;
-        const orphan =
-          k === 1 && j - i === 1 && n > 1 && w < maxWidth * 0.42
-            ? maxWidth * maxWidth * 0.25
-            : 0;
-        const cost = slack * slack + orphan + rest;
-        if (cost < dp[k][i]) {
-          dp[k][i] = cost;
-          next[k][i] = j;
-        }
-      }
-    }
-  }
-
-  // Prefer the fewest lines that fit, so short titles stay compact and punchy.
-  let bestK = -1;
-  for (let k = 1; k <= maxLines; k++) {
-    if (Number.isFinite(dp[k][0])) {
-      bestK = k;
-      break;
-    }
-  }
-  if (bestK < 0) return null;
-
-  const lines: string[] = [];
-  let idx = 0;
-  for (let k = bestK; k >= 1; k--) {
-    const j = next[k][idx];
-    lines.push(tokens.slice(idx, j).join(" "));
-    idx = j;
-  }
-  return lines;
+  return best;
 }
 
 /** Truncates `tokens` at a word boundary with "…" so they fit `maxLines` at `maxWidth`. */

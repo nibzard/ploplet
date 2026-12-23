@@ -261,40 +261,22 @@ async function main() {
       data.id,
       previous.write_token,
     );
-    if (
-      response?.ok &&
-      ext.status === "ready" &&
-      ext.id === data.id &&
-      typeof ext.expires_at === "string"
-    ) {
-      data = {
-        ...data,
-        expires_at: ext.expires_at,
-        ...(ext.max_expires_at ? { max_expires_at: ext.max_expires_at } : {}),
-      };
-      extended = true;
-      if (!fromEnv)
-        await store(location, {
-          ...record,
-          expires_at: ext.expires_at,
-        }).catch(() => {});
-    } else if (
-      ext.code === "max_lifetime" &&
-      typeof ext.expires_at === "string"
-    ) {
+    const ok = isReadyExtend(response, ext, data.id);
+    if (ok || (ext.code === "max_lifetime" && typeof ext.expires_at === "string")) {
       data = {
         ...data,
         expires_at: ext.expires_at,
         ...(ext.max_expires_at ? { max_expires_at: ext.max_expires_at } : {}),
       };
       if (!fromEnv)
-        await store(location, {
-          ...record,
-          expires_at: ext.expires_at,
-        }).catch(() => {});
-      console.error(
-        `Note: ${data.url} already expires at ${formatExpiry(ext.expires_at)} (latest possible expiry).`,
-      );
+        await store(location, { ...record, expires_at: ext.expires_at }).catch(
+          () => {},
+        );
+      if (ok) extended = true;
+      else
+        console.error(
+          `Note: ${data.url} already expires at ${formatExpiry(ext.expires_at)} (latest possible expiry).`,
+        );
     } else {
       console.error(
         `Warning: version ${data.version} is live, but extending the expiry failed: ${reason(ext, response?.status, root)}`,
@@ -326,16 +308,8 @@ async function main() {
  */
 async function resolve(dir, root, ref) {
   if (idPattern.test(ref)) return ref;
-  let slug = ref;
-  const from = origin(ref);
-  if (from) {
-    if (from !== origin(root))
-      throw Error(
-        `The link ${ref} is on ${from}, but this command talks to ${root}. To use that link, set PLOPLET_URL to ${from}.`,
-      );
-    slug = new URL(ref).pathname.slice(1).replace(/\.(?:json|md)$/, "");
-  }
-  if (!slugPattern.test(slug)) throw usageError(badReference(ref));
+  const slug = slugOf(root, ref);
+  if (!slug) throw usageError(badReference(ref));
   for (const name of await readdir(dir).catch(() => [])) {
     if (!name.endsWith(".json") || !idPattern.test(name.slice(0, -5))) continue;
     try {
@@ -403,15 +377,9 @@ async function loadTarget(dir, root, ref, envToken, needVersion) {
   const slug = slugOf(root, ref);
   if (!slug) throw usageError(badReference(ref));
   const url = `${root}/${slug}`;
-  const get = () =>
-    fetch(`${url}.json`, {
-      redirect: "error",
-      headers: { Accept: "application/json" },
-    });
-  const response = await get()
-    .catch(get)
-    .catch(() => undefined);
-  const meta = await answer(response);
+  const { response, data: meta } = await request(`${url}.json`, {
+    headers: { Accept: "application/json" },
+  });
   if (
     !response?.ok ||
     !idPattern.test(meta.id ?? "") ||
@@ -453,21 +421,33 @@ async function exportToken(dir, root, ref, asJson) {
   console.log(record.write_token);
 }
 
-/** Sends POST /v1/extend with one automatic network retry. */
-async function requestExtend(root, id, writeToken) {
-  const send = () =>
-    fetch(`${root}/v1/extend`, {
-      method: "POST",
-      redirect: "error",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, write_token: writeToken }),
-    });
-  // A repeat is safe. It sets the same expiry, or one a few seconds later.
+/** Sends an HTTP request with one automatic network retry and parses JSON. */
+async function request(url, init) {
+  const send = () => fetch(url, { redirect: "error", ...init });
   const response = await send()
     .catch(send)
     .catch(() => undefined);
   return { response, data: await answer(response) };
 }
+
+const postJson = (url, body) =>
+  request(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+
+const isReadyExtend = (response, data, id) =>
+  Boolean(
+    response?.ok &&
+      data.status === "ready" &&
+      data.id === id &&
+      typeof data.expires_at === "string",
+  );
+
+/** Sends POST /v1/extend with one automatic network retry. */
+const requestExtend = (root, id, writeToken) =>
+  postJson(`${root}/v1/extend`, { id, write_token: writeToken });
 
 /** Deletes a saved Plop on the server, then the saved record. */
 async function destroy(dir, root, ref, asJson, envToken) {
@@ -479,17 +459,10 @@ async function destroy(dir, root, ref, asJson, envToken) {
     envToken,
     false,
   );
-  const send = () =>
-    fetch(`${root}/v1/delete`, {
-      method: "POST",
-      redirect: "error",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, write_token: previous.write_token }),
-    });
-  const response = await send()
-    .catch(send)
-    .catch(() => undefined);
-  const data = await answer(response);
+  const { response, data } = await postJson(`${root}/v1/delete`, {
+    id,
+    write_token: previous.write_token,
+  });
   const name = previous.url ?? id;
   if (!response?.ok || data.status !== "deleted" || data.id !== id) {
     let text = `Delete of ${name} failed: ${reason(data, response?.status, root)}`;
@@ -530,12 +503,7 @@ async function extend(dir, root, ref, asJson, envToken) {
       `${name} already expires at ${formatExpiry(data.expires_at)}. That is the latest expiry: ${data.message ?? ""} To share the files after that, publish them again for a new link.`,
     );
   }
-  if (
-    !response?.ok ||
-    data.status !== "ready" ||
-    data.id !== id ||
-    typeof data.expires_at !== "string"
-  ) {
+  if (!isReadyExtend(response, data, id)) {
     let text = `Extend of ${name} failed: ${reason(data, response?.status, root)}`;
     if (data.code === "not_found")
       text += ` The Plop may have expired${typeof previous.expires_at === "string" ? ` (the saved expiry is ${previous.expires_at})` : ""}. An expired Plop cannot come back. Publish the files again for a new link.`;
@@ -557,62 +525,53 @@ function formatExpiry(value) {
   return new Date(time).toISOString().slice(0, 16).replace("T", " ") + " UTC";
 }
 
+const boolFlags = {
+  "--dry-run": "dryRun",
+  "--json": "asJson",
+  "--extend": "extendAfter",
+  "--include-sensitive": "includeSensitive",
+};
+const valueFlags = [
+  ["--title", "title", (v) => Boolean(v?.trim()), "--title needs a text."],
+  ["--update", "update", Boolean, "--update needs a link."],
+  ["--entry", "entry", Boolean, "--entry needs a path."],
+  [
+    "--retry-key",
+    "retryKey",
+    (v) => retryKeyPattern.test(v ?? ""),
+    "--retry-key needs 32 to 128 letters, digits, - or _ (for example a UUID).",
+  ],
+];
+const targetCommands = new Set(["extend", "delete", "export"]);
+
 function parse(args) {
   const options = {};
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === "--dry-run") options.dryRun = true;
-    else if (arg === "--json") options.asJson = true;
-    else if (arg === "--extend") options.extendAfter = true;
-    else if (arg === "--include-sensitive") options.includeSensitive = true;
-    else if (arg === "--title" || arg.startsWith("--title=")) {
-      if (options.title !== undefined)
-        throw usageError("Give --title one time.");
-      options.title = arg === "--title" ? args[++i] : arg.slice(8);
-      if (!options.title?.trim()) throw usageError("--title needs a text.");
-    } else if (arg === "--update" || arg.startsWith("--update=")) {
-      if (options.update !== undefined)
-        throw usageError("Give --update one time.");
-      options.update = arg === "--update" ? args[++i] : arg.slice(9);
-      if (!options.update) throw usageError("--update needs a link.");
-    } else if (arg === "--entry" || arg.startsWith("--entry=")) {
-      if (options.entry !== undefined)
-        throw usageError("Give --entry one time.");
-      options.entry = arg === "--entry" ? args[++i] : arg.slice(8);
-      if (!options.entry) throw usageError("--entry needs a path.");
-    } else if (arg === "--retry-key" || arg.startsWith("--retry-key=")) {
-      if (options.retryKey !== undefined)
-        throw usageError("Give --retry-key one time.");
-      options.retryKey = arg === "--retry-key" ? args[++i] : arg.slice(12);
-      if (!retryKeyPattern.test(options.retryKey ?? ""))
-        throw usageError(
-          "--retry-key needs 32 to 128 letters, digits, - or _ (for example a UUID).",
-        );
+    if (arg in boolFlags) {
+      options[boolFlags[arg]] = true;
+      continue;
+    }
+    const spec = valueFlags.find(
+      ([flag]) => arg === flag || arg.startsWith(flag + "="),
+    );
+    if (spec) {
+      const [flag, key, valid, message] = spec;
+      if (options[key] !== undefined) throw usageError(`Give ${flag} one time.`);
+      options[key] = arg === flag ? args[++i] : arg.slice(flag.length + 1);
+      if (!valid(options[key])) throw usageError(message);
     } else if (arg.startsWith("-"))
       throw usageError(`Unknown argument: ${arg}`);
     else if (options.source === undefined) options.source = arg;
-    else if (
-      (options.source === "extend" ||
-        options.source === "delete" ||
-        options.source === "export") &&
-      options.target === undefined
-    )
+    else if (targetCommands.has(options.source) && options.target === undefined)
       options.target = arg;
     // The first command line took the id as a second path.
     else if (options.update === undefined) options.update = arg;
     else throw usageError(`Unknown argument: ${arg}`);
   }
   const subcommand =
-    options.source === "extend" ||
-    options.source === "delete" ||
-    options.source === "export" ||
-    options.source === "list";
-  if (
-    (options.source === "extend" ||
-      options.source === "delete" ||
-      options.source === "export") &&
-    options.update !== undefined
-  )
+    targetCommands.has(options.source) || options.source === "list";
+  if (targetCommands.has(options.source) && options.update !== undefined)
     throw usageError(`${options.source} takes a link, not --update.`);
   if (options.extendAfter && (subcommand || options.update === undefined))
     throw usageError("--extend works with --update.");
@@ -910,17 +869,8 @@ async function publish(job, files) {
     retry_key: job.retryKey ?? randomUUID(),
   });
   // A repeat sends the same retry key, so the server commits one version.
-  const send = () =>
-    fetch(`${root}/v1/publish`, {
-      method: "POST",
-      redirect: "error",
-      headers: { "Content-Type": "application/json" },
-      body: payload,
-    });
-  let response = await send()
-    .catch(send)
-    .catch(() => undefined);
-  let data = await answer(response);
+  const send = () => postJson(`${root}/v1/publish`, payload);
+  let { response, data } = await send();
   if (response?.status === 202 && data.status === "pending") {
     const uploads = Array.isArray(data.uploads) ? data.uploads : [];
     for (const item of uploads) {
@@ -930,30 +880,22 @@ async function publish(job, files) {
         throw Error(
           `The server asked for an upload of a file that this command did not send: ${JSON.stringify(item?.path)}.`,
         );
-      const put = () =>
-        fetch(item.url, {
-          method: "PUT",
-          redirect: "error",
-          body: file.bytes,
-        });
-      const sent = await put()
-        .catch(put)
-        .catch(() => undefined);
+      const { response: sent, data: err } = await request(item.url, {
+        method: "PUT",
+        body: file.bytes,
+      });
       // An upload address holds a ticket, so the message shows its server
       // part only.
       if (!sent?.ok)
         throw Error(
           `Upload of ${item.path} failed: ${reason(
-            await answer(sent),
+            err,
             sent?.status,
             origin(item.url) ?? "its upload address",
           )}`,
         );
     }
-    response = await send()
-      .catch(send)
-      .catch(() => undefined);
-    data = await answer(response);
+    ({ response, data } = await send());
   }
   // Print no link unless the server commits a version.
   if (
@@ -1022,15 +964,9 @@ async function verify(data, found) {
     typeof data.verify_url === "string" && data.verify_url.startsWith(data.url)
       ? data.verify_url
       : `${data.url}.json`;
-  const get = () =>
-    fetch(url, {
-      redirect: "error",
-      headers: { Accept: "application/json" },
-    });
-  const response = await get()
-    .catch(get)
-    .catch(() => undefined);
-  const meta = await answer(response);
+  const { response, data: meta } = await request(url, {
+    headers: { Accept: "application/json" },
+  });
   if (!response?.ok)
     return response
       ? `the server answered ${response.status} at ${url}`

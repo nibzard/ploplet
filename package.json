@@ -28,9 +28,9 @@
     "secret:check": "wrangler secret list --env production --format json | grep -q '\"PLOPLET_SECRET\"' || (echo 'Set the secret first: npx wrangler secret put PLOPLET_SECRET --env production' >&2 && exit 1)",
     "release:check": "v=$(node -p 'require(\"./cli/package.json\").version') && npm view ploplet@$v version | grep -qx \"$v\" || (echo \"Publish ploplet@$v to npm first. /SKILL.md tells agents to run that version.\" >&2 && exit 1)",
     "migrate:prod": "wrangler d1 migrations apply DB --env production --remote",
-    "takedown": "node cli/admin.mjs takedown",
-    "keep": "node cli/admin.mjs keep",
-    "stats": "node cli/stats.mjs"
+    "takedown": "node scripts/admin.mjs takedown",
+    "keep": "node scripts/admin.mjs keep",
+    "stats": "node scripts/stats.mjs"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.2",

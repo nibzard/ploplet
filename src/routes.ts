@@ -48,6 +48,21 @@ const pinned = "ploplet@" + cli.version;
 // requests that this instance of the Worker gets.
 let homeCard: Uint8Array | undefined;
 const viewer = /^\/([a-z]{3,6}(?:-[a-z]{3,6}){3})(?:\.(json|md)|\/(live|og\.png))?$/;
+const credentials = {
+  type: "object",
+  required: ["id", "write_token"],
+  properties: { id: { type: "string" }, write_token: { type: "string" } },
+};
+const jsonBody = (s: object) => ({
+  content: { "application/json": { schema: s } },
+});
+const mdResponse = (text: string, vary = false) =>
+  new Response(text, {
+    headers: {
+      "Content-Type": "text/markdown;charset=utf-8",
+      ...(vary && { Vary: "Accept" }),
+    },
+  });
 const schema = {
   type: "object",
   required: ["files"],
@@ -234,9 +249,9 @@ export async function route(req: Request, env: Env): Promise<Response> {
     }
     if (!data || typeof data !== "object" || Array.isArray(data))
       return error(400, "body", "Supply a JSON object.");
+    const ip = req.headers.get("CF-Connecting-IP") ?? "local";
     const done = (event: Event, id: string) => track(env, req, event, id);
-    const run = (args: Record<string, unknown>) =>
-      publish(env, req.headers.get("CF-Connecting-IP") ?? "local", args, done);
+    const run = (args: Record<string, unknown>) => publish(env, ip, args, done);
     if (path === "/v1/publish") return run(data);
     if (path === "/v1/extend") return extend(env, data, done);
     if (path === "/v1/delete") return remove(env, data, done);
@@ -247,18 +262,8 @@ export async function route(req: Request, env: Env): Promise<Response> {
       count(env, event, data.page);
       return new Response(null, { status: 204 });
     }
-    if (path === "/v1/waitlist")
-      return waitlist(env, req.headers.get("CF-Connecting-IP") ?? "local", data);
-    if (path === "/v1/waitlist/confirm")
-      return confirm(env, req.headers.get("CF-Connecting-IP") ?? "local", data);
-    const credentials = {
-      type: "object",
-      required: ["id", "write_token"],
-      properties: {
-        id: { type: "string" },
-        write_token: { type: "string" },
-      },
-    };
+    if (path === "/v1/waitlist") return waitlist(env, ip, data);
+    if (path === "/v1/waitlist/confirm") return confirm(env, ip, data);
     return rpc(data, "ploplet", [
       {
         name: "ploplet_publish",
@@ -326,14 +331,9 @@ export async function route(req: Request, env: Env): Promise<Response> {
     const prompt = promptText(env.APP_ORIGIN, landing.what);
     const address = env.APP_ORIGIN + landingPath;
     if (markdown || path !== landingPath)
-      return new Response(
+      return mdResponse(
         withSearch(env.APP_ORIGIN, landingText(landing, prompt)),
-        {
-          headers: {
-            "Content-Type": "text/markdown;charset=utf-8",
-            Vary: "Accept",
-          },
-        },
+        true,
       );
     return page(brand, {
       title: landing.title,
@@ -366,13 +366,8 @@ export async function route(req: Request, env: Env): Promise<Response> {
       },
     });
   if (path === "/http.md")
-    return new Response(withSearch(env.APP_ORIGIN, httpText(env.APP_ORIGIN)), {
-      headers: { "Content-Type": "text/markdown;charset=utf-8" },
-    });
-  if (path === "/auth.md")
-    return new Response(authText(env.APP_ORIGIN), {
-      headers: { "Content-Type": "text/markdown;charset=utf-8" },
-    });
+    return mdResponse(withSearch(env.APP_ORIGIN, httpText(env.APP_ORIGIN)));
+  if (path === "/auth.md") return mdResponse(authText(env.APP_ORIGIN));
   if (path === "/waitlist")
     return page(brand, {
       title: "Your spot",
@@ -537,7 +532,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
       paths: {
         "/v1/publish": {
           post: {
-            requestBody: { content: { "application/json": { schema } } },
+            requestBody: jsonBody(schema),
             responses: {
               200: {
                 description:
@@ -552,20 +547,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
         },
         "/v1/extend": {
           post: {
-            requestBody: {
-              content: {
-                "application/json": {
-                  schema: {
-                    type: "object",
-                    required: ["id", "write_token"],
-                    properties: {
-                      id: { type: "string" },
-                      write_token: { type: "string" },
-                    },
-                  },
-                },
-              },
-            },
+            requestBody: jsonBody(credentials),
             responses: {
               200: {
                 description: `Ready. The Plop now expires ${limits.hours} hours from now, or at max_expires_at if that is sooner. Returns url, version, expires_at and max_expires_at.`,
@@ -578,20 +560,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
         },
         "/v1/delete": {
           post: {
-            requestBody: {
-              content: {
-                "application/json": {
-                  schema: {
-                    type: "object",
-                    required: ["id", "write_token"],
-                    properties: {
-                      id: { type: "string" },
-                      write_token: { type: "string" },
-                    },
-                  },
-                },
-              },
-            },
+            requestBody: jsonBody(credentials),
             responses: {
               200: {
                 description:
@@ -666,31 +635,18 @@ export async function route(req: Request, env: Env): Promise<Response> {
 // X and other apps make a link preview when a person shares a Plop. AI
 // agents open a link for a person. A crawler reads only the group that
 // names it, so each of these can read every page.
-const previews = [
-  "Twitterbot",
-  "facebookexternalhit",
-  "LinkedInBot",
-  "Slackbot-LinkExpanding",
-  "Slack-ImgProxy",
-  "Discordbot",
-  "TelegramBot",
-  "Pinterestbot",
-  "BingPreview",
-  "MicrosoftPreview",
-  "GoogleMessages",
-];
-const agents = [
-  "ChatGPT-User",
-  "Claude-User",
-  "Claude-Agent",
-  "Perplexity-User",
-  "MistralAI-User",
-  "Google-Agent",
-  "Google-GeminiNotebook",
-  "Google-Lens",
-  "meta-externalfetcher",
-  "DuckAssistBot",
-];
+const crawlers = (
+  "Twitterbot facebookexternalhit LinkedInBot Slackbot-LinkExpanding " +
+  "Slack-ImgProxy Discordbot TelegramBot Pinterestbot BingPreview " +
+  "MicrosoftPreview GoogleMessages ChatGPT-User Claude-User Claude-Agent " +
+  "Perplexity-User MistralAI-User Google-Agent Google-GeminiNotebook " +
+  "Google-Lens meta-externalfetcher DuckAssistBot"
+).split(" ");
+const publicPaths = (
+  "/$ /?* /SKILL.md /http.md /auth.md /llms.txt /agents.txt /openapi.json " +
+  "/sitemap.xml /.well-known/ /og.png /assets/ /mark.svg /v1/ /ploplet " +
+  "/mcp$ /health$"
+).split(" ");
 
 // All other crawlers read the last group: search engines and the
 // crawlers that train models. They read the home page, the agent
@@ -710,7 +666,7 @@ const agents = [
 // a Plop is the content of a user.
 const robots = (origin: string) =>
   [
-    ...[...previews, ...agents].flatMap((crawler) => [
+    ...crawlers.flatMap((crawler) => [
       `User-agent: ${crawler}`,
       "Content-Signal: ai-train=no, search=no, ai-input=yes",
       "Allow: /",
@@ -718,23 +674,7 @@ const robots = (origin: string) =>
     ]),
     "User-agent: *",
     "Content-Signal: ai-train=no, search=yes, ai-input=yes",
-    "Allow: /$",
-    "Allow: /?*",
-    "Allow: /SKILL.md",
-    "Allow: /http.md",
-    "Allow: /auth.md",
-    "Allow: /llms.txt",
-    "Allow: /agents.txt",
-    "Allow: /openapi.json",
-    "Allow: /sitemap.xml",
-    "Allow: /.well-known/",
-    "Allow: /og.png",
-    "Allow: /assets/",
-    "Allow: /mark.svg",
-    "Allow: /v1/",
-    "Allow: /ploplet",
-    "Allow: /mcp$",
-    "Allow: /health$",
+    ...publicPaths.map((p) => `Allow: ${p}`),
     ...Object.keys(landings).flatMap((path) => [
       `Allow: ${path}$`,
       `Allow: ${path}.md$`,

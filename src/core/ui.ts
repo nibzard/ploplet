@@ -24,7 +24,9 @@ export const family = [
   { name: "Passlet", verb: "Exchange", accent: "#3D4DB0" },
 ];
 
+const escRe = /[&<>"']/;
 export function escape(text: string) {
+  if (!escRe.test(text)) return text;
   return text
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")

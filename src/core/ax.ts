@@ -11,15 +11,18 @@ export const limits = {
   staged_files: 200,
   staged_bytes: 40 * 1024 * 1024,
 };
+export const noStoreJson = (body: unknown, status?: number) =>
+  Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+
 export function error(
   status: number,
   code: string,
   message: string,
   next_action = "Check the request against the skill and try again.",
 ) {
-  return Response.json(
+  return noStoreJson(
     { code, message, next_action, docs_url: "/SKILL.md" },
-    { status, headers: { "Cache-Control": "no-store" } },
+    status,
   );
 }
 export const missing = () => error(404, "not_found", "Resource unavailable.");

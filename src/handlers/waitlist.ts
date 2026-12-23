@@ -1,5 +1,5 @@
 import type { Env } from "../index";
-import { error } from "../core/ax";
+import { error, noStoreJson } from "../core/ax";
 import { hmac, matches } from "../core/auth";
 import { counted, limited } from "./publish";
 
@@ -72,10 +72,7 @@ export async function waitlist(
   if (!env.RESEND_API_KEY || !env.RESEND_FROM) return closed();
   if (await limited(env, ip, "waitlist", 10))
     return error(429, "limited", "Too many requests.", "Try again next hour.");
-  const accepted = Response.json(
-    { ok: true, plan },
-    { headers: { "Cache-Control": "no-store" } },
-  );
+  const accepted = noStoreJson({ ok: true, plan });
   // One address gets at most two messages a day, whoever asks. The answer
   // stays the same, so it does not tell who signed up.
   if (await counted(env, "waitlist-mail:" + email, 2, day)) return accepted;
@@ -147,10 +144,7 @@ export async function confirm(
     if (!synced?.ok)
       console.error("Resend waitlist sync failed:", synced?.status);
   }
-  return Response.json(
-    { ok: true, plan },
-    { headers: { "Cache-Control": "no-store" } },
-  );
+  return noStoreJson({ ok: true, plan });
 }
 
 /**

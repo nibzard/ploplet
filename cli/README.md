@@ -219,5 +219,5 @@ corrected version with `--update`. `ploplet list` marks the Plop with
 ## For maintainers
 
 The npm package is this directory. It ships `ploplet.mjs` only.
-`admin.mjs` is an operator script and is not in the package. To see
+Operator scripts live in `../scripts/`. To see
 the contents of the package, run `npm pack --dry-run` in this directory.

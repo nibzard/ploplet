@@ -1,4 +1,5 @@
 import { csvTable, jsonTree } from "./readers";
+import { escape as esc } from "./ui";
 export const frame = (src: string) =>
   `<iframe title="Published content" sandbox="allow-scripts" referrerpolicy="no-referrer" src="${src}"></iframe>`;
 
@@ -58,19 +59,6 @@ export async function serve(
     },
   });
 }
-
-const escTest = /[&<>"']/;
-const escRe = /[&<>"']/g;
-const escMap: Record<string, string> = {
-  "&": "&amp;",
-  "<": "&lt;",
-  ">": "&gt;",
-  '"': "&quot;",
-  "'": "&#39;",
-};
-
-const esc = (s: string) =>
-  escTest.test(s) ? s.replace(escRe, (c) => escMap[c]) : s;
 
 const refusal = {
   "Cache-Control": "no-store",
@@ -254,102 +242,59 @@ function inline(s: string): string {
   let last = 0;
   let nextTick = -1;
 
-  // Lazy emphasis openers for the 4 delimiter kinds (** / __ / * / _).
-  // pos >= 0: opener still in the uncopied tail [last..i); zero allocations if
-  // never closed. slot >= 0: opener materialized at parts[slot] because an
-  // inner entity/tag flushed past it.
-  let bsPos = -1,
-    bsSlot = -1,
-    bsEnd = 0;
-  let buPos = -1,
-    buSlot = -1,
-    buEnd = 0;
-  let esPos = -1,
-    esSlot = -1,
-    esEnd = 0;
-  let euPos = -1,
-    euSlot = -1,
-    euEnd = 0;
+  // Lazy emphasis openers for the 4 delimiter kinds: 0=**, 1=__, 2=*, 3=_.
+  // pos[d] >= 0: opener still in uncopied tail; slot[d] >= 0: materialized in parts.
+  const delims = ["**", "__", "*", "_"];
+  const pos = [-1, -1, -1, -1];
+  const slot = [-1, -1, -1, -1];
+  const openEnd = [0, 0, 0, 0];
 
   const flushTo = (upto: number) => {
-    if (bsPos >= 0 || buPos >= 0 || esPos >= 0 || euPos >= 0) {
+    if (pos[0] >= 0 || pos[1] >= 0 || pos[2] >= 0 || pos[3] >= 0) {
       for (;;) {
-        let minPos = upto;
-        let which = 0;
-        if (bsPos >= 0 && bsPos < minPos) {
-          minPos = bsPos;
-          which = 1;
-        }
-        if (buPos >= 0 && buPos < minPos) {
-          minPos = buPos;
-          which = 2;
-        }
-        if (esPos >= 0 && esPos < minPos) {
-          minPos = esPos;
-          which = 3;
-        }
-        if (euPos >= 0 && euPos < minPos) {
-          minPos = euPos;
-          which = 4;
-        }
-        if (which === 0) break;
-
-        if (minPos > last) out += s.slice(last, minPos);
-        if (out.length > 0) {
+        let min = upto,
+          w = -1;
+        for (let d = 0; d < 4; d++)
+          if (pos[d] >= 0 && pos[d] < min) {
+            min = pos[d];
+            w = d;
+          }
+        if (w < 0) break;
+        if (min > last) out += s.slice(last, min);
+        if (out.length) {
           parts.push(out);
           out = "";
         }
-        const slot = parts.length;
-        if (which === 1) {
-          parts.push("**");
-          bsSlot = slot;
-          bsPos = -1;
-          last = minPos + 2;
-        } else if (which === 2) {
-          parts.push("__");
-          buSlot = slot;
-          buPos = -1;
-          last = minPos + 2;
-        } else if (which === 3) {
-          parts.push("*");
-          esSlot = slot;
-          esPos = -1;
-          last = minPos + 1;
-        } else {
-          parts.push("_");
-          euSlot = slot;
-          euPos = -1;
-          last = minPos + 1;
-        }
+        slot[w] = parts.length;
+        parts.push(delims[w]);
+        pos[w] = -1;
+        last = min + delims[w].length;
       }
     }
     if (upto > last) out += s.slice(last, upto);
   };
 
   const closeDelim = (
-    pos: number,
-    slot: number,
-    openEnd: number,
-    dlen: number,
+    w: number,
     openTag: string,
     closeTag: string,
     i: number,
   ) => {
-    if (pos >= 0) {
-      if (bsPos >= openEnd) bsPos = -1;
-      if (buPos >= openEnd) buPos = -1;
-      if (esPos >= openEnd) esPos = -1;
-      if (euPos >= openEnd) euPos = -1;
-      flushTo(pos);
-      out += openTag + s.slice(pos + dlen, i) + closeTag;
+    const p = pos[w],
+      sl = slot[w],
+      oe = openEnd[w];
+    pos[w] = slot[w] = -1;
+    if (p >= 0) {
+      for (let d = 0; d < 4; d++) if (pos[d] >= oe) pos[d] = -1;
+      flushTo(p);
+      out += openTag + s.slice(oe, i) + closeTag;
     } else {
-      if (bsSlot > slot) bsSlot = -1;
-      if (buSlot > slot) buSlot = -1;
-      if (esSlot > slot) esSlot = -1;
-      if (euSlot > slot) euSlot = -1;
-      bsPos = buPos = esPos = euPos = -1;
+      for (let d = 0; d < 4; d++) {
+        if (slot[d] > sl) slot[d] = -1;
+        pos[d] = -1;
+      }
       if (i > last) out += s.slice(last, i);
-      parts[slot] = openTag;
+      parts[sl] = openTag;
       out += closeTag;
     }
   };
@@ -433,61 +378,48 @@ function inline(s: string): string {
       continue;
     }
 
-    if (c === 42) {
-      const isDouble = i + 1 < end && s.charCodeAt(i + 1) === 42;
+    if (c === 42 || c === 95) {
+      const isStar = c === 42;
+      const dbl = isStar ? 0 : 1;
+      const sng = isStar ? 2 : 3;
+      const isDouble = i + 1 < end && s.charCodeAt(i + 1) === c;
       const prevNotSpace = i > 0 && !isSpace(s.charCodeAt(i - 1));
 
       if (
+        isStar &&
         isDouble &&
-        (esPos >= 0 || esSlot >= 0) &&
-        (bsPos >= 0 || bsSlot >= 0) &&
-        esEnd > bsEnd &&
-        i > esEnd &&
+        (pos[2] >= 0 || slot[2] >= 0) &&
+        (pos[0] >= 0 || slot[0] >= 0) &&
+        openEnd[2] > openEnd[0] &&
+        i > openEnd[2] &&
         prevNotSpace &&
         i + 2 < end &&
         s.charCodeAt(i + 2) === 42 &&
         (i + 3 >= end || !isStarOrWord(s.charCodeAt(i + 3)))
       ) {
-        const p = esPos,
-          sl = esSlot,
-          oe = esEnd;
-        esPos = esSlot = -1;
-        closeDelim(p, sl, oe, 1, "<em>", "</em>", i);
+        closeDelim(2, "<em>", "</em>", i);
         i = last = i + 1;
         continue;
       }
 
       if (isDouble) {
-        if ((bsPos >= 0 || bsSlot >= 0) && i > bsEnd && prevNotSpace) {
-          const p = bsPos,
-            sl = bsSlot,
-            oe = bsEnd;
-          bsPos = bsSlot = -1;
-          closeDelim(p, sl, oe, 2, "<strong>", "</strong>", i);
+        if ((pos[dbl] >= 0 || slot[dbl] >= 0) && i > openEnd[dbl] && prevNotSpace) {
+          closeDelim(dbl, "<strong>", "</strong>", i);
           i = last = i + 2;
           continue;
         }
         if (i + 2 < end && !isSpace(s.charCodeAt(i + 2))) {
-          bsPos = i;
-          bsSlot = -1;
-          bsEnd = i + 2;
+          pos[dbl] = i;
+          slot[dbl] = -1;
+          openEnd[dbl] = i + 2;
         }
         i += 2;
         continue;
       }
 
       const nextNotSW = i + 1 >= end || !isStarOrWord(s.charCodeAt(i + 1));
-      if (
-        (esPos >= 0 || esSlot >= 0) &&
-        i > esEnd &&
-        prevNotSpace &&
-        nextNotSW
-      ) {
-        const p = esPos,
-          sl = esSlot,
-          oe = esEnd;
-        esPos = esSlot = -1;
-        closeDelim(p, sl, oe, 1, "<em>", "</em>", i);
+      if ((pos[sng] >= 0 || slot[sng] >= 0) && i > openEnd[sng] && prevNotSpace && nextNotSW) {
+        closeDelim(sng, "<em>", "</em>", i);
         i = last = i + 1;
         continue;
       }
@@ -496,60 +428,9 @@ function inline(s: string): string {
         i + 1 < end &&
         !isSpace(s.charCodeAt(i + 1))
       ) {
-        esPos = i;
-        esSlot = -1;
-        esEnd = i + 1;
-      }
-      i++;
-      continue;
-    }
-
-    if (c === 95) {
-      const isDouble = i + 1 < end && s.charCodeAt(i + 1) === 95;
-      const prevNotSpace = i > 0 && !isSpace(s.charCodeAt(i - 1));
-
-      if (isDouble) {
-        if ((buPos >= 0 || buSlot >= 0) && i > buEnd && prevNotSpace) {
-          const p = buPos,
-            sl = buSlot,
-            oe = buEnd;
-          buPos = buSlot = -1;
-          closeDelim(p, sl, oe, 2, "<strong>", "</strong>", i);
-          i = last = i + 2;
-          continue;
-        }
-        if (i + 2 < end && !isSpace(s.charCodeAt(i + 2))) {
-          buPos = i;
-          buSlot = -1;
-          buEnd = i + 2;
-        }
-        i += 2;
-        continue;
-      }
-
-      const nextNotSW = i + 1 >= end || !isStarOrWord(s.charCodeAt(i + 1));
-      if (
-        (euPos >= 0 || euSlot >= 0) &&
-        i > euEnd &&
-        prevNotSpace &&
-        nextNotSW
-      ) {
-        const p = euPos,
-          sl = euSlot,
-          oe = euEnd;
-        euPos = euSlot = -1;
-        closeDelim(p, sl, oe, 1, "<em>", "</em>", i);
-        i = last = i + 1;
-        continue;
-      }
-      if (
-        (i === 0 || !isStarOrWord(s.charCodeAt(i - 1))) &&
-        i + 1 < end &&
-        !isSpace(s.charCodeAt(i + 1))
-      ) {
-        euPos = i;
-        euSlot = -1;
-        euEnd = i + 1;
+        pos[sng] = i;
+        slot[sng] = -1;
+        openEnd[sng] = i + 1;
       }
       i++;
       continue;
