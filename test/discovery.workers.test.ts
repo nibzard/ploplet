@@ -78,8 +78,23 @@ test("the home page answers common questions as text and as FAQPage data", async
   const questions = [...html.matchAll(/<summary>([^<]+)<\/summary>/g)].map(
     (m) => m[1],
   );
+  expect(questions).toContain(
+    "How can I publish or share something my bot or agent did?",
+  );
+  expect(questions).toContain("Which AI bots and agents work with Ploplet?");
+  expect(questions).toContain(
+    "How can I share something from Claude to ChatGPT, or vice versa?",
+  );
   expect(questions).toContain("Can I make a permanent or public site?");
   expect(questions).toContain("Is Ploplet open source? Can I host it myself?");
+  for (const name of [
+    "OpenAI Dots",
+    "Grok Bot",
+    "Hermes Agent",
+    "Pi Agent",
+    "OpenClaw",
+  ])
+    expect(html).toContain(name);
   expect(html).toContain("use a static host");
   expect(html).toContain("bring your own name and visuals");
   expect(html).toContain('id="pricing"');

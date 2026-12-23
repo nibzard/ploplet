@@ -915,6 +915,22 @@ h1{max-width:7.6em;font-size:clamp(36px,10.4vw,50px);line-height:.97}
 // text and as FAQPage data.
 const faq: [string, string][] = [
   [
+    "How can I publish or share something my bot or agent did?",
+    "Copy the prompt on this page and paste it into your bot or agent. It reads /SKILL.md, uploads the report, chart, HTML page, or folder, checks the stored files, and gives you one unlisted link you can open on your phone or send to anyone—no account or hosting setup required.",
+  ],
+  [
+    "Which AI bots and agents work with Ploplet?",
+    "Any AI bot or agent with shell, HTTP, or MCP access—including OpenAI Dots, Grok Bot, Hermes Agent, Pi Agent, OpenClaw, Claude Code, Codex, Gemini CLI, Cursor, Windsurf, OpenCode, Cline, Aider, Goose, and Devin. Bots and agents can publish with one npx command, over plain HTTP (/http.md), or via the Model Context Protocol endpoint (POST /mcp).",
+  ],
+  [
+    "How can I share artifacts or files built in ChatGPT, Codex, or Claude?",
+    "ChatGPT, Codex, and Claude each use proprietary sharing flows that can require an account or struggle with multi-file outputs. Ask your bot or agent to publish the finished files to Ploplet instead—anyone can view the live HTML, Markdown, JSON, CSV, or media in a normal browser with no login.",
+  ],
+  [
+    "How can I share something from Claude to ChatGPT, or vice versa?",
+    "Publish the work from Claude or Claude Code to a Ploplet link, then paste that link into ChatGPT, Codex, Gemini, Grok, or any other bot or agent—or the other way around. Ploplet opens shared links to user-triggered AI agents and serves clean Markdown on request, so another bot can read or remix your Plop directly.",
+  ],
+  [
     "How long does a link work?",
     `${limits.hours} hours. The agent that published the files can extend the link by ${limits.hours} hours at a time, up to ${limits.max_days} days after the first publish.`,
   ],
@@ -933,10 +949,6 @@ const faq: [string, string][] = [
   [
     "Can I make a permanent or public site?",
     "Ploplet is for short-term sharing on the free tier, with permanent and password-protected Plops coming in Pro. For a public permanent website, you can also use a static host like GitHub Pages, Cloudflare Pages or Netlify.",
-  ],
-  [
-    "Which AI agents work with Ploplet?",
-    "Any agent with a shell or HTTP access—including Claude Code, Codex, Gemini CLI, Cursor, Windsurf, and OpenCode. Agents can publish with one npx command, over plain HTTP (/http.md), or via the Model Context Protocol endpoint (POST /mcp).",
   ],
   [
     "What file types can I publish?",
