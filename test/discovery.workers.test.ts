@@ -553,12 +553,22 @@ test("the waitlist stores an address only after its owner confirms", async () =>
     expect(await count()).toBe(0);
     expect(calls).toHaveLength(1);
     expect(calls[0].body.to).toEqual(["founder@example.com"]);
+    // The inbox shows the subject and the first line. Both name the plan.
+    expect(calls[0].body.subject).toBe(
+      "Confirm your email to reserve Ploplet Single Keep",
+    );
+    expect(calls[0].body.text.split("\n")[0]).toContain("Ploplet Single Keep");
+    expect(calls[0].body).not.toHaveProperty("html");
+    // The home page tells people to search for this subject.
+    expect(await (await get("/", { Accept: "text/html" })).text()).toContain(
+      "“Confirm your email to reserve”",
+    );
     const token = calls[0].body.text.match(/\/waitlist#(\S+)/)![1];
     // The same address gets at most two messages a day, with one answer.
     for (let i = 0; i < 3; i++)
       expect((await ask("pro_annual")).status).toBe(200);
     expect(calls).toHaveLength(2);
-    // Opening the page confirms nothing.
+    // A fetch of the page confirms nothing. Only its script does.
     expect((await SELF.fetch(root + "/waitlist")).status).toBe(200);
     expect(await count()).toBe(0);
     for (const wrong of [undefined, "", "a.b", "x" + token, "a." + "é".repeat(64)])
@@ -571,8 +581,11 @@ test("the waitlist stores an address only after its owner confirms", async () =>
     ).toEqual({ email: "founder@example.com", plan: "single_keep" });
     expect(calls[2].url).toContain("/audiences/segment/contacts");
     expect(calls[2].body).not.toHaveProperty("unsubscribed");
-    // A token works for three days.
-    vi.useFakeTimers({ now: Date.now() + 4 * 86400000, toFake: ["Date"] });
+    // A token works for seven days.
+    vi.useFakeTimers({ now: Date.now() + 6 * 86400000, toFake: ["Date"] });
+    expect((await confirm(mail, "192.0.2.1", { token })).status).toBe(200);
+    vi.useRealTimers();
+    vi.useFakeTimers({ now: Date.now() + 8 * 86400000, toFake: ["Date"] });
     expect((await confirm(mail, "192.0.2.1", { token })).status).toBe(400);
     vi.useRealTimers();
     status = 403;

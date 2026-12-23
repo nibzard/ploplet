@@ -390,3 +390,18 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
   `FixedLengthStream`.
 - A pattern such as `\[[^\]]*\]` takes quadratic time on a line of `[`.
   Exclude the opening character, or limit the length.
+
+## 2026-12-23 waitlist email
+
+- An inbox shows the subject and the first line. Put the action and the
+  reason there, and put the link after them.
+- After a signup, show the address and name the spam folder. The page must
+  quote the real subject, so a test compares the two.
+- Domain-based Message Authentication, Reporting and Conformance (DMARC) is
+  a separate DNS record. Resend shows a domain as verified without it.
+- `.btn` sets `display`, so it overrides the `hidden` attribute. Check page
+  states in a browser, because the Worker tests do not see this.
+- The confirm page works without a button. The token is in the fragment, so
+  a scanner that only fetches the link confirms nothing.
+- Send from an address that stays useful, `hi@ploplet.xyz`. Saved contacts and
+  replies follow the exact address. Forward it, or replies are lost.

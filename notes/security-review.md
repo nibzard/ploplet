@@ -154,9 +154,16 @@ Archives such as `.zip` stay allowed. An existing test records that choice.
 - [Create contact](https://resend.com/docs/api-reference/contacts/create-contact)
   in the Resend documentation, read on 2026-12-23.
 
-### Open questions
+### Verified in production on 2026-12-23
 
-- What does Resend do when a contact exists? Its page does not say. The
-  Worker sends no `unsubscribed` field.
-- Can the production `RESEND_API_KEY` send email from `ploplet.xyz`? The
-  DNS has a Resend key record, but nobody sent a test message.
+- The Worker sends email from `ploplet.xyz` with its own key.
+- A confirmed address goes to D1 and to the Resend segment. Resend also adds
+  a contact that existed before to the segment.
+
+- `ploplet.xyz` has a DMARC record with the policy `p=none`.
+
+### Accepted risk
+
+- The confirm page works without a button. A mail scanner that runs scripts
+  can confirm an address that its owner did not. A scanner that only fetches
+  the link cannot, because the token is in the fragment.

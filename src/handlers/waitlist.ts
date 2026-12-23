@@ -3,9 +3,14 @@ import { error } from "../core/ax";
 import { hmac, matches } from "../core/auth";
 import { counted, limited } from "./publish";
 
-const plans = new Set(["pro_annual", "pro_monthly", "single_keep"]);
+// The email names the plan, so the person recognizes the request.
+const plans = new Map([
+  ["pro_annual", "Ploplet Pro"],
+  ["pro_monthly", "Ploplet Pro"],
+  ["single_keep", "Ploplet Single Keep"],
+]);
 const day = 86400000;
-const confirmDays = 3;
+const confirmDays = 7;
 const closed = () =>
   error(503, "unavailable", "Signups are not available now.", "Try again later.");
 
@@ -18,6 +23,31 @@ const resend = (env: Env, path: string, body: object) =>
     },
     body: JSON.stringify(body),
   });
+
+/**
+ * The confirmation email. An inbox shows the subject and the first line, so
+ * both say what to do and why. It has no price and one link to act on, because
+ * offers and extra links make a message look like an advertisement.
+ */
+const message = (plan: string, link: string, origin: string) => ({
+  subject: `Confirm your email to reserve ${plan}`,
+  text: `You asked to reserve a spot for ${plan}. One click is left.
+
+Open this link to confirm your email:
+
+${link}
+
+It's free to reserve, and we don't ask for a card. We'll email you when ${plan} is ready, and you can decide then.
+
+The link works for ${confirmDays} days. Questions? Just reply to this email.
+
+Didn't ask for this? Ignore this email. We won't keep your address.
+
+Ploplet
+Share a file from your agent with a single link.
+${origin}
+`,
+});
 const sign = (env: Env, payload: string) =>
   hmac(env.PLOPLET_SECRET, "waitlist-confirm:" + payload);
 
@@ -62,8 +92,7 @@ export async function waitlist(
   const sent = await resend(env, "/emails", {
     from: env.RESEND_FROM,
     to: [email],
-    subject: "Confirm your Ploplet waitlist spot",
-    text: `Open this link to confirm your spot on the Ploplet waitlist:\n\n${link}\n\nThe link works for ${confirmDays} days. If you did not ask for this, ignore this message. We keep your address only if you confirm.\n`,
+    ...message(plans.get(plan)!, link, env.APP_ORIGIN),
   }).catch(() => undefined);
   if (!sent?.ok) {
     console.error("Resend confirmation failed:", sent?.status);
@@ -125,23 +154,38 @@ export async function confirm(
 }
 
 /**
- * The page that the email opens. Mail scanners open links, so the page
- * changes nothing until a person selects the button.
+ * The page that the email opens. It confirms by itself, so one click is
+ * enough. The script sends the token, so a mail scanner that only fetches the
+ * link confirms nothing. A scanner that runs scripts can confirm.
  */
 export const confirmPage = {
-  body: `<section class="wrap lost"><div><h1>Confirm your spot.</h1><p class="lede">Select the button to join the Ploplet waitlist.</p><div class="row"><button type="button" id="confirm" class="btn primary">Confirm my spot</button></div><p id="confirm-msg" class="meta" role="status" aria-live="polite"></p></div></section>`,
+  body: `<section class="wrap lost" role="status" aria-live="polite"><div><h1 id="wl-title">Inking the stamp…</h1><p id="wl-text" class="lede">Hold still. We’re confirming your spot.</p><noscript><p>Turn on JavaScript, then reload this page to confirm.</p></noscript><p id="wl-tip" class="muted" style="margin-top:20px" hidden>One favor: if our email landed in spam, mark it “Not spam”. The next one is the good one.</p><div class="row"><button type="button" id="wl-retry" class="btn primary" hidden>Try again</button><a id="wl-again" class="btn primary" href="/#waitlist" hidden>Get a new link</a><a id="wl-home" class="btn secondary" href="/" hidden>Make a Plop while you wait</a></div></div><figure class="lost-art" aria-hidden="true"><img id="wl-art" src="/assets/plop-stamp.webp" alt="" width="480" height="480"></figure></section>`,
   script: `
-const button=document.getElementById('confirm'),note=document.getElementById('confirm-msg');
-button.onclick=async()=>{
-  button.disabled=true;
-  note.textContent='Confirming…';
+const el=id=>document.getElementById('wl-'+id);
+const show=(title,text)=>{el('title').textContent=title;el('text').textContent=text};
+const join=async()=>{
+  el('retry').hidden=true;
+  show('Inking the stamp…','Hold still. We’re confirming your spot.');
   try{
     const res=await fetch('/v1/waitlist/confirm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:location.hash.slice(1)})});
-    const data=await res.json().catch(()=>({}));
-    if(!res.ok)throw new Error(data.message||'Could not confirm your spot. Try again.');
-    note.textContent='You are on the list. We will email you when Pro is ready.';
-    button.hidden=true;
-  }catch(err){note.textContent=err.message||'Could not confirm your spot. Try again.';button.disabled=false}
+    if(res.ok){
+      show('You’re in. Act natural.','Your spot on the waitlist is stamped and official. Plop is guarding it with every drop of ink. We’ll email you the moment your plan is ready.');
+      el('tip').hidden=el('home').hidden=false;
+      return;
+    }
+    el('art').src='/assets/plop-sad.webp';
+    if(res.status===400){
+      show('This stamp has dried out.','The link has expired or was copied only in part. A fresh one takes ten seconds.');
+      el('again').hidden=false;
+      return;
+    }
+    throw 0;
+  }catch{
+    show('The stamp slipped.','We could not confirm your spot. Wait a moment, then try again.');
+    el('retry').hidden=false;
+  }
 };
+el('retry').onclick=join;
+join();
 `,
 };

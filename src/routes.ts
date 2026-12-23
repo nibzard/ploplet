@@ -292,7 +292,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
     });
   if (path === "/waitlist")
     return page(brand, {
-      title: "Confirm your spot",
+      title: "Your spot",
       style: homeStyle,
       ...confirmPage,
     });
@@ -811,6 +811,7 @@ const homeStyle = `
 .lost h1{margin-top:20px}
 .lost .namecard{margin-top:36px;gap:6px}
 .lost .row{margin-top:32px}
+.lost [hidden]{display:none}
 .lost-art{position:relative;margin:0}
 .lost-art img{position:relative;z-index:1;width:min(100%,440px);margin-left:auto}
 .faded{position:absolute;left:-4%;bottom:4%;width:170px;transform:rotate(-12deg);opacity:.32}
@@ -908,12 +909,12 @@ form?.addEventListener('submit',async e=>{
   if(!email||!email.includes('@')){msg.textContent='Enter a valid email address.';emailInput.focus();return}
   const btn=form.querySelector('button[type=submit]');
   btn.disabled=true;
-  msg.textContent='Reserving your spot…';
+  msg.textContent='Sending your confirmation link…';
   try{
     const res=await fetch('/v1/waitlist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,plan:planSelect.value})});
     const data=await res.json().catch(()=>({}));
     if(!res.ok)throw new Error(data.message||'Could not save your signup. Try again.');
-    msg.textContent='Check your inbox. Open the link in our email to confirm your spot.';
+    msg.textContent='One step left: open the link we sent to '+email+'. No email after a minute? Look in your spam folder for “Confirm your email to reserve”.';
     emailInput.value='';
   }catch(err){
     msg.textContent=err.message||'Could not save your signup. Try again.';

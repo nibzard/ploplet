@@ -52,7 +52,7 @@ Before a release that changes the skill or the prompt, run the [agent evaluation
 
 ## Handle abuse
 
-Mail to `abuse@ploplet.xyz` goes to the account owner through Cloudflare Email Routing.
+Mail to `abuse@ploplet.xyz` and `hi@ploplet.xyz` goes to the account owner through Cloudflare Email Routing. The Worker sends email from `hi@ploplet.xyz`, so replies arrive there.
 
 To remove a Plop, run:
 

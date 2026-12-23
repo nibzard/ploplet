@@ -8,6 +8,7 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 
 - `robots.txt` opens every page to the crawlers that make a link preview (X, Facebook, LinkedIn, Slack, Discord, Telegram, Pinterest, Microsoft and Google Messages). It also opens every page to the AI agents that open a link for a person (ChatGPT, Claude, Perplexity, Mistral, Google, Meta AI and DuckDuckGo). Each crawler has a group with `Allow: /`, so a Plop can have a card on X.
 - Search engines and the crawlers that train models read the last group, as before. That group now also allows the card image, the site assets, the API, the package archives, `/mcp`, `/health` and the home page with a query.
+- The waitlist email names the plan, says that a spot is free, and has a clearer subject. Its link works for 7 days, not 3, and opening it confirms the spot. The home page tells people to look in the spam folder.
 - The Markdown link in the head of a Plop page points to its `.md` view. An agent that follows the link reads the Plop and not the skill.
 
 ### Fixed
