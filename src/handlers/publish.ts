@@ -80,12 +80,7 @@ export async function publish(
   if (typeof key !== "string" || !/^[a-zA-Z0-9_-]{32,128}$/.test(key))
     return error(400, "invalid_key", "Use a private random UUID as retry_key.");
   if (await limited(env, ip, "write", limits.writes_per_hour))
-    return error(
-      429,
-      "limited",
-      "Publish limit reached.",
-      "Try again next hour.",
-    );
+    return rateLimited("Publish limit reached.");
   const retry = await hash("retry:" + key);
   const old = await env.DB.prepare(select + "retry_hash=?")
     .bind(Date.now(), retry)
@@ -270,12 +265,7 @@ export async function publish(
       !staging &&
       (await limited(env, ip, "create", limits.creates_per_hour))
     )
-      return error(
-        429,
-        "limited",
-        "Creation limit reached.",
-        "Try again next hour.",
-      );
+      return rateLimited("Creation limit reached.");
     if (absent.length) {
       // Count each pending file once, across every retry key of this Plop.
       const pending = await env.DB.prepare(
@@ -305,8 +295,15 @@ export async function publish(
         const ticket = await ticketFor(asset.digest);
         statements.push(
           env.DB.prepare(
-            "INSERT OR IGNORE INTO uploads VALUES(?,?,?,?,?)",
-          ).bind(await hash(ticket), resource, asset.digest, asset.size, until),
+            "INSERT INTO uploads VALUES(?,?,?,?,?) ON CONFLICT(token_hash) DO UPDATE SET expires=excluded.expires WHERE uploads.expires<=?",
+          ).bind(
+            await hash(ticket),
+            resource,
+            asset.digest,
+            asset.size,
+            until,
+            stagedNow,
+          ),
         );
         uploads.push({
           path: asset.path,
@@ -336,8 +333,18 @@ export async function publish(
           .slice(i, i + 5)
           .map(([digest, body]) => env.FILES.put(resource + "/" + digest, body)),
       );
-    const statements = [];
     const now = Date.now();
+    // If an expired Plop still holds this retry_hash (before cron cleans it),
+    // purge it now so the create can proceed instead of looping on 409.
+    if (!current) {
+      const staleRetry = await env.DB.prepare(
+        "SELECT plops.id FROM plops JOIN plop_versions USING(id) WHERE retry_hash=? AND expires<=?",
+      )
+        .bind(retry, now)
+        .first<{ id: string }>();
+      if (staleRetry) await purge(env, staleRetry.id, now);
+    }
+    const statements = [];
     if (token)
       statements.push(
         env.DB.prepare(
@@ -524,6 +531,16 @@ async function derivedId(secret: string, key: string) {
 /** Counts one request in a bucket for each network and hour. */
 export const limited = (env: Env, ip: string, kind: string, max: number) =>
   counted(env, kind + ":" + network(ip), max, 3600000);
+
+function rateLimited(message: string) {
+  const retryAfter = String(
+    Math.max(1, Math.ceil((3600000 - (Date.now() % 3600000)) / 1000)),
+  );
+  const res = error(429, "limited", message, "Try again next hour.");
+  const headers = new Headers(res.headers);
+  headers.set("Retry-After", retryAfter);
+  return new Response(res.body, { status: 429, headers });
+}
 
 /** Counts one use of `key` in the current period. True above `max`. */
 export async function counted(

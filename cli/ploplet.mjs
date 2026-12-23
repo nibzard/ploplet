@@ -428,7 +428,12 @@ async function exportToken(dir, root, ref, asJson) {
 
 /** Sends an HTTP request with one automatic network retry and parses JSON. */
 async function request(url, init) {
-  const send = () => fetch(url, { redirect: "error", ...init });
+  const send = () =>
+    fetch(url, {
+      redirect: "error",
+      signal: AbortSignal.timeout(30000),
+      ...init,
+    });
   const response = await send()
     .catch(send)
     .catch(() => undefined);
@@ -578,10 +583,16 @@ function parse(args) {
     if (spec) {
       const [flag, key, valid, message] = spec;
       if (options[key] !== undefined) throw usageError(`Give ${flag} one time.`);
-      options[key] = arg === flag ? args[++i] : arg.slice(flag.length + 1);
+      const next = arg === flag ? args[++i] : arg.slice(flag.length + 1);
+      if (arg === flag && next?.startsWith("--")) throw usageError(message);
+      options[key] = next;
       if (!valid(options[key])) throw usageError(message);
     } else if (arg.startsWith("-"))
-      throw usageError(`Unknown argument: ${arg}`);
+      throw usageError(
+        arg.length > 1 && !arg.startsWith("--")
+          ? `Unknown argument: ${arg} (use ./${arg} for a file name that starts with a dash).`
+          : `Unknown argument: ${arg}`,
+      );
     else if (options.source === undefined) options.source = arg;
     else if (targetCommands.has(options.source) && options.target === undefined)
       options.target = arg;
@@ -591,6 +602,15 @@ function parse(args) {
   }
   const subcommand =
     targetCommands.has(options.source) || options.source === "list";
+  if (
+    options.source === "list" &&
+    (options.update !== undefined ||
+      options.title !== undefined ||
+      options.entry !== undefined ||
+      options.dryRun ||
+      options.includeSensitive)
+  )
+    throw usageError("list takes only --json.");
   if (targetCommands.has(options.source) && options.update !== undefined)
     throw usageError(`${options.source} takes a link, not --update.`);
   if (options.extendAfter && (subcommand || options.update === undefined))
@@ -963,7 +983,7 @@ function reason(data, status, where) {
     return /[.!?\]]$/.test(text) ? text : `${text}.`;
   }
   return status === undefined
-    ? `the server did not answer at ${where}.`
+    ? `the server did not answer at ${where}. Use --retry-key <uuid> if retrying to avoid creating a duplicate Plop.`
     : `the server answered ${status} at ${where}.`;
 }
 

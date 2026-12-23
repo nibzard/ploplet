@@ -57,6 +57,7 @@ export default {
   async fetch(request, env) {
     let response: Response;
     try {
+      const isHead = request.method === "HEAD";
       response =
         (env.PLOPLET_SECRET ?? "").length < 32
           ? (console.error(
@@ -68,14 +69,25 @@ export default {
               "Ploplet is not configured.",
               "Try again later.",
             ))
-          : await route(request, env);
+          : await route(
+              isHead ? new Request(request, { method: "GET" }) : request,
+              env,
+            );
+      if (isHead && response.status !== 101)
+        response = new Response(null, {
+          status: response.status,
+          headers: response.headers,
+        });
     } catch (err) {
       console.error(err);
+      const isPublish = new URL(request.url).pathname === "/v1/publish";
       response = error(
         500,
         "internal",
         "Operation failed.",
-        "Retry with the same private retry key.",
+        isPublish
+          ? "Retry with the same private retry key."
+          : "Try again later.",
       );
     }
     // A WebSocket upgrade keeps its own response object.

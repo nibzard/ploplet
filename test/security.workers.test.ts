@@ -316,15 +316,26 @@ test("programs, installers and format characters are refused", async () => {
     (await post({ files: { "report‮fdp.html": "<h1>Hi</h1>" } })).status,
   ).toBe(400);
   // Archives and scripts that a page needs still work.
-  const ok = await post({
+  const zipBytes = new Uint8Array([0x50, 0x4b, 0x05, 0x06, ...Array(18).fill(0)]);
+  const zipKey = crypto.randomUUID();
+  const zipInput = {
     files: {
       "index.html": "<h1>Hi</h1>",
       "app.js": "1",
-      "data.zip": { base64: "" },
+      "data.zip": { sha256: await sha256(zipBytes), size: zipBytes.length },
     },
-  });
-  expect([200, 400]).toContain(ok.status);
-  expect((await ok.json()).code).not.toBe("blocked_type");
+    retry_key: zipKey,
+  };
+  const plan = await post(zipInput);
+  expect(plan.status).toBe(202);
+  const planBody = await plan.json();
+  expect(
+    (await SELF.fetch(planBody.uploads[0].url, { method: "PUT", body: zipBytes }))
+      .status,
+  ).toBe(200);
+  const ok = await post(zipInput);
+  expect(ok.status).toBe(200);
+  expect((await ok.json()).status).toBe("ready");
 });
 
 test("media loads by address, and other sites cannot embed it", async () => {
@@ -749,4 +760,47 @@ test("missing R2 object for a live Plop logs console.error", async () => {
   } finally {
     errSpy.mockRestore();
   }
+});
+
+test("count requires Origin, preview serves robots.txt, HEAD works, and invalid Range returns 416", async () => {
+  // N4: /v1/count rejects missing Origin.
+  const noOrigin = await SELF.fetch(root + "/v1/count", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ event: "open", page: "/csv-viewer" }),
+  });
+  expect(noOrigin.status).toBe(404);
+  const withOrigin = await SELF.fetch(root + "/v1/count", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: root },
+    body: JSON.stringify({ event: "open", page: "/csv-viewer" }),
+  });
+  expect(withOrigin.status).toBe(204);
+
+  // L36: preview origin serves Disallow: / on /robots.txt.
+  const robots = await SELF.fetch(preview + "/robots.txt");
+  expect(robots.status).toBe(200);
+  expect(await robots.text()).toBe("User-agent: *\nDisallow: /\n");
+
+  // L8: HEAD works on app pages and returns empty body.
+  const headHome = await SELF.fetch(root + "/", { method: "HEAD" });
+  expect(headHome.status).toBe(200);
+  expect(await headHome.text()).toBe("");
+
+  // L31: unsatisfiable Range on video returns 416.
+  const mp4 = new Uint8Array(64).fill(7);
+  const vidKey = crypto.randomUUID();
+  const vidReq = {
+    files: { "clip.mp4": { sha256: await sha256(mp4), size: mp4.length } },
+    retry_key: vidKey,
+  };
+  const vPlan = await (await post(vidReq)).json();
+  await SELF.fetch(vPlan.uploads[0].url, { method: "PUT", body: mp4 });
+  const vReady = await (await post(vidReq)).json();
+  const badRange = await SELF.fetch(
+    preview + "/v/" + slugOf(vReady.url) + "/1/clip.mp4",
+    { headers: { "Sec-Fetch-Dest": "video", Range: "bytes=999-1000" } },
+  );
+  expect(badRange.status).toBe(416);
+  expect(badRange.headers.get("Content-Range")).toBe("bytes */64");
 });

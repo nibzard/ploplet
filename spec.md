@@ -20,9 +20,9 @@ Ploplet stays small forever so it can be maintained effortlessly and forked clea
 
 | Dimension | Hard Ceiling |
 | --- | --- |
-| Source size (`src/` + `cli/` + `mcp/`) | **3k–5k LOC** |
-| D1 tables | **≤ 5** (`plops`, `plop_versions`, `plop_objects`, `owners`, `rate_buckets`) |
-| MCP tools | **≤ 2** (`ploplet_publish`, `ploplet_status`) |
+| Source size (`src/` + `cli/`, excluding landing pages) | **≤ 6.5k LOC** |
+| D1 tables | **≤ 5** (`plops`, `plop_versions`, `uploads`, `rate_buckets`, `waitlist`) |
+| MCP tools | **≤ 4** (`ploplet_publish`, `ploplet_extend`, `ploplet_delete`, `ploplet_status`) |
 | Cron jobs | **≤ 1** (TTL expiry & R2 garbage collection) |
 | Durable Objects | **1** required `LiveRoom` (strictly for pushing `plop_updated` crossfade swaps) |
 

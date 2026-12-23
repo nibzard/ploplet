@@ -116,24 +116,45 @@ export async function asset(
     request.headers.get("Sec-Fetch-Dest") !== null &&
     new URL(request.url).searchParams.get("download") !== "1"
   ) {
-    const ranged = await env.FILES.get(row.id + "/" + file.digest, {
-      range: request.headers,
-    });
-    if (!ranged) return missingObject(row.id, path);
-    const range =
-      ranged.range && "offset" in ranged.range && request.headers.has("Range")
-        ? {
-            offset: ranged.range.offset ?? 0,
-            length:
-              ranged.range.length ?? file.size - (ranged.range.offset ?? 0),
+    const rawRange = request.headers.get("Range");
+    let parsedRange: { offset: number; length: number } | undefined;
+    if (rawRange !== null) {
+      const m = rawRange.match(/^bytes=(\d*)-(\d*)$/);
+      let start = -1;
+      let end = -1;
+      if (m && (m[1] || m[2]) && file.size > 0) {
+        if (!m[1]) {
+          const suffix = Number(m[2]);
+          if (suffix > 0) {
+            start = Math.max(0, file.size - suffix);
+            end = file.size - 1;
           }
-        : null;
+        } else {
+          start = Number(m[1]);
+          end = m[2] ? Math.min(Number(m[2]), file.size - 1) : file.size - 1;
+        }
+      }
+      if (start < 0 || start >= file.size || end < start)
+        return new Response(null, {
+          status: 416,
+          headers: {
+            "Content-Range": `bytes */${file.size}`,
+            "Cache-Control": "no-store",
+          },
+        });
+      parsedRange = { offset: start, length: end - start + 1 };
+    }
+    const ranged = await env.FILES.get(
+      row.id + "/" + file.digest,
+      parsedRange ? { range: parsedRange } : undefined,
+    );
+    if (!ranged) return missingObject(row.id, path);
     return noted(
       video(
         ranged.body,
         type,
         file.size,
-        range,
+        parsedRange ?? null,
         request.headers.get("Sec-Fetch-Dest"),
         request.url.split("?")[0],
         env.APP_ORIGIN,

@@ -36,6 +36,16 @@ The waitlist reads the optional secret `RESEND_API_KEY`. The key needs permissio
 
 A plain `wrangler deploy` targets `ploplet-dev`, not the live Worker.
 
+### Rollback
+
+Wrangler keeps the 100 most recent Worker versions. To roll back a bad deploy:
+
+```sh
+npx wrangler rollback --env production
+```
+
+D1 migrations are forward-only; keep schema changes additive so an older Worker version can run against the newer schema during a rollback.
+
 ## Release the command line
 
 `/SKILL.md`, `/http.md` and the MCP tool name an exact version, for example `npx -y ploplet@0.0.6`. So npm must have the version before the Worker that names it goes live.

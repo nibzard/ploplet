@@ -21,7 +21,10 @@ let wasmReady: Promise<void> | undefined;
 let cachedAssets: Assets | undefined;
 
 function ensureWasm() {
-  return (wasmReady ??= initWasm(resvgWasm));
+  return (wasmReady ??= initWasm(resvgWasm).catch((err) => {
+    wasmReady = undefined;
+    throw err;
+  }));
 }
 
 function toBase64(bytes: Uint8Array) {

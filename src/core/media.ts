@@ -55,7 +55,7 @@ export function mediaPage(
    }
    if(doc.numPages>100)label.textContent='Showing the first 100 pages. Download the file for the rest.';
    else label.remove();
- }catch{document.querySelector('p').textContent='Preview unavailable. Download this PDF from the Ploplet menu.'}
+ }catch(e){document.querySelector('p').textContent=e?.name==='PasswordException'?'This PDF needs a password. Download it from the Ploplet menu to open it.':'Preview unavailable. Download this PDF from the Ploplet menu.'}
  </script>`
     : `<img alt="Published image" src="${attribute}"><script>
  const image=document.querySelector('img');

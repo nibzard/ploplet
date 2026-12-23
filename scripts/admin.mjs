@@ -23,7 +23,10 @@ const key = input
   .split("/")
   .pop();
 const slug = /^[a-z]{3,6}(?:-[a-z]{3,6}){3}(?:\.(?:md|json))?$/.test(key);
-const id = /^[a-f0-9-]{36}(?:\.(?:md|json))?$/.test(key);
+const id =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\.(?:md|json))?$/.test(
+    key,
+  );
 if (!slug && !id) {
   console.error(`Not a Ploplet link or id: ${input}`);
   process.exit(1);
@@ -34,20 +37,26 @@ const where = slug ? `slug='${value}'` : `id='${value}'`;
 const target = process.argv.includes("--local")
   ? ["--local"]
   : ["--env", "production", "--remote"];
-const out = execFileSync(
-  "npx",
-  [
-    "wrangler",
-    "d1",
-    "execute",
-    "DB",
-    ...target,
-    "--json",
-    "--command",
-    `UPDATE plops SET expires=${expires} WHERE ${where} AND expires>${mode === "keep" ? Date.now() : 0} RETURNING id`,
-  ],
-  { encoding: "utf8", env: { ...process.env, WRANGLER_HIDE_BANNER: "true" } },
-);
+let out;
+try {
+  out = execFileSync(
+    "npx",
+    [
+      "wrangler",
+      "d1",
+      "execute",
+      "DB",
+      ...target,
+      "--json",
+      "--command",
+      `UPDATE plops SET expires=${expires} WHERE ${where} AND expires>${mode === "keep" ? Date.now() : 0} RETURNING id`,
+    ],
+    { encoding: "utf8", env: { ...process.env, WRANGLER_HIDE_BANNER: "true" } },
+  );
+} catch (err) {
+  console.error(String(err?.stderr || err?.message || err).trim());
+  process.exit(1);
+}
 const rows = JSON.parse(out)[0]?.results ?? [];
 if (!rows.length) {
   console.error(`No Plop matched ${value}. It may have expired already.`);

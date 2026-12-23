@@ -58,10 +58,17 @@ const themeScript = `{
   const root=document.documentElement;
   const order=['dark','light','system'];
   const names={dark:'Dark',light:'Light',system:'System'};
+  const syncColor=()=>{
+    const t=root.dataset.theme||'dark';
+    const light=t==='light'||(t==='system'&&matchMedia('(prefers-color-scheme:light)').matches);
+    const meta=document.querySelector('meta[name="theme-color"]');
+    if(meta)meta.content=light?'#FBF8F1':'#0E0D0C';
+  };
   try {
     const saved=localStorage.getItem('letware.theme');
     if(saved==='light'||saved==='system')root.dataset.theme=saved;
   } catch {}
+  syncColor();
   document.addEventListener('DOMContentLoaded',()=>{
     const picker=document.getElementById('theme');
     if(!picker)return;
@@ -70,6 +77,7 @@ const themeScript = `{
       const name=names[root.dataset.theme||'dark'];
       label.textContent='Theme: '+name;
       picker.setAttribute('aria-label','Color theme: '+name);
+      syncColor();
     };
     show();
     picker.hidden=false;

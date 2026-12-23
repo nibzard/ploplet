@@ -140,6 +140,8 @@ export function viewer(
  const dock=$('#dock'),panel=$('#panel'),toggle=$('#toggle'),files=$('#files'),full=$('#full'),dot=$('#dot');
  let expires=${expires};
  let current=${version},newest=current,entry=files.value;
+ let digests=${JSON.stringify(Object.fromEntries(assets.map((a) => [a.path, a.digest]))).replaceAll("<", "\\u003c")};
+ let shownDigest=digests[entry]||'';
  const bundle=(src,name)=>src.split('/').slice(0,-name.split('/').length).join('/')+'/';
  let base=bundle($('iframe').src,entry);
  function menu(open){
@@ -228,6 +230,7 @@ export function viewer(
  const fileURL=(prefix,name)=>prefix+name.split('/').map(encodeURIComponent).join('/');
  files.onchange=()=>{
    newest=current;
+   shownDigest=digests[files.value]||'';
    swap(fileURL(base,files.value),()=>{if(current<latest)refresh()});
    menu(false);
  };
@@ -245,8 +248,10 @@ export function viewer(
      newest=data.version;
      const selected=files.value!==entry&&data.files.some(f=>f.path===files.value)?files.value:data.entry;
      const prefix=bundle(data.src,data.entry);
-     swap(fileURL(prefix,selected),(hadFocus)=>{
-       entry=data.entry;base=prefix;current=data.version;
+     const nextDigests=Object.fromEntries(data.files.map(f=>[f.path,f.digest]));
+     const nextDigest=nextDigests[selected]||'';
+     const applyMeta=(hadFocus)=>{
+       entry=data.entry;base=prefix;current=data.version;digests=nextDigests;shownDigest=nextDigest;
        files.replaceChildren(...data.files.map(f=>new Option(f.path,f.path,false,f.path===selected)));
        files.hidden=data.files.length<2;
        $('#title').textContent=data.title===entry?entry.split('/').pop().replace(/\\.[^.]+$/, '').replace(/[-_]+/g,' ')||entry:data.title;
@@ -255,7 +260,17 @@ export function viewer(
        message('Version '+current+' loaded');
        if(hadFocus)toggle.focus();
        if(!matchMedia('(prefers-reduced-motion: reduce)').matches)dot.animate([{transform:'scale(1)'},{transform:'scale(1.7)'},{transform:'scale(1)'}],520);
-     });
+     };
+     const nextUrl=fileURL(prefix,selected);
+     if(selected===files.value&&nextDigest&&nextDigest===shownDigest){
+       const dl=nextUrl+'?download=1';
+       $('#download').href=dl;
+       applyMeta(false);
+       const remix=$('#remix').dataset;
+       remix.copy=(files.options.length>1?remix.all:remix.one).replace('{file}',()=>dl);
+       return;
+     }
+     swap(nextUrl,applyMeta);
    }catch{if(Date.now()<expires)setTimeout(refresh,3000)}
  }
  function connect(){

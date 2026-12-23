@@ -184,6 +184,7 @@ const join=async()=>{
   }
 };
 el('retry').onclick=join;
+addEventListener('hashchange',join);
 join();
 `,
 };

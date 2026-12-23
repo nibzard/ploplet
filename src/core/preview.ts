@@ -156,6 +156,7 @@ export function readerPage(
   ext: string,
   accent: string,
   cells?: number,
+  title = "Document",
 ) {
   const formatted =
     ext === "md" || ext === "markdown"
@@ -166,7 +167,7 @@ export function readerPage(
           ? csvTable(text, cells)
           : null;
   const content = formatted ?? `<pre class="raw">${esc(text)}</pre>`;
-  return head(accent) + content + "</html>";
+  return head(accent, title) + "<main>" + content + "</main></html>";
 }
 
 /** Wraps a stream of text bytes in the reader page, a piece at a time. */
@@ -183,8 +184,8 @@ function rawDocument(accent: string) {
   });
 }
 
-function head(accent: string) {
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+function head(accent: string, title = "Document") {
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>
 :root{--ink:#1c1c1c;--muted:#6e6e6e;--line:#e7e7e5;--soft:#f5f5f4;--accent:${/^#[\da-f]{6}$/i.test(accent) ? accent : "#181715"}}
 html{background:#fff;color:var(--ink);font:17px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
 body{margin:0;padding:clamp(24px,5vw,56px) clamp(20px,5vw,48px)}

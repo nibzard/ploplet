@@ -127,6 +127,10 @@ export async function route(req: Request, env: Env): Promise<Response> {
     req.method === "GET";
   const localPage = localGet && localDocs;
   if (!localPage && origin === env.PREVIEW_ORIGIN) {
+    if ((req.method === "GET" || req.method === "HEAD") && path === "/robots.txt")
+      return new Response("User-agent: *\nDisallow: /\n", {
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+      });
     if (
       req.method === "GET" &&
       ["/pdf.min.mjs", "/pdf.worker.min.mjs"].includes(path)
@@ -259,6 +263,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
     if (path === "/v1/extend") return extend(env, data, done);
     if (path === "/v1/delete") return remove(env, data, done);
     if (path === "/v1/count") {
+      if (req.headers.get("Origin") !== origin) return missing();
       const event = pageEvents.find((name) => name === data.event);
       if (!event || !Object.hasOwn(landings, String(data.page)))
         return error(400, "event", "Unknown event.");
@@ -321,7 +326,12 @@ export async function route(req: Request, env: Env): Promise<Response> {
     headers.set("Allow", "POST");
     return new Response(res.body, { status: 405, headers });
   }
-  if (req.method !== "GET") return error(405, "method", "Method unavailable.");
+  if (req.method !== "GET") {
+    const res = error(405, "method", "Method unavailable.");
+    const headers = new Headers(res.headers);
+    headers.set("Allow", "GET, HEAD");
+    return new Response(res.body, { status: 405, headers });
+  }
   if (path === "/" && !markdown)
     return page(brand, {
       title: "Share a file from your agent with a single link",

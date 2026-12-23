@@ -1246,7 +1246,9 @@ test("explains when no server answers", async () => {
   const result = await site.run([report]);
   expect(result.code, result.err).toBe(1);
   expect(result.out).toBe("");
-  expect(result.err).toBe(`The server did not answer at ${site.root}.\n`);
+  expect(result.err).toBe(
+    `The server did not answer at ${site.root}. Use --retry-key <uuid> if retrying to avoid creating a duplicate Plop.\n`,
+  );
   // Nothing is saved for a publish without an answer.
   expect(await site.ids()).toEqual([]);
 });
@@ -1368,7 +1370,7 @@ test("prints no link and no upload address when an upload fails", async () => {
   site.fault.dropUploads = 10;
   const silent = await site.run([report]);
   expect(silent.err).toBe(
-    `Upload of index.html failed: the server did not answer at ${site.root}.\n`,
+    `Upload of index.html failed: the server did not answer at ${site.root}. Use --retry-key <uuid> if retrying to avoid creating a duplicate Plop.\n`,
   );
   // An address of another host shows its server part only: no user
   // information and no path.
@@ -1381,7 +1383,7 @@ test("prints no link and no upload address when an upload fails", async () => {
   ];
   const far = await site.run([report]);
   expect(far.err).toBe(
-    "Upload of index.html failed: the server did not answer at http://127.0.0.1:1.\n",
+    "Upload of index.html failed: the server did not answer at http://127.0.0.1:1. Use --retry-key <uuid> if retrying to avoid creating a duplicate Plop.\n",
   );
   for (const result of [refused, gateway, silent, far]) {
     expect(result.code, result.err).toBe(1);
@@ -1715,6 +1717,24 @@ test("explains the arguments", async () => {
       1,
       /^$/,
       /^Unknown argument: extra\n\nUsage:/,
+    ],
+    [
+      [report, "--title", "--json"],
+      1,
+      /^$/,
+      /^--title needs a text\.\n\nUsage:/,
+    ],
+    [
+      ["-report.md"],
+      1,
+      /^$/,
+      /^Unknown argument: -report\.md \(use \.\/-report\.md/,
+    ],
+    [
+      ["list", "--update", id],
+      1,
+      /^$/,
+      /^list takes only --json\.\n\nUsage:/,
     ],
   ];
   for (const [args, code, out, err] of cases) {
