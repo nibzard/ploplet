@@ -497,3 +497,15 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
   [Claude Code](https://code.claude.com/docs/en/artifacts).
 - `www.ploplet.xyz` is a proxied `AAAA 100::` record. A redirect rule in the
   zone sends it to the main address. Neither is in `wrangler.toml`.
+
+## 2026-12-23 Use case pages are about agents
+
+- Each page in `src/landing.ts` is about a file that an agent made and an
+  agent shares. A test checks the title, the text and the questions.
+- The command also works without an agent. Keep that, but do not offer it on
+  these pages: such uploads cost money and are not the purpose. `/SKILL.md`
+  and the README document the command.
+- Do not describe Ploplet as hosting.
+- The document search holds one section for each page. With one section for
+  each heading, these pages hid the agent instructions.
+- A CSV table stops at 5,000 cells. A larger file shows as text.

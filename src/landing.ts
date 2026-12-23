@@ -1,6 +1,5 @@
 // ABOUTME: The public pages for one use case each, for example HTML to link.
 // ABOUTME: Holds their text, and the hero and question blocks of the home page.
-import cli from "../cli/package.json";
 import { gallery } from "./examples";
 import { limits } from "./core/ax";
 import { linkSeal } from "./core/seal";
@@ -17,8 +16,8 @@ type Landing = {
   /** What the agent publishes. It completes "Publish … with Ploplet." */
   what: string;
   steps: [title: string, text: string][];
-  /** The file or folder in the example command. */
-  file: string;
+  /** One more task, as numbered steps. */
+  guide?: { title: string; steps: string[] };
   facts: [title: string, text: string][];
   examples?: boolean;
   faq: Faq;
@@ -26,76 +25,250 @@ type Landing = {
 
 const size = `${limits.version_bytes / 1048576} MiB`;
 const share: [string, string] = [
-  "Share the link",
-  `Open it on your phone or send it to anyone. It works for ${limits.hours} hours.`,
+  "Open the link",
+  `Your agent sends you a link. Open it on any device, or send it to anyone. It works for ${limits.hours} hours.`,
 ];
 const selfContained =
   "Scripts, fonts and data from other sites do not load. Ask your agent to put the styles, scripts and images in the files.";
+const sameLink: [string, string] = [
+  "Same link, new version",
+  "Ask your agent for a change. It publishes to the same link, and open pages show the update.",
+];
 
+// Each page is about a file that an agent made and an agent shares. Do not
+// tell a reader to upload a file or to run the command: the command works
+// without an agent, but each such upload costs money and is not the purpose.
 export const landings: Record<string, Landing> = {
   "/html-to-link": {
-    title: "HTML to link: share an HTML file from your agent",
+    title: "HTML to link: share the HTML your agent made",
     description:
-      "Turn an HTML file into a link that opens in any browser. Your AI agent uploads the file and sends you the URL. Free, with no account.",
-    h1: "Turn an HTML file into a link.",
-    lede: "Your agent made an HTML report, chart or page. Ask it to publish the file, and get a URL that opens on any device.",
-    what: "this HTML file",
+      "Your AI agent made an HTML file. Ask it for a link, and open the page in any browser. Works with Claude Code, Codex, Cursor and other agents.",
+    h1: "Turn your agent’s HTML into a link.",
+    lede: "Your agent made an HTML report, chart or page. Ask it to share the file, and get a URL that opens on any device.",
+    what: "the HTML file you just made",
     steps: [
-      ["Paste the prompt", "Paste it into the agent that has your HTML file."],
+      ["Paste the prompt", "Paste it into the agent that made the HTML file."],
       [
-        "Agent uploads",
-        "The agent uploads the HTML with its images, styles and scripts, then checks the stored copy.",
+        "Agent shares it",
+        "Your agent uploads the HTML with its images, styles and scripts, then checks the stored copy.",
       ],
       share,
     ],
-    file: "./report.html",
+    guide: {
+      title: "How to share an HTML file from an agent",
+      steps: [
+        "Ask your agent for one HTML file with the styles, scripts and data inside it.",
+        "Open the page or ask the agent to check it. Remove private data and keys.",
+        "Paste the prompt from this page. The agent shares the file and gives you the link.",
+        "Send the link. The reader opens a page, not an attachment.",
+      ],
+    },
     facts: [
       [
         "One file or a folder",
-        `Publish one HTML file, or a folder with an index.html. The limit is ${limits.files} files and ${size}.`,
+        `Your agent can share one HTML file, or a folder with an index.html. The limit is ${limits.files} files and ${size}.`,
       ],
       [
         "Scripts run",
         "Charts, filters and tabs work. The page runs in a sandbox, apart from the rest of Ploplet.",
       ],
       ["Keep it self-contained", selfContained],
+      sameLink,
+    ],
+    examples: true,
+    faq: [
       [
-        "Same link, new version",
-        "Ask the agent to publish again with the same link. Open pages show the update.",
+        "How do I turn an agent’s HTML file into a URL?",
+        "Paste the prompt on this page into the agent that made the file. The agent uploads the HTML and returns the URL.",
+      ],
+      [
+        "Which agents can share an HTML file?",
+        "Any agent that can run a command or send an HTTP request. Claude Code, Codex, Gemini CLI, Cursor and OpenCode are examples.",
+      ],
+      [
+        "Why not send the HTML file as an attachment?",
+        "Many phones and mail apps do not open an HTML attachment as a page. Images and styles in separate files also get lost. A link opens the full page.",
+      ],
+      ["Can the HTML file use a CDN or an API?", `No. ${selfContained}`],
+    ],
+  },
+  "/open-html-on-phone": {
+    title: "Open your agent’s HTML file on your phone",
+    description:
+      "Your AI agent made an HTML file on your computer. Get a link from the agent and open the page on your iPhone or Android phone. No app.",
+    h1: "Open your agent’s HTML on your phone.",
+    lede: "Your agent works on a computer, and you are on the sofa. Ask it for a link, and preview its HTML file on your phone.",
+    what: "the HTML file you just made",
+    steps: [
+      [
+        "Ask your agent",
+        "Paste the prompt into the agent that made the HTML file.",
+      ],
+      [
+        "Agent sends a link",
+        "Your agent uploads the file, checks it and gives you one link.",
+      ],
+      [
+        "Tap the link",
+        "The page opens in the browser of your phone. You install no app.",
+      ],
+    ],
+    facts: [
+      [
+        "iPhone and Android",
+        "The link opens in Safari, Chrome and other browsers. Charts, buttons and tabs in the HTML file work.",
+      ],
+      [
+        "Preview, then ask for changes",
+        "Tell your agent what looks wrong on a small screen. It publishes a new version, and the page on your phone reloads.",
+      ],
+      [
+        "Ask for a phone layout",
+        "Ploplet shows the page as your agent made it. Ask the agent to make it fit a narrow screen.",
+      ],
+      [
+        "Other agent files too",
+        "Preview Markdown, CSV, PDF, images and video from your agent in the same way.",
       ],
     ],
     examples: true,
     faq: [
       [
-        "How do I turn an HTML file into a URL?",
-        "Give the prompt on this page to an AI agent that can read the file. The agent uploads it and returns the URL. If you have Node.js, you can run the command on this page yourself.",
+        "How do I open an HTML file on my iPhone?",
+        "Ask the agent that made the file to share it with Ploplet. It gives you a link, and the link opens in Safari as a normal page.",
       ],
       [
-        "Why not send the HTML file as an attachment?",
-        "Many phones and mail apps do not open an HTML attachment as a page. Images and styles in separate files also get lost. A link opens the full page in the browser.",
+        "Why does an HTML file not open well from a message or an email?",
+        "A phone can show an attached HTML file as a simple preview or as code. Scripts and separate images often do not work there. A link opens the page in the browser.",
       ],
       [
-        "Can the HTML file use a CDN or an API?",
-        `No. ${selfContained}`,
+        "Can I use this when the agent runs on a server?",
+        "Yes. The agent needs a network connection, not a screen. You get the link in your chat or terminal.",
+      ],
+      [
+        "Do I need an app or an account on my phone?",
+        "No. You need only the link from your agent.",
+      ],
+    ],
+  },
+  "/markdown-viewer": {
+    title: "Markdown viewer for the files your agent makes",
+    description:
+      "Your AI agent writes .md files. Ask it for a link and read the Markdown as a clean page, on any device. Works with Claude Code, Codex and more.",
+    h1: "Read your agent’s Markdown files.",
+    lede: "Agents write plans, notes and reports as .md files. Ask your agent for a link, and read the file as a clean page.",
+    what: "the Markdown file you just made",
+    steps: [
+      [
+        "Ask your agent",
+        "Paste the prompt into the agent that wrote the .md file.",
+      ],
+      [
+        "Agent shares it",
+        "Your agent uploads the Markdown file and checks the stored copy.",
+      ],
+      share,
+    ],
+    facts: [
+      [
+        "A page, not raw text",
+        "Headings, lists, tables, links and code blocks have a clear layout. You see no # and * signs.",
+      ],
+      [
+        "Readable on a phone",
+        "The text fits the screen, and wide tables scroll.",
+      ],
+      [
+        "Agents can read it too",
+        "Give the same link to another agent. It gets the text as Markdown.",
+      ],
+      sameLink,
+    ],
+    faq: [
+      [
+        "How do I open an .md file from my agent?",
+        "Ask the agent to share the file with Ploplet. The link shows the Markdown as a formatted page in your browser, so you need no editor.",
+      ],
+      [
+        "What is an .md file?",
+        "It is a text file in Markdown. Simple signs mark the headings, lists and links. AI agents use it for plans, notes, reports and instructions.",
+      ],
+      [
+        "Can my agent share more than one Markdown file?",
+        `Yes. It can share each file with its own link, or a folder with up to ${limits.files} files that link to each other.`,
+      ],
+      [
+        "Can I edit the Markdown in the viewer?",
+        "No. Ask your agent for the change. It publishes a new version at the same link.",
+      ],
+    ],
+  },
+  "/csv-viewer": {
+    title: "CSV viewer for the files your agent makes",
+    description:
+      "Your AI agent exported a CSV file. Ask it for a link and see the data as a table that you can sort, on any device. No spreadsheet app.",
+    h1: "See your agent’s CSV as a table.",
+    lede: "Your agent collected data and saved a .csv file. Ask it for a link, and read the rows as a table in your browser.",
+    what: "the CSV file you just made",
+    steps: [
+      [
+        "Ask your agent",
+        "Paste the prompt into the agent that made the .csv file.",
+      ],
+      [
+        "Agent shares it",
+        "Your agent uploads the CSV file and checks the stored copy.",
+      ],
+      share,
+    ],
+    facts: [
+      [
+        "Sort by any column",
+        "Select a column name to sort the rows. The names stay visible when you scroll.",
+      ],
+      [
+        "No spreadsheet app",
+        "The table opens in the browser, on a computer or a phone.",
+      ],
+      [
+        "Large files show as text",
+        "A table can have 5,000 cells. A larger CSV file shows as plain text, so ask your agent for a summary.",
+      ],
+      [
+        "Unlisted, not secret",
+        "Anyone with the full link can read the data. Ask your agent to remove private columns first.",
+      ],
+    ],
+    faq: [
+      [
+        "How do I view a CSV file from my agent?",
+        "Ask the agent to share the file with Ploplet. The link shows the CSV as a table that you can sort.",
+      ],
+      [
+        "Can my agent add a chart to the data?",
+        "Yes. Ask it for an HTML page with the chart and the table, and share that page in the same way.",
+      ],
+      [
+        "Can another agent use the CSV file?",
+        "Yes. Select Remix with agent on the page and paste the prompt into the other agent. It downloads the source file.",
       ],
     ],
   },
   "/pdf-to-link": {
-    title: "PDF to link: share a PDF from your agent",
+    title: "PDF to link: share the PDF your agent made",
     description:
-      "Turn a PDF into a link that opens in the browser. Your AI agent uploads the PDF and sends you the link. Free, with no account.",
-    h1: "Turn a PDF into a link.",
-    lede: "Your agent made a PDF, or has one to send. Ask it to publish the file, and get a link that opens in the browser.",
-    what: "this PDF",
+      "Your AI agent made a PDF. Ask it for a link that opens in any browser. Works with Claude Code, Codex, Cursor and other agents. No account.",
+    h1: "Turn your agent’s PDF into a link.",
+    lede: "Your agent made a PDF report, invoice or plan. Ask it to share the file, and get a link that opens in the browser.",
+    what: "the PDF you just made",
     steps: [
-      ["Paste the prompt", "Paste it into the agent that has your PDF."],
+      ["Paste the prompt", "Paste it into the agent that made the PDF."],
       [
-        "Agent uploads",
-        "The agent uploads the PDF and checks the stored copy.",
+        "Agent shares it",
+        "Your agent uploads the PDF and checks the stored copy.",
       ],
       share,
     ],
-    file: "./report.pdf",
     facts: [
       [
         "Opens in the browser",
@@ -107,21 +280,18 @@ export const landings: Record<string, Landing> = {
       ],
       [
         "Unlisted, not secret",
-        "Anyone with the full link can read the PDF. Do not publish a document with secrets.",
+        "Anyone with the full link can read the PDF. Do not share a document with secrets.",
       ],
-      [
-        "Same link, new version",
-        "Did you find a mistake? Publish the corrected PDF to the same link.",
-      ],
+      sameLink,
     ],
     faq: [
       [
-        "How do I create a link to a PDF?",
-        "Give the prompt on this page to an AI agent that can read the PDF. The agent uploads it and returns a link. If you have Node.js, you can run the command on this page yourself.",
+        "How do I create a link to a PDF that my agent made?",
+        "Paste the prompt on this page into the agent. It uploads the PDF and returns the link.",
       ],
       [
-        "Can I put more than one PDF behind a link?",
-        "Give each PDF its own link. If the files belong together, ask your agent to publish a folder with an index.html page that links to each PDF.",
+        "Can my agent put more than one PDF behind a link?",
+        "Yes. Ask it to share a folder with an index.html page that links to each PDF.",
       ],
       [
         "Can I protect the PDF with a password?",
@@ -130,52 +300,67 @@ export const landings: Record<string, Landing> = {
     ],
   },
   "/share-claude-artifact": {
-    title: "Share a Claude artifact with a link",
+    title: "Share a Claude artifact and edit it in Codex",
     description:
-      "Publish a Claude artifact as a file with its own link. Works from Claude Code with any login, and from other AI agents. Free, with no account.",
-    h1: "Share a Claude artifact with a link.",
-    lede: "Claude made a page, a report or a chart. Publish the file itself from any agent, and send a link that opens in any browser.",
+      "Made something with Claude? Share the artifact with a link, then edit it with Codex, Cursor or another AI agent. The file is not locked to one app.",
+    h1: "Share a Claude artifact with any agent.",
+    lede: "You made something with Claude, and want to edit it with Codex. Share the file with a link that people and other agents can open.",
     what: "the artifact you just made",
     steps: [
       [
-        "Paste the prompt",
-        "Paste it into Claude Code, or into another agent that has the artifact file.",
+        "Ask Claude",
+        "Paste the prompt into Claude Code, or into another agent that has the artifact file.",
       ],
       [
-        "Claude uploads",
+        "Claude shares it",
         "Claude uploads the files of the artifact and checks the stored copy.",
       ],
       share,
     ],
-    file: "./artifact.html",
+    guide: {
+      title: "Start in Claude, finish in Codex",
+      steps: [
+        "Open the link that Claude gave you.",
+        "Select Remix with agent. This copies a prompt with the address of the source file.",
+        "Paste the prompt into Codex, Cursor, Gemini CLI or another agent. It downloads the file and edits it with you.",
+        "The agent publishes the result and sends you a new link. The first link does not change.",
+      ],
+    },
     facts: [
+      [
+        "The source file",
+        "The other agent gets the source of the file that is open. Remix one file at a time if the artifact has more.",
+      ],
+      [
+        "Keep one link",
+        "Do Claude Code and Codex run on the same computer, as the same user? Then either agent can update the first link.",
+      ],
       [
         "Claude can share too",
         "Claude has its own Share button, and most of its public links also open without an account. Use it when you want comments, editors or live data.",
       ],
       [
-        "Any agent, any login",
-        "Codex, Cursor or Gemini CLI can publish the same way. So can Claude Code with an API key or a cloud provider, which cannot publish an artifact.",
+        "Plain files work best",
+        `Ask Claude to build a React artifact into plain HTML first. ${selfContained}`,
       ],
-      [
-        "HTML, Markdown and more",
-        "HTML, Markdown, images, CSV and PDF files open as they are. Ask Claude to build a React artifact into plain HTML first.",
-      ],
-      ["Keep it self-contained", selfContained],
     ],
     examples: true,
     faq: [
       [
-        "How do I share an artifact from the Claude app?",
-        "Save the artifact as a file on your computer. Then give the file and the prompt on this page to an agent that can run commands, or run the command on this page yourself.",
+        "How do I edit a Claude artifact in Codex?",
+        "Ask Claude Code to share the artifact with Ploplet. Open the link, select Remix with agent, and paste the prompt into Codex.",
+      ],
+      [
+        "What does “Publish artifact” mean in Claude?",
+        "It makes a public link to an artifact from a chat. Anyone with that link can view and use the artifact. Newer artifacts have a Share button instead, and they stay private until you share them.",
+      ],
+      [
+        "Can I go from Codex back to Claude?",
+        "Yes. The same steps work in each direction, and with any agent that can run a command or send an HTTP request.",
       ],
       [
         "Does the reader need a Claude account?",
         "No. A Ploplet link opens in a normal browser, with no login. Most public links from Claude do too.",
-      ],
-      [
-        "Can another AI agent read the artifact?",
-        "Yes. Paste the link into ChatGPT, Codex, Gemini or another agent. Ploplet gives the agent the text as Markdown.",
       ],
       [
         "Is Ploplet part of Claude?",
@@ -184,21 +369,20 @@ export const landings: Record<string, Landing> = {
     ],
   },
   "/agent-sites": {
-    title: "Agent sites: host a site your AI agent built",
+    title: "Share a site your AI agent built",
     description:
-      "Instant hosting for sites that AI agents build. Your agent publishes a folder of HTML and sends you a live link. Free, with no account.",
-    h1: "Put your agent’s site online.",
-    lede: "Your agent built a small site, a prototype or a demo. It can publish the whole folder and send you a live link.",
+      "Your AI agent built a small site, prototype or demo. Ask it for a link and click through every page on any device. No account.",
+    h1: "Share the site your agent built.",
+    lede: "Your agent built a prototype, a demo or a report with many pages. Ask it for a link, and show the result to anyone.",
     what: "the site you just built",
     steps: [
       ["Paste the prompt", "Paste it into the agent that built the site."],
       [
-        "Agent uploads",
-        "The agent uploads the folder and checks each stored file. It needs no hosting account and no API key.",
+        "Agent shares it",
+        "Your agent uploads the folder and checks each stored file.",
       ],
       share,
     ],
-    file: "./site",
     facts: [
       [
         "Sites with many pages",
@@ -209,34 +393,25 @@ export const landings: Record<string, Landing> = {
         "HTML, CSS, JavaScript and media work. Server code, databases and calls to an API do not.",
       ],
       ["Keep it self-contained", selfContained],
-      [
-        "Made for short lives",
-        `A free site stays online for ${limits.hours} hours. Your agent can extend it, up to ${limits.max_days} days. Permanent sites are planned for Pro.`,
-      ],
+      sameLink,
     ],
     examples: true,
     faq: [
       [
-        "Can an AI agent host a website without an account?",
-        "Yes. The agent sends the files to Ploplet and gets a link back. It can use the command line, plain HTTP or the Model Context Protocol (MCP).",
+        "How do I show someone a site that my agent built?",
+        "Paste the prompt on this page into the agent. It uploads the folder and returns one link to the whole site.",
       ],
       [
-        "Is this good for a temporary website?",
-        "Yes. A prototype, a client preview or a demo goes offline without any work from you.",
+        "How long does the site stay online?",
+        `${limits.hours} hours. Your agent can extend it, up to ${limits.max_days} days after the first version.`,
       ],
       [
-        "Can I run the agent itself on Ploplet?",
-        "No. Ploplet hosts the files that an agent makes. It does not run agents.",
-      ],
-      [
-        "Where do I host a public website for years?",
-        "Use a static host, for example GitHub Pages, Cloudflare Pages or Netlify. Ploplet asks search engines not to read its links, so a site here gets no search traffic.",
+        "Is Ploplet a web host?",
+        "No. It is for sharing what an agent made, for a short time. Use a static host for a public website.",
       ],
     ],
   },
 };
-
-const command = (page: Landing) => `npx -y ploplet@${cli.version} ${page.file}`;
 
 // The hero shows what a reader gets: a link, its status and its seal. The
 // link is the benchmark example, which stays online until 2100, so the card
@@ -302,8 +477,8 @@ ${hero(page.h1, page.lede, prompt)}
 <section class="wrap block">
   <h2>How it works</h2>
   ${stepList(page.steps.map((step, i) => [["paste", "upload", "live"][i], ...step]))}
-  <div class="own">${code(command(page), "Or run the command yourself, with Node.js 22.13 or later", "Copy command")}</div>
 </section>
+${page.guide ? `<section class="wrap block"><h2>${escape(page.guide.title)}</h2><ol class="guide">${page.guide.steps.map((step) => `<li>${escape(step)}</li>`).join("")}</ol></section>` : ""}
 <section class="wrap block">
   <h2>Good to know</h2>
   <dl class="facts">${page.facts
@@ -319,7 +494,9 @@ ${page.examples ? `<section class="wrap block"><h2>Made by agents</h2><ul class=
 
 export const landingStyle = `
 .steps{grid-template-columns:repeat(3,minmax(0,1fr))}
-.own{margin-top:48px}
+.guide{margin:40px 0 0;padding-left:1.6em;max-width:44em;display:grid;gap:16px;font-size:19px}
+.guide li{padding-left:8px}
+.guide li::marker{font:500 17px var(--mono);color:var(--accent)}
 .facts{margin:40px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 48px}
 .facts div{padding:24px 0;border-top:1px solid var(--line)}
 .facts dt{font-size:19px;font-weight:620}
@@ -334,9 +511,7 @@ ${page.lede}
 
 Prompt for an agent: ${prompt}
 
-Command: \`${command(page)}\`
-
-## Good to know
+${page.guide ? `## ${page.guide.title}\n\n${page.guide.steps.map((step, i) => `${i + 1}. ${step}`).join("\n")}\n\n` : ""}## Good to know
 
 ${page.facts.map(([title, text]) => `- ${title}: ${text}`).join("\n")}
 

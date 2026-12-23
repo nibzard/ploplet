@@ -43,8 +43,8 @@ export const wordmark = (brand: Brand) =>
 const copyIcon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg>`;
 
 /** A code block with a copy button. Wraps long commands. */
-export const code = (text: string, label: string, copy = "Copy prompt") =>
-  `<div class="code"><p class="code-label">${escape(label)}</p><pre>${escape(text)}</pre><button class="pill primary" data-copy="${escape(text)}" aria-live="polite">${copyIcon}<span>${escape(copy)}</span></button></div>`;
+export const code = (text: string, label: string) =>
+  `<div class="code"><p class="code-label">${escape(label)}</p><pre>${escape(text)}</pre><button class="pill primary" data-copy="${escape(text)}" aria-live="polite">${copyIcon}<span>Copy prompt</span></button></div>`;
 
 const themeIcon = `<svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.75a6.25 6.25 0 0 1 0 12.5z" fill="currentColor"/></svg>`;
 

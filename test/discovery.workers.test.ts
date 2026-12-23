@@ -153,7 +153,15 @@ test("each use case page has its own title, prompt, questions and Markdown", asy
     expect(html).toContain(
       `data-copy="Publish ${landing.what} with Ploplet. Read ${root}/SKILL.md`,
     );
-    expect(html).toContain(`npx -y ploplet@${cli.version} ${landing.file}`);
+    // Each page is about a file that an agent made and an agent shares. It
+    // does not offer the command to a person, and it is not web hosting.
+    const words = JSON.stringify(landing);
+    for (const text of [landing.title, landing.h1])
+      expect(text, path).toMatch(/agent|Claude/);
+    expect(landing.description, path).toMatch(/agent/);
+    expect(JSON.stringify(landing.faq), path).toMatch(/agent/);
+    expect(html).not.toContain("npx ");
+    expect(words, path).not.toMatch(/hosting|run the command yourself/i);
     const [, data] = html.match(
       /<script type="application\/ld\+json">([^<]+)<\/script>/,
     )!;
@@ -488,6 +496,9 @@ test("agents can search the public documents with one request", async () => {
   );
   expect(await top("self-host open source")).toContain("open source");
   expect(await find("publishing a folder")).toContain(root + "/SKILL.md");
+  expect(await top("edit a Claude artifact in Codex")).toBe(
+    "Share a Claude artifact and edit it in Codex",
+  );
   // The prices agree with the home page.
   const html = await (await get("/", { Accept: "text/html" })).text();
   const prices = (await find("pricing")).match(/\$\d+/g)!;

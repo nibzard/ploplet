@@ -6,7 +6,7 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 
 ### Added
 
-- Four pages explain one use case each: `/html-to-link`, `/pdf-to-link`, `/share-claude-artifact` and `/agent-sites`. Each has a Markdown copy at the same address with `.md`. The sitemap, `robots.txt`, `/llms.txt` and the document search include them.
+- Seven pages explain how an agent shares one kind of file: `/html-to-link`, `/open-html-on-phone`, `/pdf-to-link`, `/markdown-viewer`, `/csv-viewer`, `/share-claude-artifact` and `/agent-sites`. Each has a Markdown copy at the same address with `.md`. The sitemap, `robots.txt`, `/llms.txt` and the document search include them.
 - The footer of each page links to the use cases, the parts of the home page, the agent documents and the source code.
 - `/llms.txt` ends with a list of links to the documents.
 - `GET /.well-known/search?q={query}` searches the agent instructions, the HTTP guide, the questions and the prices, and returns Markdown. It never returns a Plop. The site pages and the Markdown documents name the endpoint for agents.

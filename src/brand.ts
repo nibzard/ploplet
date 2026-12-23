@@ -16,9 +16,12 @@ export const brand: Brand = {
     {
       title: "Use cases",
       items: [
-        ["HTML to link", "/html-to-link"],
-        ["PDF to link", "/pdf-to-link"],
         ["Share a Claude artifact", "/share-claude-artifact"],
+        ["HTML to link", "/html-to-link"],
+        ["HTML on your phone", "/open-html-on-phone"],
+        ["PDF to link", "/pdf-to-link"],
+        ["Markdown viewer", "/markdown-viewer"],
+        ["CSV viewer", "/csv-viewer"],
         ["Agent sites", "/agent-sites"],
       ],
     },

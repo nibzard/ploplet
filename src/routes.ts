@@ -868,12 +868,14 @@ const siteSections = (origin: string, skill: string): Section[] => [
   ...sections(`${origin}/SKILL.md`, skill),
   ...sections(`${origin}/http.md`, httpText(origin)),
   ...faq.map(([title, text]) => ({ title, url: `${origin}/`, text })),
-  ...Object.entries(landings).flatMap(([path, landing]) =>
-    sections(
-      origin + path,
-      landingText(landing, promptText(origin, landing.what)),
-    ),
-  ),
+  // One section for each page. More would hide the agent instructions.
+  ...Object.entries(landings).map(([path, landing]) => ({
+    title: landing.title,
+    url: origin + path,
+    text: landingText(landing, promptText(origin, landing.what))
+      .replace(/^# .+\n/, "")
+      .trim(),
+  })),
   {
     title: "Pricing",
     url: `${origin}/#pricing`,
