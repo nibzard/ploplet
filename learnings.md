@@ -480,3 +480,19 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
   refuses a `module` worker here. The sandbox and the policy can stay.
 - The tests read only the page source, so check a worker in a browser.
 - Open questions: PDFs with heavy pages, Firefox and Safari.
+
+## 2026-12-23 Usage metrics
+
+- Expired Plops leave no history, so the Worker records events in Workers
+  Analytics Engine. It needs no D1 table and keeps data for three months.
+- `wrangler auth token --json` gives a token that can read the Analytics
+  Engine SQL API, so `npm run stats` needs no other API token.
+- Count a view only with `Sec-Fetch-Dest: document`. Link previews and
+  agents do not send it.
+- The publisher code keeps the same key, by the choice of the owner, so
+  retention works across the three months. Views hold no reader code.
+- Sources, read on 2026-12-23:
+  [limits](https://developers.cloudflare.com/analytics/analytics-engine/limits/),
+  [SQL API](https://developers.cloudflare.com/analytics/analytics-engine/sql-api/).
+- Open question: the site has no privacy policy page, only an answer in the
+  questions on the home page.

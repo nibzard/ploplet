@@ -68,6 +68,11 @@ database_name = "ploplet"
 database_id = "f8e9baa7-c468-44c6-b906-15103b687d7a"
 migrations_dir = "migrations"
 
+# Usage events for `npm run stats`. Local development records none.
+[[env.production.analytics_engine_datasets]]
+binding = "METRICS"
+dataset = "ploplet_events"
+
 [[env.production.r2_buckets]]
 binding = "FILES"
 bucket_name = "ploplet-files"

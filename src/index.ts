@@ -19,6 +19,8 @@ export interface Env {
   RESEND_FROM?: string;
   /** Chrome origin trial token, so visitors get WebMCP without a flag. */
   WEBMCP_TOKEN?: string;
+  /** Usage events. Without the binding, the Worker records nothing. */
+  METRICS?: AnalyticsEngineDataset;
 }
 export class LiveRoom extends DurableObject<Env> {
   async fetch(request: Request) {

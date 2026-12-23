@@ -10,6 +10,7 @@ import {
 } from "./handlers/publish";
 import cli from "../cli/package.json";
 import { asset, view } from "./handlers/view";
+import { track, type Event } from "./metrics";
 import { waitlist, confirm, confirmPage } from "./handlers/waitlist";
 import { code, escape, page, webTools } from "./core/ui";
 import { linkSeal, markFile } from "./core/seal";
@@ -215,11 +216,12 @@ export async function route(req: Request, env: Env): Promise<Response> {
     }
     if (!data || typeof data !== "object" || Array.isArray(data))
       return error(400, "body", "Supply a JSON object.");
+    const done = (event: Event, id: string) => track(env, req, event, id);
     const run = (args: Record<string, unknown>) =>
-      publish(env, req.headers.get("CF-Connecting-IP") ?? "local", args);
+      publish(env, req.headers.get("CF-Connecting-IP") ?? "local", args, done);
     if (path === "/v1/publish") return run(data);
-    if (path === "/v1/extend") return extend(env, data);
-    if (path === "/v1/delete") return remove(env, data);
+    if (path === "/v1/extend") return extend(env, data, done);
+    if (path === "/v1/delete") return remove(env, data, done);
     if (path === "/v1/waitlist")
       return waitlist(env, req.headers.get("CF-Connecting-IP") ?? "local", data);
     if (path === "/v1/waitlist/confirm")
@@ -243,14 +245,14 @@ export async function route(req: Request, env: Env): Promise<Response> {
         name: "ploplet_extend",
         description: `Move the expiry of a Plop to ${limits.hours} hours from now. Needs the id and the write_token of the first publish. A Plop expires at most ${limits.max_days} days after its first publish.`,
         inputSchema: credentials,
-        run: (args) => extend(env, args),
+        run: (args) => extend(env, args, done),
       },
       {
         name: "ploplet_delete",
         description:
           "Delete a Plop now: every version and every file. Needs the id and the write_token of the first publish. The link stops working at once.",
         inputSchema: credentials,
-        run: (args) => remove(env, args),
+        run: (args) => remove(env, args, done),
       },
       {
         name: "ploplet_status",
@@ -595,7 +597,12 @@ export async function route(req: Request, env: Env): Promise<Response> {
     headers.set("Expires-At", String(row.expires));
     return env.ROOM.getByName(row.id).fetch(new Request(req, { headers }));
   }
-  return view(env, row, match[2] ?? (markdown ? "md" : ""));
+  const format = match[2] ?? (markdown ? "md" : "");
+  // Only a browser that opens the page sends this value. Link previews,
+  // agents and the check of the command line do not count as views.
+  if (!format && req.headers.get("Sec-Fetch-Dest") === "document")
+    await track(env, req, "view", row.id);
+  return view(env, row, format);
 }
 
 // X and other apps make a link preview when a person shares a Plop. AI
@@ -1154,6 +1161,10 @@ const faq: [string, string][] = [
   [
     "Who can see my files?",
     "Anyone who has the full link. Ploplet lists no Plops, and search engines do not index them. Do not publish secrets.",
+  ],
+  [
+    "What does Ploplet record about me?",
+    "To count use, Ploplet records each publish, update, extension, deletion and browser view. An event has the time, a code for the Plop and, except for a view, the way it was sent and a code made from the network address of the publisher. The codes let us count people who come back. Events never hold the address, the link, the title or the files, and they go away after three months. Views record nothing about the reader.",
   ],
   [
     "Can I change a Plop after I share it?",

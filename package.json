@@ -29,7 +29,8 @@
     "release:check": "v=$(node -p 'require(\"./cli/package.json\").version') && npm view ploplet@$v version | grep -qx \"$v\" || (echo \"Publish ploplet@$v to npm first. /SKILL.md tells agents to run that version.\" >&2 && exit 1)",
     "migrate:prod": "wrangler d1 migrations apply DB --env production --remote",
     "takedown": "node cli/admin.mjs takedown",
-    "keep": "node cli/admin.mjs keep"
+    "keep": "node cli/admin.mjs keep",
+    "stats": "node cli/stats.mjs"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.2",

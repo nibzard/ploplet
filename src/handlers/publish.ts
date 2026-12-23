@@ -1,8 +1,12 @@
 import { newSlug } from "../core/links";
 import type { Env } from "../index";
+import type { Event } from "../metrics";
 import { error, missing, title, limits } from "../core/ax";
 import { hash, hmac, matches, network } from "../core/auth";
 import { program, snapshot } from "../core/r2";
+
+/** Called once for each change that a request made. */
+type Done = (event: Event, id: string) => Promise<void>;
 
 export type Version = {
   id: string;
@@ -65,6 +69,7 @@ export async function publish(
   env: Env,
   ip: string,
   input: Record<string, unknown>,
+  done: Done,
 ) {
   const { files, id, write_token, expected_version } = input;
   // A key that the server makes goes back in a pending answer, because the
@@ -293,6 +298,8 @@ export async function publish(
       return missing();
   }
   if (current && !old) await env.ROOM.getByName(resource).notify(version);
+  // A repeated request changes nothing, so it does not count.
+  if (!old) await done(current ? "update" : "create", resource);
   const url = env.APP_ORIGIN + "/" + slug;
   // An update repeats no token. The note says where the token is, so a
   // client does not look for a new one in this response.
@@ -325,7 +332,11 @@ export async function publish(
  * token is the only key. No Plop lives longer than `max_days` after its
  * first publish.
  */
-export async function extend(env: Env, input: Record<string, unknown>) {
+export async function extend(
+  env: Env,
+  input: Record<string, unknown>,
+  done: Done,
+) {
   const current = await owned(env, input);
   if (!current) return missing();
   const now = Date.now();
@@ -356,6 +367,7 @@ export async function extend(env: Env, input: Record<string, unknown>) {
   if (!changed)
     return error(409, "concurrent", "Concurrent change.", "Try again.");
   await env.ROOM.getByName(current.id).extend(expires);
+  await done("extend", current.id);
   return Response.json(
     {
       status: "ready",
@@ -373,7 +385,11 @@ export async function extend(env: Env, input: Record<string, unknown>) {
  * Deletes a Plop now: every version, every stored file and every pending
  * upload. The write token is the only key.
  */
-export async function remove(env: Env, input: Record<string, unknown>) {
+export async function remove(
+  env: Env,
+  input: Record<string, unknown>,
+  done: Done,
+) {
   const current = await owned(env, input);
   if (!current) return missing();
   // Hide first. If a later step fails, the Plop stays hidden and the
@@ -386,6 +402,7 @@ export async function remove(env: Env, input: Record<string, unknown>) {
   if (!hidden) return missing();
   await env.ROOM.getByName(current.id).close();
   await purge(env, current.id, Date.now());
+  await done("delete", current.id);
   return Response.json(
     {
       status: "deleted",

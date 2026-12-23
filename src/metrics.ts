@@ -1,0 +1,37 @@
+// ABOUTME: Records usage events in Workers Analytics Engine, which keeps
+// ABOUTME: them for three months. `npm run stats` reads them.
+import { hmac, network } from "./core/auth";
+import type { Env } from "./index";
+
+export type Event = "create" | "update" | "extend" | "delete" | "view";
+
+/**
+ * Records one event. An event holds no address, link, title or file name.
+ * A publisher and a Plop are keyed hashes. A view has no reader, and its
+ * `publisher` is empty. A failure here never fails the request.
+ */
+export async function track(env: Env, req: Request, event: Event, id: string) {
+  if (!env.METRICS) return;
+  try {
+    const key = async (value: string) =>
+      (await hmac(env.PLOPLET_SECRET, "metrics:" + value)).slice(0, 32);
+    const plop = await key("plop:" + id);
+    const ip = req.headers.get("CF-Connecting-IP") ?? "local";
+    const publisher =
+      event === "view" ? "" : await key("publisher:" + network(ip));
+    env.METRICS.writeDataPoint({
+      indexes: [publisher || plop],
+      blobs: [event, publisher, plop, event === "view" ? "" : channel(req)],
+    });
+  } catch (err) {
+    console.error("Metrics failed:", err);
+  }
+}
+
+/** The command line sends the default `node` agent of Node.js. */
+function channel(req: Request) {
+  if (new URL(req.url).pathname === "/mcp") return "mcp";
+  return /^(?:node$|ploplet\/)/.test(req.headers.get("User-Agent") ?? "")
+    ? "cli"
+    : "http";
+}

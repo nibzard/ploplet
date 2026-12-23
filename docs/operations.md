@@ -50,6 +50,22 @@ The release workflow uses npm trusted publishing, so the repository holds no npm
 
 Before a release that changes the skill or the prompt, run the [agent evaluation](../notes/release-evaluation-agent-publish.md).
 
+## Read the metrics
+
+Run `npm run stats`. It uses your Wrangler login and prints:
+
+- Active publishers: daily (DAU), 7 days (WAU) and 30 days (MAU).
+- New Plops, updates and views, each with the previous period.
+- The new Plops that somebody opened in a browser.
+- Weekly retention, the publish channels and the waitlist by plan.
+
+The Worker writes the events to the Analytics Engine dataset `ploplet_events` ([src/metrics.ts](../src/metrics.ts)). Cloudflare keeps them for three months. Know the limits of the numbers:
+
+- Ploplet has no accounts. A publisher is one network address, so an office counts once and a cloud agent can count many times.
+- Your own publishes count too.
+- The `cli` channel includes other Node.js clients, because they send the same `User-Agent`.
+- A new `PLOPLET_SECRET` changes every code, so all publishers look new.
+
 ## Handle abuse
 
 Mail to `abuse@ploplet.xyz` and `hi@ploplet.xyz` goes to the account owner through Cloudflare Email Routing. The Worker sends email from `hi@ploplet.xyz`, so replies arrive there.
