@@ -101,14 +101,30 @@ test("the home page answers common questions as text and as FAQPage data", async
   expect(html).toContain("$59");
   expect(html).toContain("$2 <span>once</span>");
   expect(html).toContain("as long as the Ploplet service remains in operation");
+  expect(html).toContain(`<link rel="canonical" href="${root}/">`);
+  expect(html).toContain(`<meta property="og:url" content="${root}/">`);
   const [, data] = html.match(
     /<script type="application\/ld\+json">([^<]+)<\/script>/,
   )!;
-  const faq = JSON.parse(data);
-  expect(faq["@type"]).toBe("FAQPage");
+  const ld = JSON.parse(data);
+  const graph: Array<Record<string, unknown>> = ld["@graph"];
+  expect(graph.map((node) => node["@type"])).toEqual([
+    "Organization",
+    "WebSite",
+    "WebApplication",
+    "FAQPage",
+  ]);
+  const app = graph[2];
+  expect(app).toMatchObject({
+    name: "Ploplet",
+    url: `${root}/`,
+    softwareVersion: cli.version,
+    applicationCategory: "DeveloperApplication",
+  });
+  const faq = graph[3] as { mainEntity: { name: string }[] };
   // The data holds the same questions as the visible text.
   expect(
-    faq.mainEntity.map((q: { name: string }) =>
+    faq.mainEntity.map((q) =>
       q.name.replaceAll("'", "&#39;").replaceAll('"', "&quot;"),
     ),
   ).toEqual(questions);
@@ -119,13 +135,17 @@ test("robots.txt keeps Plops out of search and opens them to previews and agents
   const res = await get("/robots.txt");
   expect(res.status).toBe(200);
   expect(res.headers.get("Content-Type")).toContain("text/plain");
-  // Each "User-agent" line starts a group.
+  // Each "User-agent" line starts a group; Sitemap is a top-level directive.
   const groups: [string, string[]][] = [];
+  const sitemaps: string[] = [];
   for (const line of (await res.text()).trim().split("\n")) {
     if (line.startsWith("User-agent: "))
       groups.push([line.slice("User-agent: ".length), []]);
+    else if (line.startsWith("Sitemap: "))
+      sitemaps.push(line.slice("Sitemap: ".length));
     else if (line) groups.at(-1)![1].push(line);
   }
+  expect(sitemaps).toEqual([`${root}/sitemap.xml`]);
   // A crawler that finds no group with its name reads the last group. It
   // gets the home page, the documents, the images, the API and the package.
   const general = groups.pop()!;
@@ -139,6 +159,7 @@ test("robots.txt keeps Plops out of search and opens them to previews and agents
     "/llms.txt",
     "/agents.txt",
     "/openapi.json",
+    "/sitemap.xml",
     "/.well-known/",
     "/og.png",
     "/assets/",
@@ -149,6 +170,13 @@ test("robots.txt keeps Plops out of search and opens them to previews and agents
     "/health$",
   ])
     expect(general[1]).toContain(`Allow: ${path}`);
+  const sitemapRes = await get("/sitemap.xml");
+  expect(sitemapRes.status).toBe(200);
+  expect(sitemapRes.headers.get("Content-Type")).toContain("application/xml");
+  const xml = await sitemapRes.text();
+  expect(xml).toContain('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"');
+  for (const loc of [`${root}/`, `${root}/SKILL.md`, `${root}/http.md`])
+    expect(xml).toContain(`<url><loc>${loc}</loc></url>`);
   // No rule of that group allows a path that a viewer link starts with, or
   // matches a viewer link via a root/wildcard pattern.
   const link = /^\/[a-z]{3,6}(?:-[a-z]{3,6}){3}(?:$|\.)/;

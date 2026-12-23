@@ -272,7 +272,8 @@ export async function route(req: Request, env: Env): Promise<Response> {
     return page(brand, {
       nav: `<a href="#pricing">Pricing</a><a href="/SKILL.md">Agent instructions <span aria-hidden="true">↗</span></a>`,
       socialImage: `${env.APP_ORIGIN}/og.png`,
-      body: home(promptText(env.APP_ORIGIN)),
+      canonical: `${env.APP_ORIGIN}/`,
+      body: home(promptText(env.APP_ORIGIN), env.APP_ORIGIN),
       style: homeStyle,
       script: homeScript,
       headers: {
@@ -376,8 +377,12 @@ export async function route(req: Request, env: Env): Promise<Response> {
   // Search engines do not read Plops. Link previews and AI agents do.
   // The rules and their reasons are in `robots`.
   if (path === "/robots.txt")
-    return new Response(robots, {
+    return new Response(robots(env.APP_ORIGIN), {
       headers: { "Content-Type": "text/plain;charset=utf-8" },
+    });
+  if (path === "/sitemap.xml")
+    return new Response(sitemap(env.APP_ORIGIN), {
+      headers: { "Content-Type": "application/xml;charset=utf-8" },
     });
   if (path === "/openapi.json")
     return Response.json({
@@ -546,31 +551,44 @@ const agents = [
 // simple parser can use the first group that matches. Do not write
 // `Allow: /?` for the home page with a query. The parser of Python reads
 // it as `Allow: /`, and that opens every Plop.
-const robots = [
-  ...[...previews, ...agents].flatMap((crawler) => [
-    `User-agent: ${crawler}`,
-    "Allow: /",
+const robots = (origin: string) =>
+  [
+    ...[...previews, ...agents].flatMap((crawler) => [
+      `User-agent: ${crawler}`,
+      "Allow: /",
+      "",
+    ]),
+    "User-agent: *",
+    "Allow: /$",
+    "Allow: /?*",
+    "Allow: /SKILL.md",
+    "Allow: /http.md",
+    "Allow: /llms.txt",
+    "Allow: /agents.txt",
+    "Allow: /openapi.json",
+    "Allow: /sitemap.xml",
+    "Allow: /.well-known/",
+    "Allow: /og.png",
+    "Allow: /assets/",
+    "Allow: /mark.svg",
+    "Allow: /v1/",
+    "Allow: /ploplet",
+    "Allow: /mcp$",
+    "Allow: /health$",
+    "Disallow: /",
     "",
-  ]),
-  "User-agent: *",
-  "Allow: /$",
-  "Allow: /?*",
-  "Allow: /SKILL.md",
-  "Allow: /http.md",
-  "Allow: /llms.txt",
-  "Allow: /agents.txt",
-  "Allow: /openapi.json",
-  "Allow: /.well-known/",
-  "Allow: /og.png",
-  "Allow: /assets/",
-  "Allow: /mark.svg",
-  "Allow: /v1/",
-  "Allow: /ploplet",
-  "Allow: /mcp$",
-  "Allow: /health$",
-  "Disallow: /",
-  "",
-].join("\n");
+    `Sitemap: ${origin}/sitemap.xml`,
+    "",
+  ].join("\n");
+
+const sitemap = (origin: string) =>
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[
+    `${origin}/`,
+    `${origin}/SKILL.md`,
+    `${origin}/http.md`,
+  ]
+    .map((loc) => `  <url><loc>${escape(loc)}</loc></url>`)
+    .join("\n")}\n</urlset>\n`;
 
 // The prompt starts with the goal of the user, not with "Read <url>". A
 // prompt that starts with "Read <url> and do what it says" has the shape of
@@ -684,7 +702,7 @@ const steps = [
   ],
 ];
 
-const home = (prompt: string) => `
+const home = (prompt: string, origin: string) => `
 <section class="wrap hero">
   <div class="hero-copy">
     <h1>Share a file from your agent with a single link.</h1>
@@ -794,12 +812,79 @@ const home = (prompt: string) => `
     .join("")}</div>
   <script type="application/ld+json">${JSON.stringify({
     "@context": "https://schema.org",
-    "@type": "FAQPage",
-    mainEntity: faq.map(([name, text]) => ({
-      "@type": "Question",
-      name,
-      acceptedAnswer: { "@type": "Answer", text },
-    })),
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": `${origin}/#org`,
+        name: "Ploplet",
+        url: `${origin}/`,
+        logo: `${origin}/mark.svg`,
+        email: "hi@ploplet.xyz",
+        sameAs: [
+          "https://github.com/nibzard/ploplet",
+          "https://www.npmjs.com/package/ploplet",
+        ],
+      },
+      {
+        "@type": "WebSite",
+        "@id": `${origin}/#website`,
+        name: "Ploplet",
+        url: `${origin}/`,
+        publisher: { "@id": `${origin}/#org` },
+      },
+      {
+        "@type": "WebApplication",
+        "@id": `${origin}/#app`,
+        name: "Ploplet",
+        url: `${origin}/`,
+        applicationCategory: "DeveloperApplication",
+        operatingSystem: "Any",
+        softwareVersion: cli.version,
+        license: "https://github.com/nibzard/ploplet/blob/main/LICENSE",
+        description:
+          "Share a file or folder from any AI bot or agent with a single unlisted link.",
+        image: `${origin}/og.png`,
+        publisher: { "@id": `${origin}/#org` },
+        featureList: [
+          "Unlisted live links for AI bots and agents with no account",
+          "Sandboxed previews for HTML, Markdown, JSON, CSV, images, PDF, and video",
+          "Publish via CLI (npx), HTTP API, or Model Context Protocol (MCP)",
+          "Live reload on updates and Remix with any agent",
+        ],
+        offers: [
+          {
+            "@type": "Offer",
+            name: "Free",
+            price: "0",
+            priceCurrency: "USD",
+            availability: "https://schema.org/InStock",
+          },
+          {
+            "@type": "Offer",
+            name: "Pro",
+            price: "59",
+            priceCurrency: "USD",
+            availability: "https://schema.org/PreOrder",
+          },
+          {
+            "@type": "Offer",
+            name: "Single Keep",
+            price: "2",
+            priceCurrency: "USD",
+            availability: "https://schema.org/PreOrder",
+          },
+        ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${origin}/#faq`,
+        mainEntity: faq.map(([name, text]) => ({
+          "@type": "Question",
+          name,
+          acceptedAnswer: { "@type": "Answer", text },
+        })),
+      },
+    ],
   }).replaceAll("<", "\\u003c")}</script>
 </section>`;
 

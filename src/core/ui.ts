@@ -178,6 +178,7 @@ export type PageOptions = {
   status?: number;
   socialTitle?: string;
   socialImage?: string;
+  canonical?: string;
   standaloneStyle?: string;
   /** The page as Markdown. The skill is the default, because the home page
    * returns the skill to a request for Markdown. */
@@ -227,6 +228,7 @@ export function page(brand: Brand, options: PageOptions) {
 <meta property="og:title" content="${escape(options.socialTitle ?? title ?? "Ploplet · One file. One live link.")}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Ploplet">
 <meta name="description" content="${description}"><meta property="og:description" content="${description}">
+${options.canonical ? `<link rel="canonical" href="${escape(options.canonical)}"><meta property="og:url" content="${escape(options.canonical)}">` : ""}
 ${options.socialImage ? `<meta property="og:image" content="${escape(options.socialImage)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${escape(options.socialImage)}">` : `<meta name="twitter:card" content="summary">`}
 <meta name="theme-color" content="#0E0D0C">
 <script nonce="${nonce}">${themeScript}</script><link rel="icon" href="/mark.svg" type="image/svg+xml">
