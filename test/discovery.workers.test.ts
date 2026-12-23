@@ -524,6 +524,34 @@ test("the skill digest, the tool description and OpenAPI agree with the skill", 
   expect(homeRes.headers.get("Link")).toContain(
     '</.well-known/api-catalog>; rel="api-catalog"',
   );
+  expect(homeRes.headers.get("Link")).toContain(
+    '</.well-known/ai-catalog.json>; rel="ai-catalog"',
+  );
+  const ardRes = await get("/.well-known/ai-catalog.json");
+  expect(ardRes.status).toBe(200);
+  expect(ardRes.headers.get("Content-Type")).toContain(
+    "application/ai-catalog+json",
+  );
+  expect(ardRes.headers.get("Access-Control-Allow-Origin")).toBe("*");
+  expect(await ardRes.json()).toMatchObject({
+    specVersion: "0.9",
+    host: { displayName: "Ploplet" },
+    entries: [
+      {
+        type: "application/mcp-server-card+json",
+        url: root + "/.well-known/mcp/server-card.json",
+      },
+      { type: "text/markdown", url: root + "/SKILL.md" },
+      { type: "application/openapi+json", url: root + "/openapi.json" },
+    ],
+  });
+  const authRes = await get("/auth.md");
+  expect(authRes.status).toBe(200);
+  expect(authRes.headers.get("Content-Type")).toContain("text/markdown");
+  const authMd = await authRes.text();
+  expect(authMd).toContain("# Ploplet auth.md");
+  expect(authMd).toContain("anonymous");
+  expect(authMd).toContain("write_token");
   const catalogRes = await get("/.well-known/api-catalog");
   expect(catalogRes.status).toBe(200);
   expect(catalogRes.headers.get("Content-Type")).toContain(

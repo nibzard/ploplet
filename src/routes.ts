@@ -286,7 +286,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
       style: homeStyle,
       script: homeScript,
       headers: {
-        Link: '</.well-known/api-catalog>; rel="api-catalog", </openapi.json>; rel="service-desc", </SKILL.md>; rel="service-doc"',
+        Link: '</.well-known/api-catalog>; rel="api-catalog", </.well-known/ai-catalog.json>; rel="ai-catalog", </openapi.json>; rel="service-desc", </SKILL.md>; rel="service-doc"',
       },
     });
   // /SKILL.md stays without the search entries. The Agent Skills format
@@ -306,6 +306,10 @@ export async function route(req: Request, env: Env): Promise<Response> {
     });
   if (path === "/http.md")
     return new Response(withSearch(env.APP_ORIGIN, httpText(env.APP_ORIGIN)), {
+      headers: { "Content-Type": "text/markdown;charset=utf-8" },
+    });
+  if (path === "/auth.md")
+    return new Response(authText(env.APP_ORIGIN), {
       headers: { "Content-Type": "text/markdown;charset=utf-8" },
     });
   if (path === "/waitlist")
@@ -370,6 +374,57 @@ export async function route(req: Request, env: Env): Promise<Response> {
         },
       },
     );
+  if (path === "/.well-known/ai-catalog.json") {
+    const fqdn = new URL(origin).hostname;
+    return new Response(
+      JSON.stringify({
+        specVersion: "0.9",
+        host: {
+          displayName: "Ploplet",
+          identifier: `did:web:${fqdn}`,
+        },
+        entries: [
+          {
+            identifier: `urn:air:${fqdn}:publish:mcp`,
+            displayName: "Ploplet MCP Server",
+            type: "application/mcp-server-card+json",
+            url: origin + "/.well-known/mcp/server-card.json",
+            representativeQueries: [
+              "publish a report or folder to an unlisted live link",
+              "share HTML, Markdown, JSON, CSV, or PDF files from an agent",
+              "update, extend, or delete a published Plop",
+            ],
+          },
+          {
+            identifier: `urn:air:${fqdn}:publish:skill`,
+            displayName: "Ploplet Publishing Skill",
+            type: "text/markdown",
+            url: origin + "/SKILL.md",
+            representativeQueries: [
+              "publish files with npx ploplet",
+              "share an artifact from Claude, ChatGPT, Codex, or any AI agent",
+            ],
+          },
+          {
+            identifier: `urn:air:${fqdn}:publish:api`,
+            displayName: "Ploplet HTTP API",
+            type: "application/openapi+json",
+            url: origin + "/openapi.json",
+            representativeQueries: [
+              "publish files over HTTP without Node.js",
+              "upload files and verify stored SHA-256 digests",
+            ],
+          },
+        ],
+      }),
+      {
+        headers: {
+          "Content-Type": "application/ai-catalog+json;charset=utf-8",
+          "Access-Control-Allow-Origin": "*",
+        },
+      },
+    );
+  }
   if (path === "/.well-known/mcp/server-card.json")
     return Response.json({
       $schema:
@@ -601,6 +656,7 @@ const robots = (origin: string) =>
     "Allow: /?*",
     "Allow: /SKILL.md",
     "Allow: /http.md",
+    "Allow: /auth.md",
     "Allow: /llms.txt",
     "Allow: /agents.txt",
     "Allow: /openapi.json",
@@ -634,6 +690,28 @@ const sitemap = (origin: string) =>
 // does not ask for a check.
 const promptText = (origin: string) =>
   `Publish what you just made with Ploplet. Read ${origin}/SKILL.md, upload the files, and send me the link.`;
+
+const authText = (origin: string) => `# Ploplet auth.md
+
+Authentication and credential guide for AI bots and agents using Ploplet.
+
+## Supported method
+
+- **anonymous**: Ploplet requires no account registration, no OAuth flow, and no API key to publish.
+
+## Provisioning and credentials
+
+- First publish: send \`POST ${origin}/v1/publish\` (or run \`npx -y ${pinned} <path>\` or call the \`ploplet_publish\` MCP tool at \`POST ${origin}/mcp\`).
+- The first ready response returns \`id\` and a per-Plop \`write_token\` once.
+- Store \`write_token\` in private storage (never print it in chat, logs, or published files).
+- Reuse \`id\` and \`write_token\` for later updates (\`POST ${origin}/v1/publish\`), extensions (\`POST ${origin}/v1/extend\`), status checks (\`ploplet_status\`), and deletion (\`POST ${origin}/v1/delete\`).
+
+## Documentation
+
+- CLI skill: ${origin}/SKILL.md
+- HTTP guide: ${origin}/http.md
+- MCP server card: ${origin}/.well-known/mcp/server-card.json
+`;
 
 // One short skill for every discovery surface: GET / (Accept: text/markdown),
 // /SKILL.md, /agents.txt, /llms.txt and /.well-known/agent-skills/index.json.
