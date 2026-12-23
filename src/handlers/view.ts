@@ -38,7 +38,15 @@ export async function view(env: Env, row: Version, format: string) {
       src,
       expires_at: new Date(expires).toISOString(),
       truncated: !type && asset.size > 16384,
-      files: assets,
+      // An agent downloads each file from its address, so it builds none.
+      files: assets.map((a) => ({
+        ...a,
+        url:
+          fileURL(
+            env.PREVIEW_ORIGIN + "/v/" + row.slug + "/" + version + "/",
+            a.path,
+          ) + "?download=1",
+      })),
     };
     const headers = {
       "Cache-Control": "no-store",

@@ -805,7 +805,12 @@ test("the flows in the HTTP guide work as the guide describes them", async () =>
   expect(ready.status).toBe("ready");
   const listed = await (await SELF.fetch(ready.verify_url)).json();
   expect(listed.files).toEqual([
-    { path: "index.html", digest: await sha256(big), size: big.length },
+    {
+      path: "index.html",
+      digest: await sha256(big),
+      size: big.length,
+      url: listed.src + "?download=1",
+    },
   ]);
   // The guide: `truncated` refers to the preview text, not to the stored files.
   expect(listed.truncated).toBe(true);

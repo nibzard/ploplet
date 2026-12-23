@@ -321,15 +321,15 @@ export const landings: Record<string, Landing> = {
       title: "Start in Claude, finish in Codex",
       steps: [
         "Open the link that Claude gave you.",
-        "Select Remix with agent. This copies a prompt with the address of the source file.",
-        "Paste the prompt into Codex, Cursor, Gemini CLI or another agent. It downloads the file and edits it with you.",
+        "Select Remix with agent. This copies a prompt that names every file of the artifact.",
+        "Paste the prompt into Codex, Cursor, Gemini CLI or another agent. It downloads the files and edits them with you.",
         "The agent publishes the result and sends you a new link. The first link does not change.",
       ],
     },
     facts: [
       [
-        "The source file",
-        "The other agent gets the source of the file that is open. Remix one file at a time if the artifact has more.",
+        "Every source file",
+        "The other agent gets the whole artifact: the page, its images, styles and scripts. It checks that each file is complete.",
       ],
       [
         "Keep one link",

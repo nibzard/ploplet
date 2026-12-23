@@ -843,7 +843,7 @@ The default title is the entry file name, so send a short \`title\`. Send \`entr
 
 ## 2. Check the upload, then share
 
-GET \`verify_url\` from the \`ready\` response, or the link with \`.json\` added. Its \`files\` list has each stored file as \`path\`, \`digest\` and \`size\`. \`digest\` is the SHA-256 hex digest. Compare each entry with your local file. Then share \`url\` exactly as returned, and tell the user when it expires.
+GET \`verify_url\` from the \`ready\` response, or the link with \`.json\` added. Its \`files\` list has each stored file as \`path\`, \`digest\`, \`size\` and a download \`url\`. \`digest\` is the SHA-256 hex digest. Compare each entry with your local file. Then share \`url\` exactly as returned, and tell the user when it expires.
 
 - \`pending\` is not a success.
 - \`url\` opens a viewer page, not the file. Do not compare it with your file.
