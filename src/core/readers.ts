@@ -38,7 +38,13 @@ export function jsonTree(source: string) {
   }
 }
 
-export function csvTable(text: string) {
+/** A larger or uneven table returns null, and shows as plain text. */
+export function csvTable(text: string, max = 5000) {
+  // Some programs write semicolons or tabs. The first line decides.
+  const first = text.slice(0, 10000).split(/\r?\n/, 1)[0];
+  const comma = [",", ";", "\t"].reduce((best, sign) =>
+    first.split(sign).length > first.split(best).length ? sign : best,
+  );
   const rows: string[][] = [];
   let row: string[] = [],
     value = "",
@@ -51,8 +57,8 @@ export function csvTable(text: string) {
       value += '"';
       i++;
     } else if (c === '"') quoted = !quoted;
-    else if (!quoted && (c === "," || c === "\n")) {
-      if (++cells > 5000) return null;
+    else if (!quoted && (c === comma || c === "\n")) {
+      if (++cells > max) return null;
       row.push(value);
       value = "";
       if (c === "\n") {

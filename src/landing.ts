@@ -2,6 +2,7 @@
 // ABOUTME: Holds their text, and the hero and question blocks of the home page.
 import { gallery } from "./examples";
 import { limits } from "./core/ax";
+import { brand } from "./brand";
 import { linkSeal } from "./core/seal";
 import { code, escape } from "./core/ui";
 
@@ -20,6 +21,8 @@ type Landing = {
   guide?: { title: string; steps: string[] };
   facts: [title: string, text: string][];
   examples?: boolean;
+  /** The page opens a file of this kind in the browser. */
+  drop?: string;
   faq: Faq;
 };
 
@@ -38,6 +41,8 @@ const sameLink: [string, string] = [
 // Each page is about a file that an agent made and an agent shares. Do not
 // tell a reader to upload a file or to run the command: the command works
 // without an agent, but each such upload costs money and is not the purpose.
+// The two viewers are the exception. They open a file in the browser at no
+// cost, and offer a link only for a small .md or .csv file.
 export const landings: Record<string, Landing> = {
   "/html-to-link": {
     title: "HTML to link: share the HTML your agent made",
@@ -152,22 +157,23 @@ export const landings: Record<string, Landing> = {
     ],
   },
   "/markdown-viewer": {
-    title: "Markdown viewer for the files your agent makes",
+    title: "Markdown viewer: open your agent’s .md files",
     description:
-      "Your AI agent writes .md files. Ask it for a link and read the Markdown as a clean page, on any device. Works with Claude Code, Codex and more.",
-    h1: "Read your agent’s Markdown files.",
-    lede: "Agents write plans, notes and reports as .md files. Ask your agent for a link, and read the file as a clean page.",
+      "Drop an .md file to read it as a clean page in your browser. No upload. Or let your AI agent send you the Markdown file as a link.",
+    h1: "Open your agent’s Markdown files.",
+    lede: "Agents write plans, notes and reports as .md files. Drop one here to read it as a clean page, or let your agent send you a link.",
     what: "the Markdown file you just made",
+    drop: "Markdown file",
     steps: [
+      ["Drop the file", "Your browser opens the .md file. It stays on your device."],
       [
-        "Ask your agent",
-        "Paste the prompt into the agent that wrote the .md file.",
+        "Need to share it?",
+        "Select Get a link. This uploads the file and gives you the same kind of link that an agent gets.",
       ],
       [
-        "Agent shares it",
-        "Your agent uploads the Markdown file and checks the stored copy.",
+        "Skip this next time",
+        "Paste the prompt into your agent. It sends you a link for each file that it makes.",
       ],
-      share,
     ],
     facts: [
       [
@@ -186,8 +192,8 @@ export const landings: Record<string, Landing> = {
     ],
     faq: [
       [
-        "How do I open an .md file from my agent?",
-        "Ask the agent to share the file with Ploplet. The link shows the Markdown as a formatted page in your browser, so you need no editor.",
+        "How do I open an .md file?",
+        "Drop it on this page. Your browser shows the Markdown as a formatted page, so you need no editor. If an agent made the file, it can also send you a link.",
       ],
       [
         "What is an .md file?",
@@ -198,28 +204,33 @@ export const landings: Record<string, Landing> = {
         `Yes. It can share each file with its own link, or a folder with up to ${limits.files} files that link to each other.`,
       ],
       [
+        "Do you upload my Markdown file?",
+        "Not when you open it. The file stays in your browser. Get a link uploads it, and then anyone with the link can read it for 72 hours. You can delete the link on the same page.",
+      ],
+      [
         "Can I edit the Markdown in the viewer?",
         "No. Ask your agent for the change. It publishes a new version at the same link.",
       ],
     ],
   },
   "/csv-viewer": {
-    title: "CSV viewer for the files your agent makes",
+    title: "CSV viewer: open your agent’s CSV as a table",
     description:
-      "Your AI agent exported a CSV file. Ask it for a link and see the data as a table that you can sort, on any device. No spreadsheet app.",
-    h1: "See your agent’s CSV as a table.",
-    lede: "Your agent collected data and saved a .csv file. Ask it for a link, and read the rows as a table in your browser.",
+      "Drop a CSV file to see it as a table that you can sort, in your browser. No upload. Or let your AI agent send you the CSV file as a link.",
+    h1: "Open your agent’s CSV as a table.",
+    lede: "Your agent collected data and saved a .csv file. Drop it here to read and sort the rows, or let your agent send you a link.",
     what: "the CSV file you just made",
+    drop: "CSV file",
     steps: [
+      ["Drop the file", "Your browser shows the .csv file as a table. It stays on your device."],
       [
-        "Ask your agent",
-        "Paste the prompt into the agent that made the .csv file.",
+        "Need to share it?",
+        "Select Get a link. This uploads the file and gives you the same kind of link that an agent gets.",
       ],
       [
-        "Agent shares it",
-        "Your agent uploads the CSV file and checks the stored copy.",
+        "Skip this next time",
+        "Paste the prompt into your agent. It sends you a link for each file that it makes.",
       ],
-      share,
     ],
     facts: [
       [
@@ -231,8 +242,8 @@ export const landings: Record<string, Landing> = {
         "The table opens in the browser, on a computer or a phone.",
       ],
       [
-        "Large files show as text",
-        "A table can have 5,000 cells. A larger CSV file shows as plain text, so ask your agent for a summary.",
+        "Large files",
+        "This page shows a table with up to 100,000 cells. A link shows up to 5,000 cells as a table, and a larger file as text.",
       ],
       [
         "Unlisted, not secret",
@@ -241,8 +252,16 @@ export const landings: Record<string, Landing> = {
     ],
     faq: [
       [
-        "How do I view a CSV file from my agent?",
-        "Ask the agent to share the file with Ploplet. The link shows the CSV as a table that you can sort.",
+        "How do I view a CSV file without Excel?",
+        "Drop it on this page. Your browser shows the rows as a table that you can sort. If an agent made the file, it can also send you a link.",
+      ],
+      [
+        "Do you upload my CSV file?",
+        "Not when you open it. The file stays in your browser. Get a link uploads it, and then anyone with the link can read it for 72 hours. You can delete the link on the same page.",
+      ],
+      [
+        "Does it open files with semicolons or tabs?",
+        "Yes. The viewer reads the first line and finds the separator: a comma, a semicolon or a tab.",
       ],
       [
         "Can my agent add a chart to the data?",
@@ -418,7 +437,25 @@ export const landings: Record<string, Landing> = {
 // shows no expiry.
 const heroLink = "pehanu-rimire-humimu-nirama";
 
-export const hero = (h1: string, lede: string, prompt: string) => `
+const dropZone = (kind: string) => `
+    <div id="drop" data-accent="${brand.accent}" data-max="1048576">
+      <input id="drop-file" class="sr" type="file" accept=".md,.markdown,.csv">
+      <label for="drop-file"><b>Drop a ${kind} here</b><span class="btn primary">Choose a file</span></label>
+      <p class="meta">It opens in your browser. Nothing is uploaded until you ask for a link.</p>
+      <p id="drop-state" role="status"></p>
+      <div id="drop-view" hidden>
+        <div class="row"><b id="drop-name"></b><button id="drop-get" type="button" class="btn primary">Get a link</button></div>
+        <div id="drop-link" class="row" hidden><a id="drop-url" class="addr" target="_blank" rel="noopener"></a><button id="drop-copy" type="button" class="btn primary" data-copy="" data-done="Link copied">Copy link</button><button id="drop-delete" type="button" class="btn secondary">Delete link</button></div>
+        <iframe id="drop-frame" title="Your file" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
+      </div>
+    </div>`;
+
+export const hero = (
+  h1: string,
+  lede: string,
+  prompt: string,
+  drop?: string,
+) => `
 <section class="wrap hero">
   <div class="hero-copy">
     <h1>${escape(h1)}</h1>
@@ -433,7 +470,8 @@ export const hero = (h1: string, lede: string, prompt: string) => `
     </div>
   </figure>
   <div class="prompt">
-    ${code(prompt, "Paste this into your agent")}
+    ${drop ? dropZone(drop) : ""}
+    ${code(prompt, drop ? "Did your agent make this file? Next time, let it send you the link" : "Paste this into your agent")}
     <p class="meta">No account · Unlisted · ${limits.hours} hours. Anyone with the full link can read the files.</p>
   </div>
 </section>`;
@@ -473,7 +511,7 @@ export const jsonLd = (...graph: object[]) =>
   }).replaceAll("<", "\\u003c")}</script>`;
 
 export const landingBody = (page: Landing, url: string, prompt: string) => `
-${hero(page.h1, page.lede, prompt)}
+${hero(page.h1, page.lede, prompt, page.drop)}
 <section class="wrap block">
   <h2>How it works</h2>
   ${stepList(page.steps.map((step, i) => [["paste", "upload", "live"][i], ...step]))}
@@ -492,7 +530,24 @@ ${page.examples ? `<section class="wrap block"><h2>Made by agents</h2><ul class=
   ${jsonLd(faqData(url, page.faq))}
 </section>`;
 
+/** Counts a copied prompt. It sends the address of the page only. */
+export const landingScript = `
+document.querySelector('.code [data-copy]').addEventListener('click',()=>navigator.sendBeacon('/v1/count',new Blob([JSON.stringify({event:'prompt',page:location.pathname})],{type:'application/json'})));
+`;
+
 export const landingStyle = `
+#drop{margin-bottom:24px;padding:28px;border:2px dashed var(--line);border-radius:24px;text-align:center}
+#drop.over{border-color:var(--accent);background:var(--soft)}
+#drop label{display:flex;align-items:center;justify-content:center;gap:12px 24px;flex-wrap:wrap;cursor:pointer;font-size:21px}
+#drop input:focus-visible+label .btn{outline:2px solid var(--accent);outline-offset:3px}
+#drop-state{scroll-margin-top:20px}
+#drop-state:not(:empty){margin-top:12px}
+#drop-view{margin-top:20px;text-align:left}
+#drop-view .row{margin-bottom:14px}
+#drop-view [hidden]{display:none}
+#drop-name{flex:1;overflow-wrap:anywhere}
+#drop-url{flex:1 1 300px}
+#drop-frame{display:block;width:100%;height:75vh;border:1px solid var(--line);border-radius:14px;background:#fff}
 .steps{grid-template-columns:repeat(3,minmax(0,1fr))}
 .guide{margin:40px 0 0;padding-left:1.6em;max-width:44em;display:grid;gap:16px;font-size:19px}
 .guide li{padding-left:8px}

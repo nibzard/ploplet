@@ -45,7 +45,7 @@ export async function serve(
   const body = reader
     ? file.size > formattedBytes
       ? file.body.pipeThrough(rawDocument(accent))
-      : document(await file.text(), ext, accent)
+      : readerPage(await file.text(), ext, accent)
     : file.body;
   return new Response(body, {
     headers: {
@@ -124,14 +124,20 @@ a{color:#181715;text-underline-offset:3px}
   );
 }
 
-function document(text: string, ext: string, accent: string) {
+/** The whole reader page. The viewer in the browser calls it too. */
+export function readerPage(
+  text: string,
+  ext: string,
+  accent: string,
+  cells?: number,
+) {
   const formatted =
     ext === "md" || ext === "markdown"
       ? `<article>${md(text)}</article>`
       : ext === "json"
         ? jsonTree(text)
         : ext === "csv"
-          ? csvTable(text)
+          ? csvTable(text, cells)
           : null;
   const content = formatted ?? `<pre class="raw">${esc(text)}</pre>`;
   return head(accent) + content + "</html>";

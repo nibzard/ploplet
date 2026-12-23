@@ -53,7 +53,15 @@ export function summarize(rows, now) {
       returned: [...before].filter((key) => after.has(key)).length,
     });
   }
+  // A page event has the address of the page in the channel column.
+  const pages = {};
+  for (const row of month)
+    if (row.event === "open" || row.event === "prompt") {
+      pages[row.channel] ??= { open: 0, prompt: 0 };
+      pages[row.channel][row.event] += Number(row.n);
+    }
   return {
+    pages,
     periods: [1, 7, 30].map((days) => ({
       days,
       current: period(0, days),
@@ -114,6 +122,11 @@ export function report(stats, waitlist) {
     "",
     line("Channel, 30 days", "Publishes"),
     ...Object.entries(stats.channels).map(([name, n]) => line(name, n)),
+    "",
+    line("Page, 30 days", "Files opened", "Prompts"),
+    ...Object.entries(stats.pages).map(([page, n]) =>
+      line(page, n.open, n.prompt),
+    ),
     "",
     line("Waitlist", "Total", "Last 7 days"),
     ...waitlist.map((row) => line(row.plan, row.total, row.recent)),

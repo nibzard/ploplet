@@ -60,3 +60,19 @@ test("reports without events", () => {
   expect(text).toContain("pro_annual");
   expect(text).not.toMatch(/NaN|undefined|Infinity/);
 });
+
+test("adds up opened files and copied prompts for each page", () => {
+  const stats = summarize(
+    [
+      ...rows,
+      row("2027-03-30", "open", "", "", "/csv-viewer", 4),
+      row("2027-03-31", "open", "", "", "/csv-viewer", "3"),
+      row("2027-03-31", "prompt", "", "", "/csv-viewer", 1),
+    ],
+    now,
+  );
+  expect(stats.pages).toEqual({ "/csv-viewer": { open: 7, prompt: 1 } });
+  // A page event is not a publish.
+  expect(stats.channels).toEqual({ cli: 2, mcp: 2, http: 1 });
+  expect(report(stats, [])).toMatch(/\/csv-viewer +7 +1/);
+});

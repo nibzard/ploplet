@@ -509,3 +509,19 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
 - The document search holds one section for each page. With one section for
   each heading, these pages hid the agent instructions.
 - A CSV table stops at 5,000 cells. A larger file shows as text.
+
+## 2026-12-23 Viewers in the browser
+
+- `src/dropviewer.js` runs in the browser and uses the same reader code as
+  the Worker. `npm run assets` builds it with esbuild. Run that after a
+  change, or the page serves the old script.
+- The file shows in a sandboxed `srcdoc` frame. The frame inherits the
+  policy of the page, so its sort script needs the nonce of the page.
+- Chrome does not apply `frame-src 'none'` to a `srcdoc` frame. Safari and
+  Firefox are not tested.
+- The 1 MiB limit of **Get a link** is in the page only. The API keeps its
+  own limits for each network.
+- A script in `/assets/` has `no-cache`. An old script with a page from a
+  later deploy can break the viewer.
+- Codex continued a five-file Plop from the Remix prompt alone. The other
+  four files stayed identical.

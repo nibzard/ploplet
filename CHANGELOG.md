@@ -7,6 +7,9 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 ### Added
 
 - Seven pages explain how an agent shares one kind of file: `/html-to-link`, `/open-html-on-phone`, `/pdf-to-link`, `/markdown-viewer`, `/csv-viewer`, `/share-claude-artifact` and `/agent-sites`. Each has a Markdown copy at the same address with `.md`. The sitemap, `robots.txt`, `/llms.txt` and the document search include them.
+- `/markdown-viewer` and `/csv-viewer` open a file in the browser, without an upload. **Get a link** uploads a `.md` or `.csv` file of up to 1 MiB, and the reader can delete the link on the same page.
+- The CSV table also reads files with semicolons or tabs.
+- The hosted service counts copied prompts and opened files on the use case pages. A count holds only the address of the page. Links from the browser viewer have the channel `web`.
 - The footer of each page links to the use cases, the parts of the home page, the agent documents and the source code.
 - `/llms.txt` ends with a list of links to the documents.
 - `GET /.well-known/search?q={query}` searches the agent instructions, the HTTP guide, the questions and the prices, and returns Markdown. It never returns a Plop. The site pages and the Markdown documents name the endpoint for agents.

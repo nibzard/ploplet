@@ -4,6 +4,9 @@ import { hmac, network } from "./core/auth";
 import type { Env } from "./index";
 
 export type Event = "create" | "update" | "extend" | "delete" | "view";
+/** `open`: a file opened in the browser. `prompt`: a copied prompt. */
+export const pageEvents = ["open", "prompt"] as const;
+export type PageEvent = (typeof pageEvents)[number];
 
 /**
  * Records one event. An event holds no address, link, title or file name.
@@ -28,9 +31,25 @@ export async function track(env: Env, req: Request, event: Event, id: string) {
   }
 }
 
-/** The command line sends the default `node` agent of Node.js. */
+/** Counts an action on a use case page. It names only the page. */
+export function count(env: Env, event: PageEvent, page: string) {
+  try {
+    env.METRICS?.writeDataPoint({
+      indexes: [page],
+      blobs: [event, "", "", page],
+    });
+  } catch (err) {
+    console.error("Metrics failed:", err);
+  }
+}
+
+/**
+ * The command line sends the default `node` agent of Node.js. A browser
+ * sends the origin of the page, and only the pages of this site may publish.
+ */
 function channel(req: Request) {
   if (new URL(req.url).pathname === "/mcp") return "mcp";
+  if (req.headers.has("Origin")) return "web";
   return /^(?:node$|ploplet\/)/.test(req.headers.get("User-Agent") ?? "")
     ? "cli"
     : "http";

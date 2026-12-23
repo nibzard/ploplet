@@ -115,3 +115,52 @@ test("a metrics failure does not fail the request", async () => {
   );
   expect(response.status).toBe(200);
 });
+
+test("a use case page counts an action with its address only", async () => {
+  const act = (body: unknown, origin = root) =>
+    route(
+      new Request(root + "/v1/count", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "CF-Connecting-IP": ip,
+          Origin: origin,
+        },
+        body: JSON.stringify(body),
+      }),
+      recorded,
+    );
+  points = [];
+  const open = { event: "open", page: "/csv-viewer", name: "salaries.csv" };
+  expect((await act(open)).status).toBe(204);
+  expect(points).toEqual([
+    { indexes: ["/csv-viewer"], blobs: ["open", "", "", "/csv-viewer"] },
+  ]);
+  for (const bad of [
+    { event: "create", page: "/csv-viewer" },
+    { event: "open", page: "/salaries.csv" },
+    { event: "open", page: "toString" },
+    {},
+  ])
+    expect((await act(bad)).status).toBe(400);
+  expect((await act(open, "https://example.com")).status).toBe(404);
+  expect(points).toHaveLength(1);
+});
+
+test("a link from the browser viewer counts as web", async () => {
+  points = [];
+  const response = await route(
+    new Request(root + "/v1/publish", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "User-Agent": "Mozilla/5.0",
+        Origin: root,
+      },
+      body: JSON.stringify({ files: { "a.csv": "a,b\n1,2\n" } }),
+    }),
+    recorded,
+  );
+  expect(response.status).toBe(200);
+  expect(points[0].blobs[3]).toBe("web");
+});

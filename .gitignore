@@ -38,7 +38,8 @@ coverage/
 .DS_Store
 Thumbs.db
 
-# Copied or packed by `npm run assets`
+# Built, copied or packed by `npm run assets`
+public/assets/dropviewer.js
 public/pdf.min.mjs
 public/pdf.worker.min.mjs
 public/ploplet-*.tgz

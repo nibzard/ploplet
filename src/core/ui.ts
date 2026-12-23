@@ -226,6 +226,8 @@ export type PageOptions = {
   /** Extra response headers (e.g. Link discovery headers). */
   headers?: Record<string, string>;
   script?: string;
+  /** Address of a script file from this site. */
+  module?: string;
 };
 
 export function page(brand: Brand, options: PageOptions) {
@@ -274,7 +276,7 @@ ${Object.entries(options.meta ?? {})
 <link rel="preload" href="/assets/newsreader-display.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="alternate" type="text/markdown" href="${escape(options.alternate ?? "/SKILL.md")}"><style>${palette(brand.accent)}${options.standaloneStyle ?? css + (options.style ?? "")}</style></head>
 <body>${options.standaloneStyle ? body : header + "<main>" + body + "</main>" + footer}
-<script nonce="${nonce}">${copyScript}${script}</script></body></html>`;
+<script nonce="${nonce}">${copyScript}${script}</script>${options.module ? `<script nonce="${nonce}" type="module" src="${escape(options.module)}"></script>` : ""}</body></html>`;
   return new Response(html, {
     status: options.status,
     headers: {

@@ -10,7 +10,7 @@ import {
 } from "./handlers/publish";
 import cli from "../cli/package.json";
 import { asset, view } from "./handlers/view";
-import { track, type Event } from "./metrics";
+import { count, pageEvents, track, type Event } from "./metrics";
 import { waitlist, confirm, confirmPage } from "./handlers/waitlist";
 import { escape, page, webTools } from "./core/ui";
 import { linkSeal, markFile } from "./core/seal";
@@ -22,6 +22,7 @@ import {
   jsonLd,
   landingBody,
   landings,
+  landingScript,
   landingStyle,
   landingText,
   stepList,
@@ -151,12 +152,16 @@ export async function route(req: Request, env: Env): Promise<Response> {
   // Fonts and images for the site pages. Plop files never come from here.
   if (
     req.method === "GET" &&
-    /^\/assets\/[a-z0-9-]+\.(?:woff2|webp|txt)$/.test(path)
+    /^\/assets\/[a-z0-9-]+\.(?:woff2|webp|txt|js)$/.test(path)
   ) {
     const file = await env.ASSETS.fetch(req.url);
     if (!file.ok) return missing();
     const headers = new Headers(file.headers);
-    headers.set("Cache-Control", "public, max-age=86400");
+    // A page and its script must come from the same deploy.
+    headers.set(
+      "Cache-Control",
+      path.endsWith(".js") ? "no-cache" : "public, max-age=86400",
+    );
     headers.set("X-Content-Type-Options", "nosniff");
     return new Response(file.body, { headers });
   }
@@ -200,6 +205,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
       "/v1/delete",
       "/v1/waitlist",
       "/v1/waitlist/confirm",
+      "/v1/count",
       "/mcp",
     ].includes(path)
   ) {
@@ -234,6 +240,13 @@ export async function route(req: Request, env: Env): Promise<Response> {
     if (path === "/v1/publish") return run(data);
     if (path === "/v1/extend") return extend(env, data, done);
     if (path === "/v1/delete") return remove(env, data, done);
+    if (path === "/v1/count") {
+      const event = pageEvents.find((name) => name === data.event);
+      if (!event || !Object.hasOwn(landings, String(data.page)))
+        return error(400, "event", "Unknown event.");
+      count(env, event, data.page);
+      return new Response(null, { status: 204 });
+    }
     if (path === "/v1/waitlist")
       return waitlist(env, req.headers.get("CF-Connecting-IP") ?? "local", data);
     if (path === "/v1/waitlist/confirm")
@@ -332,6 +345,8 @@ export async function route(req: Request, env: Env): Promise<Response> {
       meta: searchMeta(env.APP_ORIGIN),
       body: landingBody(landing, address, prompt),
       style: homeStyle + landingStyle,
+      script: landingScript,
+      ...(landing.drop && { module: "/assets/dropviewer.js" }),
     });
   }
   // /SKILL.md stays without the search entries. The Agent Skills format
@@ -1195,7 +1210,7 @@ const faq: Faq = [
   ],
   [
     "What does Ploplet record about me?",
-    "To count use, Ploplet records each publish, update, extension, deletion and browser view. An event has the time, a code for the Plop and, except for a view, the way it was sent and a code made from the network address of the publisher. The codes let us count people who come back. Events never hold the address, the link, the title or the files, and they go away after three months. Views record nothing about the reader.",
+    "To count use, Ploplet records each publish, update, extension, deletion and browser view. An event has the time, a code for the Plop and, except for a view, the way it was sent and a code made from the network address of the publisher. The codes let us count people who come back. Events never hold the address, the link, the title or the files, and they go away after three months. Views record nothing about the reader. The use case pages also count copied prompts and opened files. These counts hold only the address of the page.",
   ],
   [
     "Can I change a Plop after I share it?",

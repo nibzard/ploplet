@@ -185,6 +185,21 @@ test("each use case page has its own title, prompt, questions and Markdown", asy
   expect(titles.size).toBe(Object.keys(landings).length);
 });
 
+test("the two viewers open a file in the browser, and the other pages do not", async () => {
+  for (const [path, { drop }] of Object.entries(landings)) {
+    const res = await get(path, { Accept: "text/html" });
+    const html = await res.text();
+    expect(html.includes('id="drop-file"'), path).toBe(Boolean(drop));
+    expect(html.includes("/assets/dropviewer.js"), path).toBe(Boolean(drop));
+  }
+  const script = await get("/assets/dropviewer.js");
+  expect(script.status).toBe(200);
+  expect(script.headers.get("Content-Type")).toContain("javascript");
+  // A page and its script come from the same deploy.
+  expect(script.headers.get("Cache-Control")).toBe("no-cache");
+  await script.arrayBuffer();
+});
+
 test("the footer of each page links to every use case, and no link is dead", async () => {
   const pages = ["/", "/waitlist", "/no-such-page", ...Object.keys(landings)];
   const home = await (await get("/", { Accept: "text/html" })).text();
