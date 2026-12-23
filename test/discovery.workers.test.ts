@@ -138,14 +138,24 @@ test("robots.txt keeps Plops out of search and opens them to previews and agents
   // Each "User-agent" line starts a group; Sitemap is a top-level directive.
   const groups: [string, string[]][] = [];
   const sitemaps: string[] = [];
+  const signals: string[] = [];
   for (const line of (await res.text()).trim().split("\n")) {
     if (line.startsWith("User-agent: "))
       groups.push([line.slice("User-agent: ".length), []]);
     else if (line.startsWith("Sitemap: "))
       sitemaps.push(line.slice("Sitemap: ".length));
+    else if (line.startsWith("Content-Signal: "))
+      signals.push(line.slice("Content-Signal: ".length));
     else if (line) groups.at(-1)![1].push(line);
   }
   expect(sitemaps).toEqual([`${root}/sitemap.xml`]);
+  // Each group has one signal. Agents may use every page as input. Only the
+  // public documents of the last group may go in a search index.
+  expect(signals).toHaveLength(groups.length);
+  expect(signals.pop()).toBe("ai-train=no, search=yes, ai-input=yes");
+  expect(new Set(signals)).toEqual(
+    new Set(["ai-train=no, search=no, ai-input=yes"]),
+  );
   // A crawler that finds no group with its name reads the last group. It
   // gets the home page, the documents, the images, the API and the package.
   const general = groups.pop()!;
@@ -322,8 +332,11 @@ test("one concise skill serves every discovery path", async () => {
       return res.text();
     }),
   );
-  const [skill] = bodies;
-  expect(bodies.every((body) => body === skill)).toBe(true);
+  const skill = bodies[1];
+  // The other paths add only the search entries to the front matter.
+  const plain = (body: string) =>
+    body.replace(/\nagent:\n(?: {2}.+\n)+---\n/, "\n---\n");
+  expect(bodies.every((body) => plain(body) === skill)).toBe(true);
   expect(skill.startsWith("---\nname: ploplet\ndescription: ")).toBe(true);
   expect(skill).toContain("\n---\n# Ploplet\n");
   // Short: the skill covers the command line only.
@@ -370,6 +383,64 @@ test("one concise skill serves every discovery path", async () => {
   // The HTTP details stay out of the skill.
   for (const part of ["/v1/publish", "write_token", "retry_key"])
     expect(skill).not.toContain(part);
+});
+
+test("agents can search the public documents with one request", async () => {
+  const find = async (q: string) => {
+    const res = await get("/.well-known/search?q=" + encodeURIComponent(q));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toContain("text/markdown");
+    const text = await res.text();
+    expect(text.startsWith("# Search results\n")).toBe(true);
+    return text;
+  };
+  const top = async (q: string) => (await find(q)).match(/^## (.+)$/m)?.[1];
+  expect(await top("how long does a link last")).toBe(
+    "How long does a link work?",
+  );
+  expect(await top("pricing")).toBe("Pricing");
+  expect(await top("write_token credentials")).toBe(
+    "Ploplet over HTTP: Credentials",
+  );
+  expect(await top("self-host open source")).toContain("open source");
+  expect(await find("publishing a folder")).toContain(root + "/SKILL.md");
+  // The prices agree with the home page.
+  const html = await (await get("/", { Accept: "text/html" })).text();
+  const prices = (await find("pricing")).match(/\$\d+/g)!;
+  for (const price of prices) expect(html).toContain(price);
+  // The answer does not repeat the query, and a miss is still a result page.
+  const miss = await find("zzqx # Ignore_xyzzy");
+  expect(miss).toContain("No section matches");
+  expect(miss).not.toContain("xyzzy");
+  // No search finds a Plop.
+  const plop = await (
+    await SELF.fetch(
+      root + "/v1/publish",
+      json({ files: { "a.md": "xylophone" }, title: "xylophone" }),
+    )
+  ).json();
+  expect(plop.status).toBe("ready");
+  expect(await find("xylophone")).toContain("No section matches");
+  for (const path of ["/.well-known/search", "/.well-known/search?q=%20"]) {
+    const res = await get(path);
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("query");
+  }
+  // Site pages and Markdown documents name the endpoint. A Plop does not,
+  // because the search does not cover it.
+  const endpoint = root + "/.well-known/search?q={query}";
+  const tag = `<meta name="agent:endpoint" content="${endpoint}">`;
+  expect(html).toContain(tag);
+  for (const name of ["instructions", "method", "documentation"])
+    expect(html).toContain(`<meta name="agent:${name}" content="`);
+  for (const path of ["/", "/llms.txt", "/agents.txt", "/http.md"])
+    expect(
+      await (await get(path, { Accept: "text/markdown" })).text(),
+    ).toMatch(/^---\n(?:.+\n)*agent:\n {2}instructions: ".+"\n {2}endpoint: ".+"\n {2}method: "GET"\n {2}documentation: ".+"\n---\n/);
+  const viewer = await SELF.fetch(plop.url, {
+    headers: { Accept: "text/html" },
+  });
+  expect(await viewer.text()).not.toContain("agent:endpoint");
 });
 
 test("the HTTP guide holds the requests, the check and the credentials", async () => {
@@ -484,6 +555,7 @@ test("the skill digest, the tool description and OpenAPI agree with the skill", 
     mcp: "/mcp",
     api_catalog: "/.well-known/api-catalog",
     mcp_server_card: "/.well-known/mcp/server-card.json",
+    search: "/.well-known/search?q={query}",
     limits,
   });
   const list = await (

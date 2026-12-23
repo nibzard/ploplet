@@ -4,6 +4,11 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 
 ## [Unreleased]
 
+### Added
+
+- `GET /.well-known/search?q={query}` searches the agent instructions, the HTTP guide, the questions and the prices, and returns Markdown. It never returns a Plop. The site pages and the Markdown documents name the endpoint for agents.
+- `robots.txt` has Content Signals. AI agents may use every page that they can read as input. Search engines may index the public documents, but not Plops. No content is for model training.
+
 ### Changed
 
 - `robots.txt` opens every page to the crawlers that make a link preview (X, Facebook, LinkedIn, Slack, Discord, Telegram, Pinterest, Microsoft and Google Messages). It also opens every page to the AI agents that open a link for a person (ChatGPT, Claude, Perplexity, Mistral, Google, Meta AI and DuckDuckGo). Each crawler has a group with `Allow: /`, so a Plop can have a card on X.

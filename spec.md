@@ -60,7 +60,7 @@ Ploplet uses **zero-extra-table, product-native virality**—hooking users on li
 * **Runtime:** Cloudflare Workers (TypeScript, ESM, `nodejs_compat`).
 * **Storage:** Cloudflare D1 (SQLite, numbered migrations) + R2 (direct presigned PUT/GET) + required `LiveRoom` SQLite Durable Object.
 * **Account and billing:** Use the [Letware account Worker](../letware/spec.md) for identity and access to paid features. Keep resource authorization local.
-* **Agent Surfaces:** Streamable HTTP MCP (`/mcp`, anonymous-callable + OAuth PKCE + DCR / bearer token, skill discovery where supported), zero-dependency Node 22+ CLI, `GET /` (`Accept: text/markdown`), `/agents.txt`, `/SKILL.md`, `/llms.txt`, `/.well-known/ploplet.json`, `/.well-known/agent-skills/index.json`, `/v1/limits`, `/openapi.json`, `/health`, `/robots.txt` (declining AI training crawlers).
+* **Agent Surfaces:** Streamable HTTP MCP (`/mcp`, anonymous-callable + OAuth PKCE + DCR / bearer token, skill discovery where supported), zero-dependency Node 22+ CLI, `GET /` (`Accept: text/markdown`), `/agents.txt`, `/SKILL.md`, `/llms.txt`, `/.well-known/ploplet.json`, `/.well-known/agent-skills/index.json`, `/.well-known/search?q={query}` (public documents only, never Plops), `/v1/limits`, `/openapi.json`, `/health`, `/robots.txt` (declining AI training crawlers).
 * **Performance target:** Anonymous `/:slug` page **< 80 ms p50**, **≤ 2 D1 queries** on the critical path; warm publish-to-safe-URL **< 5 s**.
 
 ## 8. Explicit Anti-Goals (Never Build in Ploplet)

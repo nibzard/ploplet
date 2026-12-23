@@ -26,6 +26,7 @@ The agent reads the skill, runs the command and sends you the link.
 
 - [`/SKILL.md`](https://ploplet.xyz/SKILL.md) covers the command line. It is short, because most agents have a shell.
 - [`/http.md`](https://ploplet.xyz/http.md) covers agents without a shell or Node.js. It gives the HTTP requests, the upload check and the credentials.
+- `GET /.well-known/search?q={query}` searches the public documents and returns Markdown. It does not search Plops.
 - `POST /mcp` is a Model Context Protocol (MCP) endpoint with two tools: `ploplet_publish` and `ploplet_status`.
 
 ## Use the command line

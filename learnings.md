@@ -405,3 +405,34 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
   a scanner that only fetches the link confirms nothing.
 - Send from an address that stays useful, `hi@ploplet.xyz`. Saved contacts and
   replies follow the exact address. Forward it, or replies are lost.
+
+## 2026-12-23 Search for Agents
+
+- The Worker serves `/.well-known/search`. The Cloudflare toggle crawls
+  links, so it can index the example Plops and other linked Plops. Keep the
+  toggle off, or the zone can answer in place of the Worker.
+- The scanner needs an `Accept-Query` header or a `# Search results`
+  heading. `Accept-Query` announces the HTTP `QUERY` method, which the
+  Worker does not support. Send the heading only.
+- Do not repeat the query in the answer. A link could put the text of a
+  stranger in a document from `ploplet.xyz`.
+- `/SKILL.md` has no `agent:` block, because the Agent Skills format has a
+  fixed list of front matter keys. `/`, `/llms.txt`, `/agents.txt` and
+  `/http.md` have it.
+- Sources, read on 2026-12-23:
+  [scanner skill](https://isitagentready.com/.well-known/agent-skills/search-for-agents/SKILL.md),
+  [Cloudflare docs](https://developers.cloudflare.com/ai-search/how-to/search-for-agents/).
+- Open question: the scanner has not checked the deployed endpoint yet.
+
+## 2026-12-23 Content Signals
+
+- A `Content-Signal` line belongs to its `User-agent` group. The named
+  crawlers can read Plops, so they get `search=no`. The group for `*` reads
+  only public documents, so it gets `search=yes`.
+- All groups have `ai-input=yes` and `ai-train=no`. A signal states a
+  preference. It does not block a crawler.
+- Sources, read on 2026-12-23:
+  [scanner skill](https://isitagentready.com/.well-known/agent-skills/content-signals/SKILL.md),
+  [Content Signals](https://contentsignals.org/).
+- Open question: must the public documents permit training? Models could
+  then learn about Ploplet. The rule in `agents.md` declines it today.

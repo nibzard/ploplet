@@ -183,6 +183,8 @@ export type PageOptions = {
   /** The page as Markdown. The skill is the default, because the home page
    * returns the skill to a request for Markdown. */
   alternate?: string;
+  /** Extra meta tags for the head, by name. */
+  meta?: Record<string, string>;
   /** Page-specific CSS, added after the shared CSS. */
   style?: string;
   /** Document title. The product name is appended. */
@@ -230,6 +232,9 @@ export function page(brand: Brand, options: PageOptions) {
 <meta name="description" content="${description}"><meta property="og:description" content="${description}">
 ${options.canonical ? `<link rel="canonical" href="${escape(options.canonical)}"><meta property="og:url" content="${escape(options.canonical)}">` : ""}
 ${options.socialImage ? `<meta property="og:image" content="${escape(options.socialImage)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${escape(options.socialImage)}">` : `<meta name="twitter:card" content="summary">`}
+${Object.entries(options.meta ?? {})
+  .map(([k, v]) => `<meta name="${escape(k)}" content="${escape(v)}">`)
+  .join("")}
 <meta name="theme-color" content="#0E0D0C">
 <script nonce="${nonce}">${themeScript}</script><link rel="icon" href="/mark.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/newsreader-display.woff2" as="font" type="font/woff2" crossorigin>
