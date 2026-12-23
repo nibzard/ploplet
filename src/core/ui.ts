@@ -193,6 +193,8 @@ export type PageOptions = {
   frames?: string;
   /** Extra origins for fetch and WebSocket. */
   connect?: string;
+  /** Extra response headers (e.g. Link discovery headers). */
+  headers?: Record<string, string>;
   script?: string;
 };
 
@@ -239,6 +241,7 @@ ${options.socialImage ? `<meta property="og:image" content="${escape(options.soc
       "Cache-Control": "no-store",
       Vary: "Accept, Sec-Fetch-Dest",
       "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data: 'self'; font-src 'self'; frame-src ${frames || "'none'"}; connect-src 'self' ${connect}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
+      ...options.headers,
     },
   });
 }

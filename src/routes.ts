@@ -275,6 +275,9 @@ export async function route(req: Request, env: Env): Promise<Response> {
       body: home(promptText(env.APP_ORIGIN)),
       style: homeStyle,
       script: homeScript,
+      headers: {
+        Link: '</.well-known/api-catalog>; rel="api-catalog", </openapi.json>; rel="service-desc", </SKILL.md>; rel="service-doc"',
+      },
     });
   if (discovery)
     return new Response(await getSkill(), {
@@ -305,18 +308,71 @@ export async function route(req: Request, env: Env): Promise<Response> {
       delete: "/v1/delete",
       skill: "/SKILL.md",
       mcp: "/mcp",
+      api_catalog: "/.well-known/api-catalog",
+      mcp_server_card: "/.well-known/mcp/server-card.json",
       limits,
     });
-  if (path === "/.well-known/agent-skills/index.json")
+  if (path === "/.well-known/api-catalog")
+    return new Response(
+      JSON.stringify({
+        linkset: [
+          {
+            anchor: origin + "/v1",
+            "service-desc": [
+              {
+                href: origin + "/openapi.json",
+                type: "application/openapi+json",
+              },
+            ],
+            "service-doc": [
+              { href: origin + "/SKILL.md", type: "text/markdown" },
+              { href: origin + "/http.md", type: "text/markdown" },
+            ],
+            status: [{ href: origin + "/health", type: "application/json" }],
+          },
+        ],
+      }),
+      {
+        headers: {
+          "Content-Type":
+            'application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"',
+        },
+      },
+    );
+  if (path === "/.well-known/mcp/server-card.json")
     return Response.json({
-      skills: [
+      $schema:
+        "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
+      name: "xyz.ploplet/ploplet",
+      version: cli.version,
+      title: "Ploplet",
+      description:
+        "Publish a file or folder from an agent to an unlisted live link.",
+      remotes: [
         {
-          name: "ploplet",
-          url: origin + "/SKILL.md",
-          sha256: await hash(await getSkill()),
+          type: "streamable-http",
+          url: origin + "/mcp",
+          supportedProtocolVersions: ["2025-06-18"],
         },
       ],
     });
+  if (path === "/.well-known/agent-skills/index.json") {
+    const digest = await hash(await getSkill());
+    return Response.json({
+      $schema: "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+      skills: [
+        {
+          name: "ploplet",
+          type: "skill-md",
+          description:
+            "Publish a report, page or folder to an unlisted link. Use when asked to publish or share files with Ploplet.",
+          url: origin + "/SKILL.md",
+          digest: "sha256:" + digest,
+          sha256: digest,
+        },
+      ],
+    });
+  }
   // Search engines do not read Plops. Link previews and AI agents do.
   // The rules and their reasons are in `robots`.
   if (path === "/robots.txt")
@@ -610,16 +666,21 @@ GET \`verify_url\` from the \`ready\` response, or the link with \`.json\` added
 const heroLink = "pehanu-rimire-humimu-nirama";
 
 const steps = [
-  ["paste", "Paste", "Paste the prompt into your agent."],
+  ["paste", "Paste prompt", "Paste the prompt into your agent."],
   [
     "upload",
-    "Upload and check",
+    "Agent uploads",
     "The agent uploads your files and checks them.",
   ],
   [
     "live",
     "Share the link",
     "You get a link. When the agent publishes again, readers see the update at the same link.",
+  ],
+  [
+    "stamp",
+    "Remix",
+    "Anyone can remix a Plop with their agent and publish the updated version as a new Plop.",
   ],
 ];
 
@@ -767,9 +828,9 @@ const homeStyle = `
 .card-foot{display:flex;align-items:center;gap:16px;margin:20px 12px 0;padding-top:16px;border-top:1px solid var(--line)}
 .card-foot .addr{flex:1;font-size:13px;color:var(--muted)}
 .card-foot .seal{width:64px;flex:none;transform:rotate(-4deg)}
-.steps{list-style:none;margin:40px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+.steps{list-style:none;margin:40px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px}
 .steps li{display:flex;flex-direction:column}
-.steps img{width:220px;margin:0 auto 12px}
+.steps img{width:190px;margin:0 auto 12px}
 .steps h3{display:flex;align-items:baseline;gap:14px;padding-top:20px;border-top:1px solid var(--line);font-size:22px}
 .steps h3 span{font:500 17px var(--mono);color:var(--accent)}
 .steps p{margin-top:10px;color:var(--muted)}

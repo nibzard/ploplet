@@ -55,7 +55,12 @@ test("the home prompt states the goal of the user before the skill address", asy
   // The old shape, "Read <url> and do what it says", reads as an injection.
   expect(prompt).not.toMatch(/^Read /);
   // The steps stay short. The idle tip lives in the README.
+  expect(html).toContain("<span>01</span>Paste prompt");
+  expect(html).toContain("<span>02</span>Agent uploads");
+  expect(html).toContain("<span>03</span>Share the link");
+  expect(html).toContain("<span>04</span>Remix");
   expect(html).toContain("<p>Paste the prompt into your agent.</p>");
+  expect(html).toContain("publish the updated version as a new Plop.");
   // Search engines and agents read the description from the usual tag.
   expect(html).toContain(
     '<meta name="description" content="Share a file from your agent with a single link.">',
@@ -381,17 +386,61 @@ test("the stable package address and the versioned archives resolve", async () =
 
 test("the skill digest, the tool description and OpenAPI agree with the skill", async () => {
   const skill = await (await get("/SKILL.md")).text();
+  const digest = await sha256(skill);
   const index = await (
     await get("/.well-known/agent-skills/index.json")
   ).json();
+  expect(index.$schema).toBe(
+    "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  );
   expect(index.skills).toEqual([
-    { name: "ploplet", url: root + "/SKILL.md", sha256: await sha256(skill) },
+    {
+      name: "ploplet",
+      type: "skill-md",
+      description:
+        "Publish a report, page or folder to an unlisted link. Use when asked to publish or share files with Ploplet.",
+      url: root + "/SKILL.md",
+      digest: "sha256:" + digest,
+      sha256: digest,
+    },
   ]);
+  const homeRes = await get("/", { Accept: "text/html" });
+  expect(homeRes.headers.get("Link")).toContain(
+    '</.well-known/api-catalog>; rel="api-catalog"',
+  );
+  const catalogRes = await get("/.well-known/api-catalog");
+  expect(catalogRes.status).toBe(200);
+  expect(catalogRes.headers.get("Content-Type")).toContain(
+    "application/linkset+json",
+  );
+  expect(await catalogRes.json()).toMatchObject({
+    linkset: [
+      {
+        anchor: root + "/v1",
+        "service-desc": [{ href: root + "/openapi.json" }],
+        "service-doc": [
+          { href: root + "/SKILL.md" },
+          { href: root + "/http.md" },
+        ],
+        status: [{ href: root + "/health" }],
+      },
+    ],
+  });
+  const mcpCard = await (
+    await get("/.well-known/mcp/server-card.json")
+  ).json();
+  expect(mcpCard).toMatchObject({
+    name: "xyz.ploplet/ploplet",
+    version: cli.version,
+    remotes: [{ type: "streamable-http", url: root + "/mcp" }],
+  });
   expect(await (await get("/.well-known/ploplet.json")).json()).toMatchObject({
     publish: "/v1/publish",
     extend: "/v1/extend",
     skill: "/SKILL.md",
     mcp: "/mcp",
+    api_catalog: "/.well-known/api-catalog",
+    mcp_server_card: "/.well-known/mcp/server-card.json",
     limits,
   });
   const list = await (
