@@ -174,6 +174,24 @@ for(const control of document.querySelectorAll('[data-copy]')){
 }
 `;
 
+/**
+ * WebMCP: `webTool(name, about, execute)` gives a tool of the page to an
+ * agent in the browser. The draft specification has `window.toolManager`.
+ * Chrome has `document.modelContext` and takes the same entries in one flat
+ * object. In a browser without either, or if it refuses, the page works as
+ * before. The browser hides the message of a thrown error from the agent,
+ * so a failed call returns it as `error`.
+ */
+export const webTools = `
+async function webTool(name,about,run){
+  const execute=async input=>{try{return await run(input)}catch(error){return{error:error.message}}};
+  try{
+    if(window.toolManager)await window.toolManager.registerTool({name,naturalLanguageProperties:about,execute});
+    else await document.modelContext?.registerTool?.({name,...about,execute});
+  }catch(error){console.warn('WebMCP: '+name,error)}
+}
+`;
+
 export type PageOptions = {
   status?: number;
   socialTitle?: string;

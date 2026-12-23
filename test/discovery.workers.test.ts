@@ -431,6 +431,8 @@ test("agents can search the public documents with one request", async () => {
   const endpoint = root + "/.well-known/search?q={query}";
   const tag = `<meta name="agent:endpoint" content="${endpoint}">`;
   expect(html).toContain(tag);
+  // An agent in the browser gets the same search as a WebMCP tool.
+  expect(html).toContain("webTool('search_docs'");
   for (const name of ["instructions", "method", "documentation"])
     expect(html).toContain(`<meta name="agent:${name}" content="`);
   for (const path of ["/", "/llms.txt", "/agents.txt", "/http.md"])

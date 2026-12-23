@@ -422,7 +422,7 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
 - Sources, read on 2026-12-23:
   [scanner skill](https://isitagentready.com/.well-known/agent-skills/search-for-agents/SKILL.md),
   [Cloudflare docs](https://developers.cloudflare.com/ai-search/how-to/search-for-agents/).
-- Open question: the scanner has not checked the deployed endpoint yet.
+- After the deployment of 2026-12-23, the scanner passes the endpoint.
 
 ## 2026-12-23 Content Signals
 
@@ -436,3 +436,21 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
   [Content Signals](https://contentsignals.org/).
 - Open question: must the public documents permit training? Models could
   then learn about Ploplet. The rule in `agents.md` declines it today.
+
+## 2026-12-23 WebMCP
+
+- The draft has `window.toolManager`. Chrome 157 has only
+  `document.modelContext`, with one flat object. `webTool` in
+  `src/core/ui.ts` supports both.
+- Chrome replaces the message of a thrown error with a general one. Return
+  `{ error }`, so the agent can correct its call.
+- Published HTML cannot register a tool. Chrome 157 gave `NotAllowedError`
+  in the preview frame. Do not add `allow="tools"` to the frame.
+- `read_plop` returns the entry file only. `viewing` names the file on
+  screen, which can be another file.
+- Test with the Chrome flag `--enable-features=WebMCPTesting`.
+- Sources, read on 2026-12-23:
+  [draft](https://webmachinelearning.github.io/webmcp/),
+  [Chrome documents](https://developer.chrome.com/docs/ai/webmcp).
+- Open question: is an origin trial token worth it? Without one, ordinary
+  Chrome visitors do not have the API.

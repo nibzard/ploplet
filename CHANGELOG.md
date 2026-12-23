@@ -8,6 +8,7 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 
 - `GET /.well-known/search?q={query}` searches the agent instructions, the HTTP guide, the questions and the prices, and returns Markdown. It never returns a Plop. The site pages and the Markdown documents name the endpoint for agents.
 - `robots.txt` has Content Signals. AI agents may use every page that they can read as input. Search engines may index the public documents, but not Plops. No content is for model training.
+- The pages give tools to an agent in the browser through WebMCP. A Plop page has `read_plop` and `open_file`. The home page has `search_docs`. No tool publishes, changes or deletes a Plop.
 
 ### Changed
 

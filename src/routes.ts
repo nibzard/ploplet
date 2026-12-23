@@ -11,7 +11,7 @@ import {
 import cli from "../cli/package.json";
 import { asset, view } from "./handlers/view";
 import { waitlist, confirm, confirmPage } from "./handlers/waitlist";
-import { code, escape, page } from "./core/ui";
+import { code, escape, page, webTools } from "./core/ui";
 import { linkSeal, markFile } from "./core/seal";
 import { brand } from "./brand";
 import { rpc } from "./core/mcp";
@@ -1102,7 +1102,18 @@ const faq: [string, string][] = [
   ],
 ];
 
-const homeScript = `
+const homeScript = `${webTools}
+webTool('search_docs',{
+  title:'Search the Ploplet documents',
+  description:'Search the public Ploplet documents: how to publish, update, extend and delete, the HTTP API, limits, prices and common questions. Returns Markdown. It does not search published files.',
+  inputSchema:{type:'object',properties:{query:{type:'string',description:'Keywords or a question'}},required:['query']},
+  outputSchema:{type:'object',properties:{markdown:{type:'string'},error:{type:'string'}}},
+  annotations:{readOnlyHint:true},
+},async({query})=>{
+  const res=await fetch('/.well-known/search?q='+encodeURIComponent(query));
+  if(!res.ok)throw new Error((await res.json()).message);
+  return{markdown:await res.text()};
+});
 const form=document.getElementById('waitlist');
 const planSelect=document.getElementById('wl-plan');
 const emailInput=document.getElementById('wl-email');

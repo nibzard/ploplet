@@ -33,6 +33,13 @@ test("private retries, version checks, stable viewer and immutable assets", asyn
   expect((await post({ ...input, title: "changed" })).status).toBe(409);
   const html = await (await SELF.fetch(first.url)).text();
   expect(html).toContain('sandbox="allow-scripts"');
+  // The page gives two tools to an agent in the browser (WebMCP).
+  expect(html).toContain("webTool('read_plop'");
+  expect(html).toContain("webTool('open_file'");
+  // The frame gets no permission, so published HTML cannot add a tool.
+  const frames = html.match(/<iframe[^>]*>/g)!;
+  expect(frames).toHaveLength(1);
+  expect(frames[0]).not.toMatch(/ allow=|allow-same-origin/);
   expect(html).toContain("Joe &amp; Ali");
   expect(html).not.toContain(first.write_token);
   const slug = new URL(first.url).pathname.slice(1);
