@@ -7,6 +7,11 @@ updates:
     groups:
       dev-dependencies:
         dependency-type: development
+    # typescript-eslint supports TypeScript below 6.1 only. One update that
+    # npm cannot install blocks the whole group.
+    ignore:
+      - dependency-name: typescript
+        versions: [">=6.1.0"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

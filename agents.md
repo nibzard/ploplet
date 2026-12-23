@@ -11,7 +11,7 @@ Read the [shared account and publication contract](../letware/spec.md) before im
 * **Platform:** Cloudflare Workers (TypeScript, ESM, `nodejs_compat`), D1 (SQLite), R2 (presigned direct upload), required `LiveRoom` Durable Object (WebSocket live-reload only).
 * **Shared baseline rule (`src/core/`):** Implement the 6 generic primitives (`preview.ts`, `r2.ts`, `ax.ts`, `mcp.ts`, `auth.ts`, `ui.ts`) inside `src/core/` with **zero imports of `plop`-specific tables, routes, or types**, so they extract cleanly into version-pinned `@letware/core` when building `plotlet`. Follow the shared repo layout in [../letware/architecture.md](../letware/architecture.md).
 * **Integrations:** Cloudflare Email Sending through Letware accounts (local test inbox), Polar (paid retention tier), Streamable HTTP MCP (2025-06-18), zero-dependency Node 22+ CLI.
-* **Quality gate:** `npm run build && npm test && npm run lint` (Vitest + `@cloudflare/vitest-pool-workers` + `better-sqlite3`, ESLint). Apply D1 schema changes via numbered migrations in `migrations/`.
+* **Quality gate:** `npm run build && npm test && npm run lint` (Vitest + `@cloudflare/vitest-plugin` + `better-sqlite3`, ESLint). Apply D1 schema changes via numbered migrations in `migrations/`.
 
 ## 2. Hard Complexity Ceilings (Bitter Lesson Discipline)
 

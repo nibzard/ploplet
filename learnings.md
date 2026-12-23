@@ -455,3 +455,16 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
 - `WEBMCP_TOKEN` in `wrangler.toml` is the origin trial token. The home and
   Plop pages send it as `Origin-Trial`. It expires on 2027-05-25, and the
   trial covers Chrome 149 to 166. The preview origin must never send it.
+
+## 2026-12-23 Dependency updates
+
+- `@cloudflare/vitest-plugin` replaces `@cloudflare/vitest-pool-workers`.
+  The old package gets no updates and supports only vitest 4, so npm could
+  not install the Dependabot group with vitest 5.
+- `typescript-eslint` 8.77 supports TypeScript below 6.1. `dependabot.yml`
+  ignores later versions. Remove the rule when the limit moves.
+- The tests do not render a PDF. After a `pdfjs-dist` update, publish a PDF
+  to a local Worker and open it in a browser.
+- Sources, read on 2026-12-23:
+  [migration guide](https://developers.cloudflare.com/workers/testing/vitest-integration/migration-guides/migrate-to-vitest-plugin/),
+  [setup-node releases](https://github.com/actions/setup-node/releases).
