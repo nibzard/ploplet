@@ -17,6 +17,8 @@ export interface Env {
   RESEND_SEGMENT_ID?: string;
   /** Sender of the waitlist confirmation, for example `Ploplet <a@b.c>`. */
   RESEND_FROM?: string;
+  /** Chrome origin trial token, so visitors get WebMCP without a flag. */
+  WEBMCP_TOKEN?: string;
 }
 export class LiveRoom extends DurableObject<Env> {
   async fetch(request: Request) {

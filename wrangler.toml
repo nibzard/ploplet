@@ -58,6 +58,9 @@ PREVIEW_ORIGIN = "https://preview.ploplet.xyz"
 RESEND_SEGMENT_ID = "89c575ce-6b39-4950-947c-1bba776a1c31"
 # The sender of the waitlist confirmation. Resend must hold this domain.
 RESEND_FROM = "Ploplet <hi@ploplet.xyz>"
+# Chrome origin trial for WebMCP. The token is public and works only on
+# https://ploplet.xyz. It expires on 2027-05-25.
+WEBMCP_TOKEN = "AnWNYnoKd43NcmB4tGQ2trlQEXruIOG6P5TZEUvGI+XtDCLG046CoUh9/syrz6EPdBK9FvYD0R1Z1bOiMOfcNg8AAABLeyJvcmlnaW4iOiJodHRwczovL3Bsb3BsZXQueHl6OjQ0MyIsImZlYXR1cmUiOiJXZWJNQ1AiLCJleHBpcnkiOjE4MTEyMDMyMDB9"
 
 [[env.production.d1_databases]]
 binding = "DB"

@@ -452,5 +452,6 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
 - Sources, read on 2026-12-23:
   [draft](https://webmachinelearning.github.io/webmcp/),
   [Chrome documents](https://developer.chrome.com/docs/ai/webmcp).
-- Open question: is an origin trial token worth it? Without one, ordinary
-  Chrome visitors do not have the API.
+- `WEBMCP_TOKEN` in `wrangler.toml` is the origin trial token. The home and
+  Plop pages send it as `Origin-Trial`. It expires on 2027-05-25, and the
+  trial covers Chrome 149 to 166. The preview origin must never send it.

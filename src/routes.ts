@@ -286,6 +286,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
       style: homeStyle,
       script: homeScript,
       headers: {
+        ...(env.WEBMCP_TOKEN && { "Origin-Trial": env.WEBMCP_TOKEN }),
         Link: '</.well-known/api-catalog>; rel="api-catalog", </.well-known/ai-catalog.json>; rel="ai-catalog", </openapi.json>; rel="service-desc", </SKILL.md>; rel="service-doc"',
       },
     });

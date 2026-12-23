@@ -442,6 +442,25 @@ test("agents can search the public documents with one request", async () => {
   const viewer = await SELF.fetch(plop.url, {
     headers: { Accept: "text/html" },
   });
+  // The pages with WebMCP tools send the trial token, if there is one. The
+  // preview origin holds the files of strangers, so it never sends it.
+  expect(viewer.headers.has("Origin-Trial")).toBe(false);
+  const { src } = await (await SELF.fetch(plop.url + ".json")).json();
+  for (const [address, token] of [
+    [root + "/", "trial"],
+    [plop.url, "trial"],
+    [src, null],
+  ]) {
+    const res = await route(
+      new Request(address, {
+        headers: { Accept: "text/html", "Sec-Fetch-Dest": "iframe" },
+      }),
+      { ...env, WEBMCP_TOKEN: "trial" },
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Origin-Trial")).toBe(token);
+    await res.arrayBuffer();
+  }
   expect(await viewer.text()).not.toContain("agent:endpoint");
 });
 

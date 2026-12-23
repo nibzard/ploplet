@@ -102,6 +102,7 @@ export function viewer(
     frames: env.PREVIEW_ORIGIN,
     connect: env.APP_ORIGIN.replace(/^http/, "ws"),
     standaloneStyle: style,
+    headers: env.WEBMCP_TOKEN ? { "Origin-Trial": env.WEBMCP_TOKEN } : {},
     body: `${frame(escape(src))}
  <aside id="dock" hidden aria-label="Preview controls">
  <section id="panel" hidden aria-labelledby="title">
