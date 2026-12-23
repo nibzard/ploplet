@@ -1,7 +1,7 @@
 import type { Env } from "../index";
 import { error, noStoreJson } from "../core/ax";
 import { hmac, matches } from "../core/auth";
-import { counted, limited } from "./publish";
+import { counted, limited, uncount } from "./publish";
 
 // The email names the plan, so the person recognizes the request.
 const plans = new Map([
@@ -73,9 +73,12 @@ export async function waitlist(
   if (await limited(env, ip, "waitlist", 10))
     return error(429, "limited", "Too many requests.", "Try again next hour.");
   const accepted = noStoreJson({ ok: true, plan });
-  // One address gets at most two messages a day, whoever asks. The answer
-  // stays the same, so it does not tell who signed up.
-  if (await counted(env, "waitlist-mail:" + email, 2, day)) return accepted;
+  // One address (including dot and +suffix variants) gets at most two messages
+  // a day, whoever asks. The answer stays the same, so it does not tell who signed up.
+  const [local, domain] = email.split("@");
+  const mailKey =
+    "waitlist-mail:" + local.split("+")[0].replaceAll(".", "") + "@" + domain;
+  if (await counted(env, mailKey, 2, day)) return accepted;
   const payload = btoa(
     encodeURIComponent(
       JSON.stringify([email, plan, Date.now() + confirmDays * day]),
@@ -92,6 +95,7 @@ export async function waitlist(
     ...message(plans.get(plan)!, link, env.APP_ORIGIN),
   }).catch(() => undefined);
   if (!sent?.ok) {
+    await uncount(env, mailKey, day);
     console.error("Resend confirmation failed:", sent?.status);
     return error(
       502,

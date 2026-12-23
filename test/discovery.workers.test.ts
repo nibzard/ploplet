@@ -835,7 +835,7 @@ test("the flows in the HTTP guide work as the guide describes them", async () =>
     await SELF.fetch(
       address,
       json({
-        files: data.files,
+        files: { ...data.files, "note.txt": "v2" },
         id: ready.id,
         write_token: ready.write_token,
         expected_version: 1,
@@ -917,10 +917,41 @@ test("the waitlist stores an address only after its owner confirms", async () =>
     expect((await confirm(mail, "192.0.2.1", { token })).status).toBe(400);
     vi.useRealTimers();
     status = 403;
-    const failed = await waitlist(mail, "192.0.2.1", { email: "b@example.com" });
-    expect(failed.status).toBe(502);
+    // Failed sends do not consume the daily mail slot or produce a false 200.
+    for (let i = 0; i < 3; i++) {
+      const failed = await waitlist(mail, "192.0.2.2", { email: "b@example.com" });
+      expect(failed.status).toBe(502);
+    }
+    status = 200;
+    expect(
+      (await waitlist(mail, "192.0.2.2", { email: "b@example.com" })).status,
+    ).toBe(200);
+    // Dot and +suffix variants share the same 2/day cap as the canonical address.
+    const beforeVariants = calls.length;
+    expect(
+      (await waitlist(mail, "192.0.2.3", { email: "f.o.u.n.d.e.r+1@example.com" }))
+        .status,
+    ).toBe(200);
+    expect(
+      (await waitlist(mail, "192.0.2.3", { email: "founder+2@example.com" }))
+        .status,
+    ).toBe(200);
+    expect(calls.length).toBe(beforeVariants);
   } finally {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  }
+});
+
+test("Free plan copy CTA has data-copy and drop pages allow about: frames", async () => {
+  const home = await (await get("/", { Accept: "text/html" })).text();
+  expect(home).not.toContain('href="#">Copy agent prompt');
+  expect(home).toMatch(/data-copy="[^"]+"[^>]*>Copy agent prompt/);
+
+  for (const path of ["/markdown-viewer", "/csv-viewer"]) {
+    const res = await get(path, { Accept: "text/html" });
+    expect(res.headers.get("Content-Security-Policy")).toContain(
+      "frame-src about:",
+    );
   }
 });

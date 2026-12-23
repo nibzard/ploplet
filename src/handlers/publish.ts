@@ -101,19 +101,43 @@ export async function publish(
     return missing();
   const version = current ? Number(expected_version) + 1 : 1;
   if (!old && current && current.version !== expected_version)
-    return error(409, "stale", "Expected version does not match.");
-  if (version > limits.versions)
-    return error(409, "full", "Version limit reached.", "Create another item.");
+    return noStoreJson(
+      {
+        code: "stale",
+        message: "Expected version does not match.",
+        current_version: current.version,
+        next_action:
+          "GET the Plop .json to read the current version, then retry with expected_version set to that number.",
+        docs_url: "/http.md",
+      },
+      409,
+    );
   const data =
     files && typeof files === "object" && !Array.isArray(files)
       ? await snapshot(files as Record<string, unknown>)
-      : undefined;
-  if (!data)
-    return error(
-      400,
-      "invalid_files",
-      "Supply a map of relative paths to UTF-8 text or base64 objects for images and PDFs.",
-    );
+      : ({ error: "invalid_files" } as const);
+  if ("error" in data) {
+    const messages = {
+      too_many_files: [
+        `A version is limited to ${limits.files} files.`,
+        "Reduce the bundle or check /v1/limits.",
+      ],
+      duplicate_path: [
+        "Two file paths normalize to the same name.",
+        "Use distinct relative paths.",
+      ],
+      invalid_path: [
+        "One or more file paths are not valid relative paths.",
+        "Use relative paths without .., ?, #, %, backslashes, or control characters.",
+      ],
+      invalid_files: [
+        "Supply a map of relative paths to UTF-8 text or base64 objects for images and PDFs.",
+        undefined,
+      ],
+    } as const;
+    const [message, next] = messages[data.error];
+    return error(400, data.error, message, next);
+  }
   const runnable = data.assets.find((a) => program(a.path));
   if (runnable)
     return error(
@@ -149,8 +173,36 @@ export async function publish(
           : null);
   if (typeof entry !== "string" || !paths.includes(entry))
     return error(400, "entry", "Specify an entry file from the bundle.");
-  const name = title(input.title, entry);
+  const name =
+    input.title === undefined && current
+      ? current.title
+      : title(input.title, entry);
   const manifest = JSON.stringify(data.assets);
+  // An identical republish keeps the current version and inserts nothing.
+  if (
+    !old &&
+    current &&
+    manifest === current.manifest &&
+    entry === current.entry &&
+    name === current.title
+  ) {
+    const url = env.APP_ORIGIN + "/" + current.slug;
+    return noStoreJson({
+      status: "ready",
+      id: current.id,
+      title: current.title,
+      url,
+      verify_url: url + ".json",
+      version: current.version,
+      expires_at: new Date(current.expires).toISOString(),
+      write_token: undefined,
+      write_token_note:
+        "Not sent again. Keep using the write_token from the first publish. It stays valid for every later version.",
+      files: data.assets,
+    });
+  }
+  if (version > limits.versions)
+    return error(409, "full", "Version limit reached.", "Create another item.");
   const secret = env.PLOPLET_SECRET;
   // A new Plop takes its id from the retry key, so the pending call and
   // the commit after the uploads refer to the same storage prefix. The
@@ -182,16 +234,33 @@ export async function publish(
     )
       token = undefined;
   } else {
+    const ticketFor = (digest: string) =>
+      hmac(secret, `upload:${key}:${entry}:${name}:${manifest}:${digest}`);
+    const stagedNow = Date.now();
+    const liveUploads = await env.DB.prepare(
+      "SELECT token_hash FROM uploads WHERE id=? AND expires>?",
+    )
+      .bind(resource, stagedNow)
+      .all<{ token_hash: string }>();
+    const staging = liveUploads.results.length > 0;
+    if (!current && staging) {
+      const expected = new Set(
+        await Promise.all(
+          data.staged.map(async (a) => hash(await ticketFor(a.digest))),
+        ),
+      );
+      if (liveUploads.results.some((r) => !expected.has(r.token_hash)))
+        return error(
+          409,
+          "retry_conflict",
+          "Retry key already used for a different request.",
+        );
+    }
     const absent = [];
     for (const asset of data.staged) {
       const head = await env.FILES.head(resource + "/" + asset.digest);
       if (head?.size !== asset.size) absent.push(asset);
     }
-    const staging = await env.DB.prepare(
-      "SELECT 1 FROM uploads WHERE id=? LIMIT 1",
-    )
-      .bind(resource)
-      .first();
     if (
       !current &&
       !staging &&
@@ -204,14 +273,13 @@ export async function publish(
         "Try again next hour.",
       );
     if (absent.length) {
-      const now = Date.now();
       // Count each pending file once, across every retry key of this Plop.
       const pending = await env.DB.prepare(
         "SELECT COUNT(*) AS files, COALESCE(SUM(size),0) AS bytes FROM (SELECT digest,size FROM uploads WHERE id=?1 AND expires>?2 UNION SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?3))",
       )
         .bind(
           resource,
-          now,
+          stagedNow,
           JSON.stringify(absent.map((a) => [a.digest, a.size])),
         )
         .first<{ files: number; bytes: number }>();
@@ -226,11 +294,11 @@ export async function publish(
           "Too many pending uploads for this Plop.",
           "Finish the pending publish with its retry_key, or wait for the pending uploads to expire.",
         );
-      const until = now + limits.upload_hours * 3600000;
+      const until = stagedNow + limits.upload_hours * 3600000;
       const uploads = [];
       const statements = [];
       for (const asset of absent) {
-        const ticket = await hmac(secret, "upload:" + key + ":" + asset.digest);
+        const ticket = await ticketFor(asset.digest);
         statements.push(
           env.DB.prepare(
             "INSERT OR IGNORE INTO uploads VALUES(?,?,?,?,?)",
@@ -406,6 +474,11 @@ export async function remove(
 
 /** Deletes the files and rows of a Plop that expired at or before `now`. */
 export async function purge(env: Env, id: string, now: number) {
+  const expired = () =>
+    env.DB.prepare("SELECT 1 FROM plops WHERE id=? AND expires<=?")
+      .bind(id, now)
+      .first();
+  if (!(await expired())) return;
   // The upload rows go before the files. An upload that ends after this
   // finds no row and deletes its own bytes.
   await env.DB.prepare("DELETE FROM uploads WHERE id=?").bind(id).run();
@@ -415,12 +488,7 @@ export async function purge(env: Env, id: string, now: number) {
       await env.FILES.delete(list.objects.map((o) => o.key));
     if (!list.truncated) break;
   }
-  const gone = await env.DB.prepare(
-    "SELECT 1 FROM plops WHERE id=? AND expires<=?",
-  )
-    .bind(id, now)
-    .first();
-  if (!gone) return;
+  if (!(await expired())) return;
   await env.DB.batch([
     env.DB.prepare("DELETE FROM plop_versions WHERE id=?").bind(id),
     env.DB.prepare("DELETE FROM plops WHERE id=? AND expires<=?").bind(id, now),
@@ -455,15 +523,27 @@ export async function counted(
   max: number,
   period: number,
 ) {
+  if (max <= 0) return true;
   const slot = Math.floor(Date.now() / period);
   // The secret keeps a reader of the table from finding the addresses.
   const bucket = await hmac(env.PLOPLET_SECRET, key + ":" + slot);
   const hits = await env.DB.prepare(
-    "INSERT INTO rate_buckets VALUES (?,1,?) ON CONFLICT(bucket) DO UPDATE SET hits=hits+1 RETURNING hits",
+    "INSERT INTO rate_buckets VALUES (?,1,?) ON CONFLICT(bucket) DO UPDATE SET hits=hits+1 WHERE hits<? RETURNING hits",
   )
-    .bind(bucket, (slot + 1) * period)
+    .bind(bucket, (slot + 1) * period, max)
     .first<number>("hits");
-  return !hits || hits > max;
+  return !hits;
+}
+
+/** Releases one slot counted by `counted` in the current period. */
+export async function uncount(env: Env, key: string, period: number) {
+  const slot = Math.floor(Date.now() / period);
+  const bucket = await hmac(env.PLOPLET_SECRET, key + ":" + slot);
+  await env.DB.prepare(
+    "UPDATE rate_buckets SET hits=hits-1 WHERE bucket=? AND hits>0",
+  )
+    .bind(bucket)
+    .run();
 }
 
 /** Stores the bytes for one staged file after checking size and digest. */

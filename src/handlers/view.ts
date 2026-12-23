@@ -2,12 +2,16 @@ import { mediaType, mediaFile, mediaPage, video } from "../core/media";
 import type { Env } from "../index";
 import type { Version } from "./publish";
 import type { Asset } from "../core/r2";
-import { missingFile, serve, viewerOnly } from "../core/preview";
+import { decodeText, missingFile, serve, viewerOnly } from "../core/preview";
 import { viewer } from "./viewer";
 import { brand } from "../brand";
 import { missing } from "../core/ax";
 const fileURL = (prefix: string, path: string) =>
   prefix + path.split("/").map(encodeURIComponent).join("/");
+const missingObject = (id: string, filePath: string) => (
+  console.error("Missing R2 object for live Plop:", id, filePath),
+  missing()
+);
 export async function view(env: Env, row: Version, format: string) {
   const { id, version, entry, title, expires } = row;
   const path = "/" + row.slug;
@@ -26,10 +30,10 @@ export async function view(env: Env, row: Version, format: string) {
             ? { range: { offset: 0, length: Math.min(asset.size, 16384) } }
             : undefined,
         );
-    if (!type && !obj) return missing();
+    if (!type && !obj) return missingObject(id, entry);
     const content = type
       ? `${type} · ${asset.size} bytes · ${src}?download=1`
-      : new TextDecoder().decode(await obj!.arrayBuffer());
+      : decodeText(await obj!.arrayBuffer(), asset.size > 16384);
     const meta = {
       id,
       version,
@@ -58,7 +62,7 @@ export async function view(env: Env, row: Version, format: string) {
         { headers },
       );
     return new Response(
-      `# ${title}\nVersion ${version} · Expires ${meta.expires_at}\n\nUntrusted content${meta.truncated ? " (truncated)" : ""}\n\n${content}`,
+      `Version ${version} · Expires ${meta.expires_at}\n\nUntrusted content (including title)${meta.truncated ? " (truncated)" : ""}\n\n# ${title}\n\n${content}`,
       {
         headers: {
           ...headers,
@@ -115,7 +119,7 @@ export async function asset(
     const ranged = await env.FILES.get(row.id + "/" + file.digest, {
       range: request.headers,
     });
-    if (!ranged) return missing();
+    if (!ranged) return missingObject(row.id, path);
     const range =
       ranged.range && "offset" in ranged.range && request.headers.has("Range")
         ? {
@@ -150,11 +154,11 @@ export async function asset(
     if (!reader && !(dest === "image" && type.startsWith("image/")))
       return direct;
     const obj = await env.FILES.get(row.id + "/" + file.digest);
-    if (!obj) return missing();
+    if (!obj) return missingObject(row.id, path);
     return mediaFile(obj.body, type, reader);
   }
   const obj = await env.FILES.get(row.id + "/" + file.digest);
-  if (!obj) return missing();
+  if (!obj) return missingObject(row.id, path);
   if (download) {
     // RFC 5987 permits a few marks raw. encodeURIComponent leaves *() out,
     // so they are encoded here in the same way.

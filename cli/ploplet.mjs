@@ -65,16 +65,21 @@ const retryKeyPattern = /^[a-zA-Z0-9_-]{32,128}$/;
 const media = /\.(png|jpe?g|gif|webp|avif|pdf|mp4|webm)$/i;
 // Names that often hold keys, passwords or private data. Anyone with the
 // link can read a published file, so the command asks for an option first.
-const sensitive = (path) => {
-  const name = path.split("/").pop().toLowerCase();
-  return (
-    /\.(pem|key|p12|pfx|jks|keystore|kdbx|ovpn|tfstate|sqlite3?|db|env)$/.test(
-      name,
-    ) ||
-    /^id_(rsa|dsa|ecdsa|ed25519)$/.test(name) ||
-    /secret|credential|password|passwd|private[-_.]?key/.test(name)
-  );
-};
+const sensitive = (path) =>
+  path
+    .toLowerCase()
+    .split("/")
+    .some(
+      (part) =>
+        /^\.env(\.|$)/.test(part) ||
+        /\.(pem|key|p12|pfx|jks|keystore|kdbx|ovpn|tfstate|sqlite3?|db|env)$/.test(
+          part,
+        ) ||
+        /^id_(rsa|dsa|ecdsa|ed25519)$/.test(part) ||
+        /(^|[-_.])(secrets?|credentials?|passwords?|passwd|tokens?|apikeys?|api[-_.]?keys?|private[-_.]?keys?|keys?)([-_.]|$)/.test(
+          part,
+        ),
+    );
 const decoder = new TextDecoder("utf8", { fatal: true, ignoreBOM: true });
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const count = (n, noun) => `${n} ${n === 1 ? noun : noun + "s"}`;

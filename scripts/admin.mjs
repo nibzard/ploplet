@@ -44,7 +44,7 @@ const out = execFileSync(
     ...target,
     "--json",
     "--command",
-    `UPDATE plops SET expires=${expires} WHERE ${where} AND expires>0 RETURNING id`,
+    `UPDATE plops SET expires=${expires} WHERE ${where} AND expires>${mode === "keep" ? Date.now() : 0} RETURNING id`,
   ],
   { encoding: "utf8", env: { ...process.env, WRANGLER_HIDE_BANNER: "true" } },
 );
@@ -56,5 +56,5 @@ if (!rows.length) {
 console.log(
   mode === "keep"
     ? `Kept ${rows[0].id} until 2100-01-01.`
-    : `Took down ${rows[0].id}. The hourly cron deletes its files.`,
+    : `Took down ${rows[0].id}. The cleanup cron deletes its files.`,
 );

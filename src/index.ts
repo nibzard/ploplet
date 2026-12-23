@@ -22,10 +22,13 @@ export interface Env {
   /** Usage events. Without the binding, the Worker records nothing. */
   METRICS?: AnalyticsEngineDataset;
 }
+const maxRoomSockets = 100;
 export class LiveRoom extends DurableObject<Env> {
   async fetch(request: Request) {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
       return error(426, "upgrade", "WebSocket required.");
+    if (this.ctx.getWebSockets().length >= maxRoomSockets)
+      return error(429, "limited", "Too many live viewers.", "Try again later.");
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
     await this.ctx.storage.setAlarm(Number(request.headers.get("Expires-At")));
@@ -102,17 +105,26 @@ const uploadBatches = 5;
 /** Deletes expired Plops, abandoned uploads and old rate buckets. */
 export async function sweep(env: Env, deadline: number) {
   const now = Date.now();
+  const failed = new Set<string>();
   for (let i = 0; i < plopBatches && Date.now() < deadline; i++) {
     const rows = await env.DB.prepare(
       "SELECT id FROM plops WHERE expires<=? LIMIT ?",
     )
       .bind(now, plopBatch)
       .all<{ id: string }>();
+    let progressed = false;
     for (const { id } of rows.results) {
-      if (Date.now() >= deadline) return;
-      await purge(env, id, now);
+      if (Date.now() >= deadline) break;
+      if (failed.has(id)) continue;
+      try {
+        await purge(env, id, now);
+        progressed = true;
+      } catch (err) {
+        failed.add(id);
+        console.error("Purge failed:", id, err);
+      }
     }
-    if (rows.results.length < plopBatch) break;
+    if (!progressed || rows.results.length < plopBatch) break;
   }
   // Abandoned uploads: delete bytes that no committed version and no live
   // upload references.

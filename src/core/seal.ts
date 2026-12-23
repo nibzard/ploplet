@@ -16,12 +16,23 @@ const outlines = glyphs as Record<string, string>;
 export const syllablesOf = (name: string) =>
   name.match(/[^aiueo]?[aiueo]/g) ?? [];
 
-/** True when every name of the slug maps to kana. */
-export const sealable = (slug: string) =>
-  slug.split("-").every((name) => {
-    const parts = syllablesOf(name);
-    return parts.join("") === name && parts.every((s) => s in outlines);
-  });
+/** True when every name of the slug maps to kana (at most 4 names of 4 syllables). */
+export const sealable = (slug: string) => {
+  const names = slug.split("-");
+  return (
+    names.length >= 1 &&
+    names.length <= 4 &&
+    names.every((name) => {
+      const parts = syllablesOf(name);
+      return (
+        parts.length >= 1 &&
+        parts.length <= 4 &&
+        parts.join("") === name &&
+        parts.every((s) => s in outlines)
+      );
+    })
+  );
+};
 
 const cell = 100;
 const pad = 34;

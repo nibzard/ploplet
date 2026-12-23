@@ -1,19 +1,30 @@
 // ABOUTME: Runs in the browser on /markdown-viewer and /csv-viewer. Shows a
 // ABOUTME: dropped file on the device, and uploads it only for a link.
-import { readerPage } from "./core/preview";
+import { decodeText, readerPage } from "./core/preview";
 
 const $ = (id) => document.getElementById(id);
 const drop = $("drop");
 const { accent, max } = drop.dataset;
 const { nonce } = document.querySelector("script[nonce]");
+const storageKey = `ploplet:drop:${location.pathname}`;
 // The reader page is one string, so the browser needs a limit.
 const viewBytes = 20 * 1024 * 1024;
 const cells = 100000;
 
 /** The open file: { name, bytes, key }. */
 let open;
-/** The published file: { id, write_token }. It lives as long as the page. */
+/** The published file: { id, write_token, url, name }. */
 let made;
+
+const saveMade = (value) => {
+  made = value;
+  try {
+    if (value) sessionStorage.setItem(storageKey, JSON.stringify(value));
+    else sessionStorage.removeItem(storageKey);
+  } catch {
+    // Private browsing or blocked storage: keep the token in memory only.
+  }
+};
 
 const say = (text) => ($("drop-state").textContent = text);
 const count = (event) =>
@@ -29,7 +40,7 @@ async function show(file) {
   if (!ext) return say("This page opens .md and .csv files.");
   if (file.size > viewBytes) return say("This file is larger than 20 MiB.");
   const bytes = await file.arrayBuffer();
-  const page = readerPage(new TextDecoder().decode(bytes), ext, accent, cells);
+  const page = readerPage(decodeText(bytes), ext, accent, cells);
   // The reader escapes the file, so the only script is the one that sorts.
   // The frame has its own origin and no network.
   $("drop-frame").srcdoc = page.replace(
@@ -42,7 +53,7 @@ async function show(file) {
     bytes,
     key: crypto.randomUUID(),
   };
-  made = undefined;
+  saveMade(undefined);
   $("drop-name").textContent = file.name;
   $("drop-view").hidden = false;
   $("drop-link").hidden = true;
@@ -65,9 +76,14 @@ async function send(path, body) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  const data = await response.json();
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error("The server returned an unexpected response.");
+  }
   if (!response.ok)
-    throw new Error(`${data.message} ${data.next_action ?? ""}`);
+    throw new Error(`${data.message ?? "Request failed."} ${data.next_action ?? ""}`.trim());
   return data;
 }
 
@@ -94,9 +110,20 @@ async function getLink() {
       data = await send("/v1/publish", request);
     }
     if (data.status !== "ready") throw new Error("The upload failed.");
-    // The reader opened another file during the upload.
-    if (file !== open) return;
-    made = data;
+    // The reader opened another file during the upload: delete the orphan now.
+    if (file !== open) {
+      if (data.id && data.write_token)
+        send("/v1/delete", { id: data.id, write_token: data.write_token }).catch(
+          () => {},
+        );
+      return;
+    }
+    saveMade({
+      id: data.id,
+      write_token: data.write_token,
+      url: data.url,
+      name: file.name,
+    });
     $("drop-url").href = $("drop-url").textContent = data.url;
     $("drop-copy").dataset.copy = data.url;
     $("drop-get").hidden = true;
@@ -113,14 +140,31 @@ async function removeLink() {
   try {
     const { id, write_token } = made;
     await send("/v1/delete", { id, write_token });
-    open.key = crypto.randomUUID();
+    saveMade(undefined);
+    if (open) open.key = crypto.randomUUID();
     $("drop-link").hidden = true;
-    $("drop-get").hidden = false;
+    $("drop-get").hidden = !open;
     $("drop-get").disabled = false;
     say("The link and the uploaded file are gone.");
   } catch (error) {
     say(`The link is still there. ${error.message}`);
   }
+}
+
+try {
+  const saved = JSON.parse(sessionStorage.getItem(storageKey) || "null");
+  if (saved?.id && saved?.write_token && saved?.url) {
+    made = saved;
+    $("drop-name").textContent = saved.name || "Published file";
+    $("drop-url").href = $("drop-url").textContent = saved.url;
+    $("drop-copy").dataset.copy = saved.url;
+    $("drop-view").hidden = false;
+    $("drop-get").hidden = true;
+    $("drop-link").hidden = false;
+    say("Your link is still active. You can copy or delete it here.");
+  }
+} catch {
+  // Ignore unavailable or malformed sessionStorage.
 }
 
 const take = (file) =>

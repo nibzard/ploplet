@@ -3,6 +3,44 @@ import { escape as esc } from "./ui";
 export const frame = (src: string) =>
   `<iframe title="Published content" sandbox="allow-scripts" referrerpolicy="no-referrer" src="${src}"></iframe>`;
 
+/**
+ * Decodes text bytes: respects UTF-16/UTF-8 BOMs, tries strict UTF-8, and
+ * falls back to Windows-1252 (common for Excel CSV exports). When `truncated`
+ * is true, trims a partial trailing UTF-8 sequence before strict validation.
+ */
+export function decodeText(
+  input: ArrayBuffer | Uint8Array,
+  truncated = false,
+): string {
+  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+  if (bytes.length >= 2) {
+    if (bytes[0] === 0xff && bytes[1] === 0xfe)
+      return new TextDecoder("utf-16le").decode(bytes);
+    if (bytes[0] === 0xfe && bytes[1] === 0xff)
+      return new TextDecoder("utf-16be").decode(bytes);
+  }
+  if (
+    bytes.length >= 3 &&
+    bytes[0] === 0xef &&
+    bytes[1] === 0xbb &&
+    bytes[2] === 0xbf
+  )
+    return new TextDecoder("utf-8").decode(bytes);
+  let sample = bytes;
+  if (truncated && sample.length > 0) {
+    let end = sample.length;
+    const floor = Math.max(0, end - 4);
+    while (end > floor && (sample[end - 1] & 0xc0) === 0x80) end--;
+    if (end > 0 && sample[end - 1] >= 0xc0) end--;
+    sample = sample.subarray(0, end);
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(sample);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+}
+
 // A larger text file shows as plain text. It streams, so its size costs no
 // memory, and hostile Markdown costs little time.
 const formattedBytes = 1048576;

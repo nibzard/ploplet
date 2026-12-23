@@ -2,6 +2,26 @@
 // ABOUTME: browser share.
 import { expect, test } from "vitest";
 import { csvTable } from "../src/core/readers";
+import { decodeText } from "../src/core/preview";
+
+test("decodeText handles UTF-8, UTF-16 BOM, and Windows-1252 fallback", () => {
+  // Windows-1252 "Hélène,Zürich" (0xe9 = é, 0xfc = ü)
+  const win1252 = new Uint8Array([
+    0x48, 0xe9, 0x6c, 0xe8, 0x6e, 0x65, 0x2c, 0x5a, 0xfc, 0x72, 0x69, 0x63,
+    0x68,
+  ]);
+  expect(decodeText(win1252)).toBe("Hélène,Zürich");
+  // UTF-16LE with BOM for "Hi"
+  const utf16le = new Uint8Array([0xff, 0xfe, 0x48, 0x00, 0x69, 0x00]);
+  expect(decodeText(utf16le)).toBe("Hi");
+  // Valid UTF-8 stays UTF-8
+  expect(decodeText(new TextEncoder().encode("Hélène,Zürich"))).toBe(
+    "Hélène,Zürich",
+  );
+  // Truncated multi-byte UTF-8 still decodes as UTF-8, not Windows-1252.
+  const full = new TextEncoder().encode("café");
+  expect(decodeText(full.subarray(0, full.length - 1), true)).toBe("caf");
+});
 
 const cells = (html: string | null) =>
   [...(html ?? "").matchAll(/<(?:td|button)>([^<]*)</g)].map((m) => m[1]);

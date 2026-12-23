@@ -36,6 +36,10 @@ export function program(path: string) {
   return name.includes(".") && programs.has(name.split(".").pop()!);
 }
 
+export type SnapshotError = {
+  error: "too_many_files" | "duplicate_path" | "invalid_path" | "invalid_files";
+};
+
 /**
  * Reads a publish file map. Text is a string, small media is { base64 },
  * and a staged file is { sha256, size } whose bytes arrive by upload.
@@ -44,19 +48,17 @@ export async function snapshot(files: Record<string, unknown>) {
   const entries = Object.entries(files).map(
     ([key, data]) => [key.normalize("NFC"), data] as const,
   );
-  if (
-    !entries.length ||
-    entries.length > 100 ||
-    new Set(entries.map(([p]) => p)).size !== entries.length
-  )
-    return;
+  if (!entries.length) return { error: "invalid_files" } as SnapshotError;
+  if (entries.length > 100) return { error: "too_many_files" } as SnapshotError;
+  if (new Set(entries.map(([p]) => p)).size !== entries.length)
+    return { error: "duplicate_path" } as SnapshotError;
   let total = 0;
   let inline = 0;
   const assets: Asset[] = [];
   const bodies = new Map<string, Uint8Array>();
   const staged: Asset[] = [];
   for (const [path, data] of entries.sort(([a], [b]) => (a < b ? -1 : 1))) {
-    if (!validPath(path)) return;
+    if (!validPath(path)) return { error: "invalid_path" } as SnapshotError;
     if (
       data &&
       typeof data === "object" &&
@@ -70,7 +72,7 @@ export async function snapshot(files: Record<string, unknown>) {
         !Number.isSafeInteger(size) ||
         (size as number) < 0
       )
-        return;
+        return { error: "invalid_files" } as SnapshotError;
       const asset = { path, digest: sha256, size: size as number };
       total += asset.size;
       staged.push(asset);
@@ -85,14 +87,14 @@ export async function snapshot(files: Record<string, unknown>) {
         !("base64" in data) ||
         typeof data.base64 !== "string"
       )
-        return;
+        return { error: "invalid_files" } as SnapshotError;
       try {
         bytes = Uint8Array.from(atob(data.base64), (c) => c.charCodeAt(0));
       } catch {
-        return;
+        return { error: "invalid_files" } as SnapshotError;
       }
     } else if (typeof data === "string") bytes = new TextEncoder().encode(data);
-    else return;
+    else return { error: "invalid_files" } as SnapshotError;
     total += bytes.length;
     inline += bytes.length;
     const digest = await hash(bytes);

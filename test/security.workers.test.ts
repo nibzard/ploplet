@@ -5,11 +5,11 @@ import created from "../migrations/0004_extend.sql?raw";
 import committed from "../migrations/0005_versions.sql?raw";
 import waitlistSql from "../migrations/0006_waitlist.sql?raw";
 import { env, SELF } from "cloudflare:test";
-import { beforeAll, beforeEach, expect, test } from "vitest";
+import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { limits } from "../src/core/ax";
 import { network } from "../src/core/auth";
-import { orphans, sweep } from "../src/index";
-import { upload } from "../src/handlers/publish";
+import worker, { orphans, sweep } from "../src/index";
+import { purge, upload } from "../src/handlers/publish";
 
 const root = "http://127.0.0.1:8787";
 const preview = "http://localhost:8787";
@@ -564,4 +564,189 @@ test("an empty file shows, and a script downloads as text", async () => {
     headers: { "Sec-Fetch-Dest": "script" },
   });
   expect(loaded.headers.get("Content-Type")).toContain("text/javascript");
+});
+
+test("404 seal is bounded for long paths", async () => {
+  const manyWords = "/" + Array(200).fill("rayuka").join("-");
+  const res1 = await SELF.fetch(root + manyWords, {
+    headers: { Accept: "text/html" },
+  });
+  expect(res1.status).toBe(404);
+  const html1 = await res1.text();
+  expect(html1).not.toContain('class="seal faded"');
+  expect(html1.length).toBeLessThan(30000);
+
+  const longWord = "/" + "a".repeat(2000);
+  const res2 = await SELF.fetch(root + longWord, {
+    headers: { Accept: "text/html" },
+  });
+  expect(res2.status).toBe(404);
+  const html2 = await res2.text();
+  expect(html2).not.toContain('class="seal faded"');
+  expect(html2.length).toBeLessThan(30000);
+});
+
+test("a pending staged publish cannot be taken over with another manifest", async () => {
+  const key = crypto.randomUUID();
+  const big = "z".repeat(40000);
+  const staged = {
+    "index.html": { sha256: await sha256(big), size: big.length },
+  };
+  const pending = await post({ files: staged, retry_key: key });
+  expect(pending.status).toBe(202);
+  const plan = await pending.json();
+
+  // Attacker with the same retry key tries an inline manifest.
+  const hijacked = await post({
+    files: { "index.html": "<h1>hijacked</h1>" },
+    retry_key: key,
+  });
+  expect(hijacked.status).toBe(409);
+  expect((await hijacked.json()).code).toBe("retry_conflict");
+
+  // Attacker tries a different staged file with the same retry key.
+  const other = "y".repeat(40000);
+  const hijackedStaged = await post({
+    files: { "index.html": { sha256: await sha256(other), size: other.length } },
+    retry_key: key,
+  });
+  expect(hijackedStaged.status).toBe(409);
+  expect((await hijackedStaged.json()).code).toBe("retry_conflict");
+
+  // Original publisher still completes the upload and commits.
+  const put = await SELF.fetch(plan.uploads[0].url, { method: "PUT", body: big });
+  expect(put.status).toBe(200);
+  const ready = await post({ files: staged, retry_key: key });
+  expect(ready.status).toBe(200);
+  expect((await ready.json()).status).toBe("ready");
+});
+
+test("rate-limited requests do not keep incrementing hits in D1", async () => {
+  const ip = "198.51.100.77";
+  for (let i = 0; i < limits.writes_per_hour; i++)
+    expect(
+      (await post({ files: {}, retry_key: crypto.randomUUID() }, "/v1/publish", ip))
+        .status,
+    ).toBe(400);
+  for (let i = 0; i < 5; i++)
+    expect(
+      (await post({ files: {}, retry_key: crypto.randomUUID() }, "/v1/publish", ip))
+        .status,
+    ).toBe(429);
+  const row = await env.DB.prepare("SELECT MAX(hits) AS hits FROM rate_buckets").first<{
+    hits: number;
+  }>();
+  expect(row?.hits).toBe(limits.writes_per_hour);
+});
+
+test("live room caps concurrent sockets and viewer reloads on 404", async () => {
+  const made = await (await post({ files })).json();
+  const viewerHtml = await (
+    await SELF.fetch(made.url, { headers: { Accept: "text/html" } })
+  ).text();
+  // Viewer reloads when refresh() gets 404 (takedown/delete) and jitters reconnect.
+  expect(viewerHtml).toContain("response.status===404");
+  expect(viewerHtml).toContain("Math.random()");
+
+  const sockets: WebSocket[] = [];
+  const liveUrl = made.url + "/live";
+  try {
+    let rejected = 0;
+    for (let i = 0; i < 105; i++) {
+      const res = await SELF.fetch(liveUrl, {
+        headers: {
+          Upgrade: "websocket",
+          Origin: root,
+          "CF-Connecting-IP": `198.51.101.${(i % 200) + 1}`,
+        },
+      });
+      if (res.status === 101 && res.webSocket) {
+        res.webSocket.accept();
+        sockets.push(res.webSocket);
+      } else if (res.status === 429) {
+        rejected++;
+      }
+    }
+    expect(sockets.length).toBeLessThanOrEqual(100);
+    expect(rejected).toBeGreaterThan(0);
+  } finally {
+    for (const ws of sockets) ws.close();
+  }
+});
+
+test("purge checks expiry before deleting R2 objects or uploads", async () => {
+  const made = await (await post({ files })).json();
+  // Plop is still live; purge with current time must keep its files intact.
+  await purge(env, made.id, Date.now());
+  const listed = await env.FILES.list({ prefix: made.id + "/" });
+  expect(listed.objects.length).toBeGreaterThan(0);
+  expect((await SELF.fetch(made.url + ".json")).status).toBe(200);
+});
+
+test("sweep isolates a failing purge and scheduled handler runs cleanup", async () => {
+  const first = await (await post({ files })).json();
+  const second = await (await post({ files })).json();
+  await env.DB.prepare("UPDATE plops SET expires=1 WHERE id IN (?,?)")
+    .bind(first.id, second.id)
+    .run();
+
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  const origList = env.FILES.list.bind(env.FILES);
+  const failingEnv = {
+    ...env,
+    FILES: Object.assign(Object.create(Object.getPrototypeOf(env.FILES)), env.FILES, {
+      list: (opts?: R2ListOptions) => {
+        if (opts?.prefix === first.id + "/")
+          return Promise.reject(new Error("simulated R2 outage"));
+        return origList(opts);
+      },
+      delete: env.FILES.delete.bind(env.FILES),
+    }),
+  };
+  try {
+    await sweep(failingEnv, Date.now() + 20000);
+    expect(errSpy).toHaveBeenCalled();
+    // Second expired Plop was still purged despite the first failing.
+    expect(
+      await env.DB.prepare("SELECT id FROM plops WHERE id=?")
+        .bind(second.id)
+        .first(),
+    ).toBeNull();
+  } finally {
+    errSpy.mockRestore();
+  }
+
+  // Scheduled handler cleans up the remaining expired Plop once R2 recovers.
+  await worker.scheduled(
+    {} as ScheduledController,
+    env,
+    {} as ExecutionContext,
+  );
+  expect(
+    await env.DB.prepare("SELECT id FROM plops WHERE id=?")
+      .bind(first.id)
+      .first(),
+  ).toBeNull();
+});
+
+test("missing R2 object for a live Plop logs console.error", async () => {
+  const made = await (await post({ files })).json();
+  const list = await env.FILES.list({ prefix: made.id + "/" });
+  await env.FILES.delete(list.objects.map((o) => o.key));
+
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const md = await SELF.fetch(made.url + ".md");
+    expect(md.status).toBe(404);
+    const assetRes = await SELF.fetch(
+      preview + "/v/" + slugOf(made.url) + "/1/index.html",
+      { headers: { "Sec-Fetch-Dest": "iframe" } },
+    );
+    expect(assetRes.status).toBe(404);
+    expect(errSpy).toHaveBeenCalledTimes(2);
+    expect(String(errSpy.mock.calls[0].join(" "))).toContain(made.id);
+    expect(String(errSpy.mock.calls[1].join(" "))).toContain(made.id);
+  } finally {
+    errSpy.mockRestore();
+  }
 });

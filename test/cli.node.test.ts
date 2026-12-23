@@ -2018,8 +2018,29 @@ test("files with names of keys or passwords need --include-sensitive", async () 
   const plain = await site.folder({
     "index.html": "Hi",
     "id_rsa.pub": "ssh-rsa",
+    "keyboard.html": "<p>Keys</p>",
   });
   expect((await site.run([plain])).code).toBe(0);
+
+  // Common key files and sensitive folders are refused without --include-sensitive.
+  const more = await site.folder({
+    "index.html": "Hi",
+    ".env.local": "SECRET=1",
+    "apikey.txt": "sk-123",
+    "keys.txt": "k",
+    "token.json": "{}",
+    "secrets/note.txt": "x",
+  });
+  const moreRefused = await site.run([more, "--dry-run"]);
+  expect(moreRefused.code).toBe(1);
+  expect(moreRefused.err).toContain("apikey.txt");
+  expect(moreRefused.err).toContain("keys.txt");
+  expect(moreRefused.err).toContain("token.json");
+  expect(moreRefused.err).toContain("secrets/note.txt");
+  // Passing a dotfile like .env.local directly is also refused.
+  const envRefused = await site.run([join(more, ".env.local"), "--dry-run"]);
+  expect(envRefused.code).toBe(1);
+  expect(envRefused.err).toContain(".env.local");
 });
 
 test("dry-run with --json prints structured file and audience metadata", async () => {
