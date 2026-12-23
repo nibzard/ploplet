@@ -468,3 +468,15 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
 - Sources, read on 2026-12-23:
   [migration guide](https://developers.cloudflare.com/workers/testing/vitest-integration/migration-guides/migrate-to-vitest-plugin/),
   [setup-node releases](https://github.com/actions/setup-node/releases).
+
+## 2026-12-23 PDF worker in the sandbox
+
+- PDF.js runs on the main thread and logs `Setting up fake worker`. The
+  preview frame has no origin, so Chrome refuses a worker from a URL.
+- We keep this. A worker cut the longest block of the page from about
+  125 ms to 30 ms with an 80-page PDF. That does not justify the code.
+- If a heavy PDF is slow, start a classic worker from a blob that calls
+  `import()` on the worker file, and set it as `workerPort`. Chrome 157
+  refuses a `module` worker here. The sandbox and the policy can stay.
+- The tests read only the page source, so check a worker in a browser.
+- Open questions: PDFs with heavy pages, Firefox and Safari.
