@@ -4,7 +4,32 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 
 ## [Unreleased]
 
+## [0.0.8] - 2026-12-23
+
 ### Added
+
+- Legal pages at `/terms` (including `#abuse`) and `/privacy`, linked from the footer, sitemap, `robots.txt` and pricing footnote.
+- Parallel staged uploads (pool of 5) in the CLI and parallel R2 `head`/`put` calls on the server.
+- `migrations/0007_rate_buckets_index.sql` indexing `rate_buckets(expires)` for cron cleanup.
+- `HEAD` support across routes, `Allow` headers on `405`, `Retry-After` on `429`, `416` on unsatisfiable video `Range` requests, and `Disallow: /` on `preview.ploplet.xyz/robots.txt`.
+- Shared UTF-16/UTF-8/Windows-1252 text decoding (`decodeText`) for browser drop viewers and `.md`/`.json` views.
+
+### Changed
+
+- Sensitive-file guard in the CLI now checks every path segment and catches `.env.*`, `apikey`, `key`/`keys`, `token`, and `secrets/` folders.
+- CLI requests now enforce a 30-second timeout (`AbortSignal.timeout`), suggest `--retry-key` on no-answer errors, tighten argument parsing (`--title --json`, `-file.md`, `list --update`), and exit 0 with a warning if local credential updates fail after server-side `extend`/`delete` succeeds.
+- API/MCP updates preserve custom titles when omitted, no-op identical republishes instead of burning versions, include `current_version` + recovery `next_action` on `409 stale`, and split publish `400` codes (`too_many_files`, `invalid_path`, `duplicate_path`, `invalid_files`).
+- Markdown `.md` views place the untrusted publisher title below the `"Untrusted content"` marker, and `GET /mcp` returns `405 Allow: POST`.
+- Viewer live updates skip reloading the iframe when the displayed file's digest is unchanged, announce version reloads, restore focus, compact the mobile dock, and reload on `404` after takedown/delete.
+
+### Fixed
+
+- Bounded 404 seals to at most 4 names of 4 syllables, prevented retry-key takeover of pending staged publishes, made D1 rate-limit writes conditional (`WHERE hits < ?`), capped `/live` room sockets with reconnect jitter, and required `Origin` on `/v1/count`.
+- Cron `sweep()` isolates per-Plop errors and `purge()` checks expiry before deleting R2 objects or uploads.
+- Waitlist releases daily mail slots on Resend failures, normalizes dot/`+suffix` email variants for the daily cap, and re-runs confirmation on `hashchange`.
+- Fixed the Free plan `"Copy agent prompt"` button, drop-page orphan deletion and `sessionStorage` persistence, light-theme contrast and `theme-color`, short-row CSV padding, encrypted PDF messaging, WASM init retry, and consistent version reporting across OpenAPI and MCP.
+
+### Added (earlier)
 
 - Seven pages explain how an agent shares one kind of file: `/html-to-link`, `/open-html-on-phone`, `/pdf-to-link`, `/markdown-viewer`, `/csv-viewer`, `/share-claude-artifact` and `/agent-sites`. Each has a Markdown copy at the same address with `.md`. The sitemap, `robots.txt`, `/llms.txt` and the document search include them.
 - `/markdown-viewer` and `/csv-viewer` open a file in the browser, without an upload. **Get a link** uploads a `.md` or `.csv` file of up to 1 MiB, and the reader can delete the link on the same page.
@@ -142,7 +167,8 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 - `--update`, `--dry-run` and `list`.
 - The command saves update credentials on your computer.
 
-[Unreleased]: https://github.com/nibzard/ploplet/compare/v0.0.7...HEAD
+[Unreleased]: https://github.com/nibzard/ploplet/compare/v0.0.8...HEAD
+[0.0.8]: https://github.com/nibzard/ploplet/compare/v0.0.7...v0.0.8
 [0.0.7]: https://github.com/nibzard/ploplet/compare/v0.0.6...v0.0.7
 [0.0.6]: https://github.com/nibzard/ploplet/compare/v0.0.5...v0.0.6
 [0.0.5]: https://github.com/nibzard/ploplet/compare/v0.0.4...v0.0.5

@@ -1,7 +1,7 @@
 {
   "name": "ploplet-worker",
   "private": true,
-  "version": "0.0.7",
+  "version": "0.0.8",
   "description": "Publish a file or folder from an agent to an unlisted live link.",
   "license": "MIT",
   "homepage": "https://ploplet.xyz",
