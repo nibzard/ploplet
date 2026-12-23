@@ -10,7 +10,7 @@ This page covers the hosted service at `ploplet.xyz`. Use it as a model for your
 - The D1 database `ploplet` holds the Plop records.
 - The R2 bucket `ploplet-files` holds the file bytes.
 - The Durable Object `LiveRoom` sends live-reload messages.
-- A cron job runs every 10 minutes. It deletes expired Plops and abandoned uploads in batches until it runs out of work or reaches its 25-second budget.
+- A cron job runs every 10 minutes. It deletes expired Plops and abandoned uploads in batches until it runs out of work or reaches its 25-second budget. Self-hosters should use **Workers Paid** so the cron job has enough subrequests to clear backlogs (Workers Free caps cron runs at 50 subrequests).
 - `plop_versions.committed` holds the commit time of each version. An older version stops serving 5 minutes after a newer one commits. Migration `0005_versions.sql` sets 0 on existing rows, so their older versions stop serving at once.
 - `plops.created` caps `extend`. A Plop expires at most `limits.max_days` (30) days after it was created. Migration `0004_extend.sql` dates existing rows to 72 hours before their expiry.
 
@@ -46,7 +46,7 @@ A plain `wrangler deploy` targets `ploplet-dev`, not the live Worker.
 4. Commit, then push the tag `cli-v<version>`. The [release workflow](../.github/workflows/release.yml) runs the checks and publishes the package with a provenance statement.
 5. Run `npm run deploy`. It stops if npm does not have the version yet.
 
-The release workflow uses npm trusted publishing, so the repository holds no npm token. Set it up once on npmjs.com: package `ploplet`, **Settings**, **Trusted publishing**, GitHub Actions, workflow file `release.yml`. Then turn off token publishing for the package. Protect the npm, GitHub and Cloudflare accounts with hardware security keys. Each of them can run code on the computers of Ploplet users.
+The release workflow uses npm trusted publishing, so the repository holds no npm token. Set it up once on npmjs.com: package `ploplet`, **Settings**, **Trusted publishing**, GitHub Actions, workflow file `release.yml`, and grant the **npm publish** OIDC permission. Then turn off token publishing for the package. Protect the npm, GitHub and Cloudflare accounts with hardware security keys. Each of them can run code on the computers of Ploplet users.
 
 Before a release that changes the skill or the prompt, run the [agent evaluation](../notes/release-evaluation-agent-publish.md).
 

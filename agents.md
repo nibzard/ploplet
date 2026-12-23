@@ -16,7 +16,7 @@ Read the [shared account and publication contract](../letware/spec.md) before im
 ## 2. Hard Complexity Ceilings (Bitter Lesson Discipline)
 
 * **≤ 6.5k LOC** of application code across `src/` and `cli/` (excluding marketing/landing pages such as `src/landing.ts`, and operator scripts in `scripts/`).
-* **≤ 5 D1 tables**, **≤ 2 MCP tools** (`ploplet_publish`, `ploplet_status`), **≤ 1 cron job**, **≤ 1 Durable Object** (`LiveRoom`).
+* **≤ 5 D1 tables**, **≤ 4 MCP tools** (`ploplet_publish`, `ploplet_extend`, `ploplet_delete`, `ploplet_status`), **≤ 1 cron job**, **≤ 1 Durable Object** (`LiveRoom`).
 * **One noun:** `Plop`. Never re-introduce Drops, Workspaces, Projects, Organizations, Vouchers, Showcases, Runbooks, or custom `ax.drop.v1` manifest ceremonies.
 * **Delete, don't flag-hide:** Remove unused code paths rather than keeping dark features behind flags. Git history is the archive.
 * **Zero-heuristic bloat:** Rely on smarter models and standard web primitives (HTTP, URLs, Markdown, HTML) instead of custom office-file parsers or rigid multi-step protocols.

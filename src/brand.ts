@@ -32,6 +32,8 @@ export const brand: Brand = {
         ["How it works", "/#how"],
         ["Pricing", "/#pricing"],
         ["Questions", "/#questions"],
+        ["Terms", "/terms"],
+        ["Privacy", "/privacy"],
       ],
     },
     {

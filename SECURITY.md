@@ -8,7 +8,7 @@ Only the current hosted service at `ploplet.xyz` and the latest version of the `
 
 Do not open a public issue for a security problem.
 
-Report it privately through [GitHub security advisories](https://github.com/nibzard/ploplet/security/advisories/new). Include:
+Report it privately through [GitHub security advisories](https://github.com/nibzard/ploplet/security/advisories/new) or by email to `security@ploplet.xyz`. Include:
 
 - The affected URL, endpoint or command.
 - The steps to reproduce the problem.

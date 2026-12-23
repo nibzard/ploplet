@@ -476,7 +476,15 @@ async function destroy(dir, root, ref, asJson, envToken) {
     throw Error(text);
   }
   // The token has no use now, so the record goes.
-  if (!fromEnv) await rm(join(dir, `${id}.json`), { force: true });
+  if (!fromEnv) {
+    try {
+      await rm(join(dir, `${id}.json`), { force: true });
+    } catch (e) {
+      console.error(
+        `Note: the Plop was deleted on the server, but its local record could not be removed (${detail(e)}).`,
+      );
+    }
+  }
   console.error(`✓ Deleted · ${name} and all its versions no longer work\n`);
   if (asJson) json({ status: "deleted", id, url: data.url ?? previous.url });
 }
@@ -514,8 +522,15 @@ async function extend(dir, root, ref, asJson, envToken) {
       text += ` The Plop may have expired${typeof previous.expires_at === "string" ? ` (the saved expiry is ${previous.expires_at})` : ""}. An expired Plop cannot come back. Publish the files again for a new link.`;
     throw Error(text);
   }
-  if (!fromEnv)
-    await store(location, { ...previous, expires_at: data.expires_at });
+  if (!fromEnv) {
+    try {
+      await store(location, { ...previous, expires_at: data.expires_at });
+    } catch (e) {
+      console.error(
+        `Note: the Plop was extended on the server, but its local record could not be updated (${detail(e)}).`,
+      );
+    }
+  }
   const limit = formatExpiry(data.max_expires_at);
   console.error(
     `✓ Extended · Expires ${formatExpiry(data.expires_at)}${limit ? ` · Latest possible expiry ${limit}` : ""}\n`,
@@ -878,28 +893,38 @@ async function publish(job, files) {
   let { response, data } = await send();
   if (response?.status === 202 && data.status === "pending") {
     const uploads = Array.isArray(data.uploads) ? data.uploads : [];
-    for (const item of uploads) {
+    const queue = uploads.map((item) => {
       const file = found.find((f) => f.path === item?.path);
       if (!file || typeof item?.url !== "string")
         // The answer can hold an upload address, so print the path only.
         throw Error(
           `The server asked for an upload of a file that this command did not send: ${JSON.stringify(item?.path)}.`,
         );
-      const { response: sent, data: err } = await request(item.url, {
-        method: "PUT",
-        body: file.bytes,
-      });
-      // An upload address holds a ticket, so the message shows its server
-      // part only.
-      if (!sent?.ok)
-        throw Error(
-          `Upload of ${item.path} failed: ${reason(
-            err,
-            sent?.status,
-            origin(item.url) ?? "its upload address",
-          )}`,
-        );
-    }
+      return { item, file };
+    });
+    let next = 0;
+    const worker = async () => {
+      while (next < queue.length) {
+        const { item, file } = queue[next++];
+        const { response: sent, data: err } = await request(item.url, {
+          method: "PUT",
+          body: file.bytes,
+        });
+        // An upload address holds a ticket, so the message shows its server
+        // part only.
+        if (!sent?.ok)
+          throw Error(
+            `Upload of ${item.path} failed: ${reason(
+              err,
+              sent?.status,
+              origin(item.url) ?? "its upload address",
+            )}`,
+          );
+      }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(5, queue.length) }, worker),
+    );
     ({ response, data } = await send());
   }
   // Print no link unless the server commits a version.

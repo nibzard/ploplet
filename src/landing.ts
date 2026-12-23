@@ -445,7 +445,7 @@ const dropZone = (kind: string) => `
       <p id="drop-state" role="status"></p>
       <div id="drop-view" hidden>
         <div class="row"><b id="drop-name"></b><button id="drop-get" type="button" class="btn primary">Get a link</button></div>
-        <div id="drop-link" class="row" hidden><a id="drop-url" class="addr" target="_blank" rel="noopener"></a><button id="drop-copy" type="button" class="btn primary" data-copy="" data-done="Link copied">Copy link</button><button id="drop-delete" type="button" class="btn secondary">Delete link</button></div>
+        <div id="drop-link" class="row" hidden><a id="drop-url" class="addr" target="_blank" rel="noopener"></a><button id="drop-copy" type="button" class="btn primary" aria-live="polite" data-copy="" data-done="Link copied">Copy link</button><button id="drop-delete" type="button" class="btn secondary">Delete link</button></div>
         <iframe id="drop-frame" title="Your file" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
       </div>
     </div>`;

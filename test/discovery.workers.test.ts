@@ -955,3 +955,34 @@ test("Free plan copy CTA has data-copy and drop pages allow about: frames", asyn
     );
   }
 });
+
+test("legal pages /terms and /privacy render and are linked from the footer and pricing", async () => {
+  const home = await (await get("/", { Accept: "text/html" })).text();
+  expect(home).toContain('href="/terms"');
+  expect(home).toContain('href="/privacy"');
+  expect(home).toContain('href="/terms#abuse"');
+
+  const terms = await get("/terms", { Accept: "text/html" });
+  expect(terms.status).toBe(200);
+  const termsHtml = await terms.text();
+  expect(termsHtml).toContain('id="abuse"');
+  expect(termsHtml).toContain("abuse@ploplet.xyz");
+
+  const privacy = await get("/privacy", { Accept: "text/html" });
+  expect(privacy.status).toBe(200);
+  const privacyHtml = await privacy.text();
+  expect(privacyHtml).toContain("rate");
+  expect(privacyHtml).toContain("waitlist");
+
+  // OpenAPI and MCP initialize report the same package version as the server card.
+  const openapi = await (await get("/openapi.json")).json();
+  const card = await (await get("/.well-known/mcp/server-card.json")).json();
+  const init = await (
+    await SELF.fetch(
+      root + "/mcp",
+      json({ jsonrpc: "2.0", id: 1, method: "initialize" }),
+    )
+  ).json();
+  expect(openapi.info.version).toBe(card.version);
+  expect(init.result.serverInfo.version).toBe(card.version);
+});

@@ -45,6 +45,7 @@ import {
 // Agents run the exact package version that this Worker documents, so a
 // new npm release does not reach them until a deploy names it.
 const pinned = "ploplet@" + cli.version;
+let cachedTgzSha256: string | undefined;
 // The home card is the same for every request. One render serves all of the
 // requests that this instance of the Worker gets.
 let homeCard: Uint8Array | undefined;
@@ -205,13 +206,14 @@ export async function route(req: Request, env: Env): Promise<Response> {
     });
   const markdown = req.headers.get("Accept")?.includes("text/markdown");
   const getSkill = async () => {
-    const tgz = await env.ASSETS.fetch(
-      new URL(`/ploplet-${cli.version}.tgz`, req.url),
-    );
-    const tgzSha256 = tgz.ok
-      ? await hash(new Uint8Array(await tgz.arrayBuffer()))
-      : undefined;
-    return skillText(env.APP_ORIGIN, tgzSha256);
+    if (!cachedTgzSha256) {
+      const tgz = await env.ASSETS.fetch(
+        new URL(`/ploplet-${cli.version}.tgz`, req.url),
+      );
+      if (tgz.ok)
+        cachedTgzSha256 = await hash(new Uint8Array(await tgz.arrayBuffer()));
+    }
+    return skillText(env.APP_ORIGIN, cachedTgzSha256);
   };
   if (
     req.method === "POST" &&
@@ -265,43 +267,48 @@ export async function route(req: Request, env: Env): Promise<Response> {
     }
     if (path === "/v1/waitlist") return waitlist(env, ip, data);
     if (path === "/v1/waitlist/confirm") return confirm(env, ip, data);
-    return rpc(data, "ploplet", [
-      {
-        name: "ploplet_publish",
-        description: `Publish files to an unlisted link. With a shell and local files, run: npx -y ${pinned} <folder>. Over HTTP, POST /v1/publish. Inline content is limited to ${limits.inline_bytes} bytes. For larger files send { sha256, size }, PUT the bytes to each returned upload url, then repeat with the same retry_key. To update an existing Plop, include id, write_token, and expected_version (the current version from verify_url). The ready response has url and verify_url. GET verify_url for each stored file's path, digest and size. The first write_token stays valid for all later versions. Keep it private.`,
-        inputSchema: schema,
-        run,
-      },
-      {
-        name: "ploplet_extend",
-        description: `Move the expiry of a Plop to ${limits.hours} hours from now. Needs the id and the write_token of the first publish. A Plop expires at most ${limits.max_days} days after its first publish.`,
-        inputSchema: credentials,
-        run: (args) => extend(env, args, done),
-      },
-      {
-        name: "ploplet_delete",
-        description:
-          "Delete a Plop now: every version and every file. Needs the id and the write_token of the first publish. The link stops working at once.",
-        inputSchema: credentials,
-        run: (args) => remove(env, args, done),
-      },
-      {
-        name: "ploplet_status",
-        description:
-          "Check the latest version and the expiry. Needs the id and the write_token of the first publish.",
-        inputSchema: credentials,
-        run: async (args) => {
-          const row = await owned(env, args);
-          return row
-            ? Response.json({
-                status: "ready",
-                version: row.version,
-                expires_at: new Date(row.expires).toISOString(),
-              })
-            : missing();
+    return rpc(
+      data,
+      "ploplet",
+      [
+        {
+          name: "ploplet_publish",
+          description: `Publish files to an unlisted link. With a shell and local files, run: npx -y ${pinned} <folder>. Over HTTP, POST /v1/publish. Inline content is limited to ${limits.inline_bytes} bytes. For larger files send { sha256, size }, PUT the bytes to each returned upload url, then repeat with the same retry_key. To update an existing Plop, include id, write_token, and expected_version (the current version from verify_url). The ready response has url and verify_url. GET verify_url for each stored file's path, digest and size. The first write_token stays valid for all later versions. Keep it private.`,
+          inputSchema: schema,
+          run,
         },
-      },
-    ]);
+        {
+          name: "ploplet_extend",
+          description: `Move the expiry of a Plop to ${limits.hours} hours from now. Needs the id and the write_token of the first publish. A Plop expires at most ${limits.max_days} days after its first publish.`,
+          inputSchema: credentials,
+          run: (args) => extend(env, args, done),
+        },
+        {
+          name: "ploplet_delete",
+          description:
+            "Delete a Plop now: every version and every file. Needs the id and the write_token of the first publish. The link stops working at once.",
+          inputSchema: credentials,
+          run: (args) => remove(env, args, done),
+        },
+        {
+          name: "ploplet_status",
+          description:
+            "Check the latest version and the expiry. Needs the id and the write_token of the first publish.",
+          inputSchema: credentials,
+          run: async (args) => {
+            const row = await owned(env, args);
+            return row
+              ? Response.json({
+                  status: "ready",
+                  version: row.version,
+                  expires_at: new Date(row.expires).toISOString(),
+                })
+              : missing();
+          },
+        },
+      ],
+      cli.version,
+    );
   }
   if (req.method === "PUT" && path.startsWith("/v1/uploads/")) {
     if (req.headers.has("Origin") && req.headers.get("Origin") !== origin)
@@ -331,6 +338,24 @@ export async function route(req: Request, env: Env): Promise<Response> {
         ...(env.WEBMCP_TOKEN && { "Origin-Trial": env.WEBMCP_TOKEN }),
         Link: '</.well-known/api-catalog>; rel="api-catalog", </.well-known/ai-catalog.json>; rel="ai-catalog", </openapi.json>; rel="service-desc", </SKILL.md>; rel="service-doc"',
       },
+    });
+  if (path === "/terms")
+    return page(brand, {
+      title: "Terms & Abuse Policy",
+      description: "Terms of service and abuse policy for Ploplet.",
+      nav,
+      canonical: `${env.APP_ORIGIN}/terms`,
+      style: homeStyle,
+      body: `<section class="wrap block" style="max-width:72ch"><h1>Terms of Service</h1><p class="lede">Ploplet lets you publish files to unlisted, temporary links without an account. By using Ploplet, you agree to these terms.</p><h2>Your content</h2><p>You keep ownership of everything you publish. You are responsible for ensuring you have the right to share the files you upload. Anyone with the full link can read a Plop until it expires or is deleted. Do not publish secrets or personal data you do not intend to share.</p><h2>Retention and deletion</h2><p>Free Plops expire after ${limits.hours} hours (extendable up to ${limits.max_days} days). You can delete a Plop at any time using its private write token. Expired and deleted Plops are removed from storage automatically.</p><h2 id="abuse">Abuse policy</h2><p>Do not use Ploplet to host malware, phishing pages, illegal content, harassment, copyright infringement, or automated abuse of our infrastructure. We block common executable, installer, disk image, and macro file names, and we remove abusive Plops without notice. To report a link, email <a href="mailto:abuse@ploplet.xyz">abuse@ploplet.xyz</a> with the URL.</p><h2>Service availability</h2><p>Ploplet is provided as is without warranty. If a paid retention service ever winds down, paid users will receive advance notice and a full export window. Questions? Email <a href="mailto:hi@ploplet.xyz">hi@ploplet.xyz</a>.</p></section>`,
+    });
+  if (path === "/privacy")
+    return page(brand, {
+      title: "Privacy Policy",
+      description: "What Ploplet stores and what it does not.",
+      nav,
+      canonical: `${env.APP_ORIGIN}/privacy`,
+      style: homeStyle,
+      body: `<section class="wrap block" style="max-width:72ch"><h1>Privacy Policy</h1><p class="lede">Ploplet is built to work with no account and minimal data.</p><h2>Published files</h2><p>Files you publish are stored in Cloudflare R2 and indexed in Cloudflare D1 until the Plop expires or is deleted. Plops are unlisted and excluded from search engines.</p><h2>Rate limiting and usage counts</h2><p>To prevent abuse, our rate-limit table stores a keyed cryptographic hash of your network address for up to one hour (and up to 24 hours for waitlist mail limits). Raw IP addresses are not stored in our database. We record aggregate usage events (publish, update, extend, delete, and browser views) in Cloudflare Analytics Engine for up to three months; view events record nothing about the reader, and events never include links, titles, or file contents.</p><h2>Waitlist emails</h2><p>If you reserve a spot on the waitlist, we send a confirmation email via Resend and store your email address and chosen plan in D1 (and our Resend waitlist segment) only after you click the confirmation link. Reply to any email or contact <a href="mailto:hi@ploplet.xyz">hi@ploplet.xyz</a> to remove your address.</p><h2>Security reports</h2><p>Report security issues to <a href="mailto:security@ploplet.xyz">security@ploplet.xyz</a> or via GitHub security advisories.</p></section>`,
     });
   const landingPath = path.replace(/\.md$/, "");
   if (Object.hasOwn(landings, landingPath)) {
@@ -535,7 +560,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
   if (path === "/openapi.json")
     return Response.json({
       openapi: "3.1.0",
-      info: { title: "Ploplet", version: "0.0.1" },
+      info: { title: "Ploplet", version: cli.version },
       paths: {
         "/v1/publish": {
           post: {
@@ -655,7 +680,7 @@ const crawlers = (
 const publicPaths = (
   "/$ /?* /SKILL.md /http.md /auth.md /llms.txt /agents.txt /openapi.json " +
   "/sitemap.xml /.well-known/ /og.png /assets/ /mark.svg /v1/ /ploplet " +
-  "/mcp$ /health$"
+  "/mcp$ /health$ /terms$ /privacy$"
 ).split(" ");
 
 // All other crawlers read the last group: search engines and the
@@ -700,6 +725,8 @@ const sitemap = (origin: string) =>
     `${origin}/`,
     `${origin}/SKILL.md`,
     `${origin}/http.md`,
+    `${origin}/terms`,
+    `${origin}/privacy`,
     ...Object.keys(landings).map((path) => origin + path),
   ]
     .map((loc) => `  <url><loc>${escape(loc)}</loc></url>`)
@@ -949,7 +976,7 @@ ${hero(
     </div>
     <p id="wl-msg" class="small muted" role="status" aria-live="polite">No spam. Cancel or export everything in one click once live.</p>
   </form>
-  <p class="small muted" style="margin-top:14px">*“Forever” / “permanently” means for as long as the Ploplet service remains in operation, subject to fair use and our abuse policy. If the service ever winds down, you'll receive advance notice and a full export window.</p>
+  <p class="small muted" style="margin-top:14px">*“Forever” / “permanently” means for as long as the Ploplet service remains in operation, subject to fair use and <a href="/terms#abuse">our abuse policy</a>. If the service ever winds down, you'll receive advance notice and a full export window.</p>
 </section>
 <section class="wrap block questions" id="questions">
   <div><h2>Questions</h2>
@@ -1063,7 +1090,7 @@ const homeStyle = `
 .plan-pro{border-color:color-mix(in oklab,var(--accent) 60%,var(--glass-edge));box-shadow:inset 0 1px 0 var(--glass-edge),0 24px 64px color-mix(in oklab,var(--accent) 16%,transparent)}
 .plan-kicker{display:flex;align-items:center;justify-content:space-between;gap:8px;font:600 13px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
 .plan-pro .plan-kicker{color:var(--accent)}
-.badge{font:600 11px var(--mono);padding:3px 9px;border-radius:999px;background:color-mix(in oklab,var(--accent) 18%,transparent);color:var(--accent)}
+.badge{font:600 11px var(--mono);padding:3px 9px;border-radius:999px;background:color-mix(in oklab,var(--accent) 18%,transparent);color:light-dark(#9A2610,var(--accent))}
 .plan-price{margin-top:14px;font:400 48px/1 var(--serif);letter-spacing:-.03em}
 .plan-price span{font:400 17px var(--sans);color:var(--muted)}
 .plan-sub{margin-top:8px;font-size:15px;color:var(--muted)}
@@ -1081,6 +1108,7 @@ const homeStyle = `
 .docs{list-style:none;margin:36px 0 0;padding:0;display:grid;gap:14px;font-size:15px}
 .docs li{display:grid;gap:2px}
 .docs code{font-size:15px;justify-self:start}
+.docs a{color:light-dark(#9A2610,var(--accent))}
 .docs span{color:var(--muted)}
 .faq{margin:0;border-top:1px solid var(--line)}
 .faq details{border-bottom:1px solid var(--line)}
@@ -1163,7 +1191,7 @@ const faq: Faq = [
   ],
   [
     "What does Ploplet record about me?",
-    "To count use, Ploplet records each publish, update, extension, deletion and browser view. An event has the time, a code for the Plop and, except for a view, the way it was sent and a code made from the network address of the publisher. The codes let us count people who come back. Events never hold the address, the link, the title or the files, and they go away after three months. Views record nothing about the reader. The use case pages also count copied prompts and opened files. These counts hold only the address of the page.",
+    "To count use, Ploplet records each publish, update, extension, deletion and browser view. An event has the time, a code for the Plop and, except for a view, the way it was sent and a code made from the network address of the publisher. The codes let us count people who come back. Events never hold the address, the link, the title or the files, and they go away after three months. For rate limiting, a keyed hash of the network address is kept for up to one hour. Views record nothing about the reader. The use case pages also count copied prompts and opened files. These counts hold only the address of the page.",
   ],
   [
     "Can I change a Plop after I share it?",
@@ -1183,7 +1211,7 @@ const faq: Faq = [
   ],
   [
     "Is it safe to open a Plop link?",
-    "Every Plop renders inside a sandboxed iframe on a separate preview origin with a strict Content Security Policy and no access to Ploplet cookies or storage. Executables, installers, disk images, and macro documents are blocked.",
+    "Every Plop renders inside a sandboxed iframe on a separate preview origin with a strict Content Security Policy and no access to Ploplet cookies or storage. Common executable, installer, disk image, and macro file names are blocked by extension.",
   ],
   [
     "Is Ploplet open source? Can I host it myself?",

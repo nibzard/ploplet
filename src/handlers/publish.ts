@@ -257,9 +257,13 @@ export async function publish(
         );
     }
     const absent = [];
-    for (const asset of data.staged) {
-      const head = await env.FILES.head(resource + "/" + asset.digest);
-      if (head?.size !== asset.size) absent.push(asset);
+    for (let i = 0; i < data.staged.length; i += 5) {
+      const chunk = data.staged.slice(i, i + 5);
+      const heads = await Promise.all(
+        chunk.map((asset) => env.FILES.head(resource + "/" + asset.digest)),
+      );
+      for (let j = 0; j < chunk.length; j++)
+        if (heads[j]?.size !== chunk[j].size) absent.push(chunk[j]);
     }
     if (
       !current &&
@@ -325,8 +329,13 @@ export async function publish(
         202,
       );
     }
-    for (const [digest, body] of data.bodies)
-      await env.FILES.put(resource + "/" + digest, body);
+    const entries = [...data.bodies];
+    for (let i = 0; i < entries.length; i += 5)
+      await Promise.all(
+        entries
+          .slice(i, i + 5)
+          .map(([digest, body]) => env.FILES.put(resource + "/" + digest, body)),
+      );
     const statements = [];
     const now = Date.now();
     if (token)
@@ -548,16 +557,24 @@ export async function uncount(env: Env, key: string, period: number) {
 
 /** Stores the bytes for one staged file after checking size and digest. */
 export async function upload(env: Env, ticket: string, req: Request) {
-  if (!/^[a-f0-9]{64}$/.test(ticket)) return missing();
+  if (!/^[a-f0-9]{64}$/.test(ticket)) {
+    await req.body?.cancel();
+    return missing();
+  }
   const row = await env.DB.prepare(
     "SELECT id,digest,size FROM uploads WHERE token_hash=? AND expires>?",
   )
     .bind(await hash(ticket), Date.now())
     .first<{ id: string; digest: string; size: number }>();
-  if (!row) return missing();
+  if (!row) {
+    await req.body?.cancel();
+    return missing();
+  }
   const declared = req.headers.get("Content-Length");
-  if (declared !== null && Number(declared) !== row.size)
+  if (declared !== null && Number(declared) !== row.size) {
+    await req.body?.cancel();
     return error(400, "size_mismatch", "Upload size does not match.");
+  }
   const uploaded = () =>
     noStoreJson({ status: "uploaded", sha256: row.digest });
   // A repeated upload of stored bytes writes nothing.

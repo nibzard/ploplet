@@ -8,6 +8,7 @@ export async function rpc(
   body: Record<string, unknown>,
   name: string,
   tools: Tool[],
+  version = "0.0.1",
 ) {
   const { id, method } = body;
   const send = (result: unknown) =>
@@ -24,7 +25,7 @@ export async function rpc(
     return send({
       protocolVersion: "2025-06-18",
       capabilities: { tools: {} },
-      serverInfo: { name, version: "0.0.1" },
+      serverInfo: { name, version },
     });
   if (method === "ping") return send({});
   if (method === "tools/list")

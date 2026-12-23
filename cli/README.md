@@ -161,7 +161,19 @@ To publish a folder that is named `list`, `extend` or `delete`, write
 The command saves one JSON file for each Plop in
 `~/.ploplet/<server host>/<id>.json`. The file mode is `0600` and the
 directory mode is `0700`, so only your user can read them. The command
-never prints the token.
+never prints the token during publish, update, extend, delete or list;
+only `export <link>` prints it when you need to move credentials to
+another machine.
+
+## Export, `--extend` and `--retry-key`
+
+- `npx -y ploplet export <link>` prints the private write token for a
+  saved Plop so another machine or CI job can update, extend or delete it
+  by setting `PLOPLET_WRITE_TOKEN`. Add `--json` for `{ id, url, write_token }`.
+- `--extend` (with `--update <link>`) updates the files and moves the
+  expiry to 72 hours from now in one step.
+- `--retry-key <key>` (32–128 chars, e.g. a UUID) lets you safely retry
+  an interrupted publish without creating a duplicate Plop.
 
 If you lose that file, you cannot update the Plop. Publish a new one.
 
@@ -191,6 +203,9 @@ name of the entry file as its title.
   command saves the files directly in it. The default is
   `~/.ploplet/<server host>`, for example `~/.ploplet/ploplet.xyz`. Use
   a directory that only your user can read.
+- `PLOPLET_WRITE_TOKEN` supplies a private write token (from `export`)
+  for `--update`, `extend` or `delete` on a machine without saved
+  credentials.
 
 Without a saved write token, this machine cannot add a version later. The
 command makes sure that it can save the token before it sends the first

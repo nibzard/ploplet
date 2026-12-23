@@ -70,7 +70,8 @@ export function csvTable(text: string, max = 5000) {
   if (quoted) return null;
   if (value || row.length) rows.push([...row, value]);
   const head = rows.shift();
-  if (!head || rows.some((r) => r.length !== head.length)) return null;
+  if (!head || rows.some((r) => r.length > head.length)) return null;
+  for (const r of rows) while (r.length < head.length) r.push("");
   return (
     '<table class="csv"><thead><tr>' +
     head.map((c) => "<th><button>" + escape(c) + "</button></th>").join("") +

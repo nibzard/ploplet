@@ -52,3 +52,9 @@ test("a cell cannot add markup", () => {
   expect(html.match(/<script>/g)).toHaveLength(1);
   expect(html).not.toContain("<img");
 });
+
+test("short CSV rows are padded with empty cells instead of falling back to text", () => {
+  const html = csvTable("a,b,c\n1,2\n4,5,6\n")!;
+  expect(html).toContain("<table");
+  expect(cells(html)).toEqual(["a", "b", "c", "1", "2", "", "4", "5", "6"]);
+});

@@ -53,6 +53,7 @@ select{max-width:100%;background:var(--soft)}
 #status{position:fixed;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 60px);left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);text-align:center;background:#262421;color:white;border-radius:22px;padding:10px 18px;pointer-events:none}
 #status:empty{display:none}
 #theme svg{width:18px;height:18px}
+@media(max-width:520px){#dock{right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom))}#toggle .wordmark{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media print{#dock,#status{display:none}}
 `;
@@ -119,11 +120,11 @@ export function viewer(
  <a id="keep-link" href="/#pricing">Keep forever · Add password →</a></header>
  <select id="files" aria-label="Preview file" ${assets.length < 2 ? "hidden" : ""}>${options}</select>
  <hr>
- <button id="remix" data-copy="${escape(prompt)}" data-one="${escape(remixOne)}" data-all="${escape(remixAll)}" data-done="Remix prompt copied">${icon("M3 5h18v13H3zM7 9l3 3-3 3m6 0h4")}<span>Remix with agent</span></button>
+ <button id="remix" data-copy="${escape(prompt)}" data-one="${escape(remixOne)}" data-all="${escape(remixAll)}" data-done="Remix prompt copied" aria-live="polite">${icon("M3 5h18v13H3zM7 9l3 3-3 3m6 0h4")}<span>Remix with agent</span></button>
  <button id="share" hidden>${icon("M12 16V3m-5 5 5-5 5 5M4 13v8h16v-8")}Share</button>
- <button id="copy-link" data-copy="${url}" data-done="Link copied">${icon("M9 15l6-6M10 7l2-2a5 5 0 0 1 7 7l-3 3a5 5 0 0 1-7 0M14 17l-2 2a5 5 0 0 1-7-7l3-3a5 5 0 0 1 7 0")}<span>Copy link</span></button>
+ <button id="copy-link" data-copy="${url}" data-done="Link copied" aria-live="polite">${icon("M9 15l6-6M10 7l2-2a5 5 0 0 1 7 7l-3 3a5 5 0 0 1-7 0M14 17l-2 2a5 5 0 0 1-7-7l3-3a5 5 0 0 1 7 0")}<span>Copy link</span></button>
  <a id="download" href="${escape(src)}?download=1" download referrerpolicy="no-referrer">${icon("M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4")}Download file</a>
- <a href="${path}.md">${icon("M4 5h16M4 10h11M4 15h16M4 20h8")}View as text</a>
+ <a href="${path}.md">${icon("M4 5h16M4 10h11M4 15h16M4 20h8")}View entry as text</a>
  <hr>
  <button id="full">${icon("M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6")}<span>Full screen</span><kbd>F</kbd></button>
  <button id="hide">${icon("M3 3l18 18M10 5q7-1 12 7l-3 4M6 6l-4 6q6 9 15 6M9 9a4 4 0 0 0 6 6")}Presentation mode<kbd>H</kbd></button>
@@ -189,6 +190,7 @@ export function viewer(
  addEventListener('keydown',e=>{
    if(e.altKey||e.ctrlKey||e.metaKey||e.repeat)return;
    if(e.key==='Escape'){if(clean())hide(false);else{menu(false);toggle.focus()}}
+   if(/^(SELECT|INPUT|TEXTAREA|BUTTON)$/.test(e.target?.tagName))return;
    if(e.key.toLowerCase()==='h'){e.preventDefault();hide(!clean())}
    if(e.key.toLowerCase()==='f'&&!full.hidden){e.preventDefault();full.click()}
  });
@@ -213,10 +215,11 @@ export function viewer(
    next.onload=()=>{
      if(pending!==next)return;
      pending=null;
+     const hadFocus=document.activeElement===previous;
      previous.remove();next.hidden=false;
      const dl=src+'?download=1';
      $('#download').href=dl;
-     done();
+     done(hadFocus);
      const remix=$('#remix').dataset;
      remix.copy=(files.options.length>1?remix.all:remix.one).replace('{file}',()=>dl);
    };
@@ -242,13 +245,15 @@ export function viewer(
      newest=data.version;
      const selected=files.value!==entry&&data.files.some(f=>f.path===files.value)?files.value:data.entry;
      const prefix=bundle(data.src,data.entry);
-     swap(fileURL(prefix,selected),()=>{
+     swap(fileURL(prefix,selected),(hadFocus)=>{
        entry=data.entry;base=prefix;current=data.version;
        files.replaceChildren(...data.files.map(f=>new Option(f.path,f.path,false,f.path===selected)));
        files.hidden=data.files.length<2;
        $('#title').textContent=data.title===entry?entry.split('/').pop().replace(/\\.[^.]+$/, '').replace(/[-_]+/g,' ')||entry:data.title;
        document.title=$('#title').textContent+' · Ploplet';
        $('#version').textContent=current;
+       message('Version '+current+' loaded');
+       if(hadFocus)toggle.focus();
        if(!matchMedia('(prefers-reduced-motion: reduce)').matches)dot.animate([{transform:'scale(1)'},{transform:'scale(1.7)'},{transform:'scale(1)'}],520);
      });
    }catch{if(Date.now()<expires)setTimeout(refresh,3000)}
