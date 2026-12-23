@@ -13,6 +13,8 @@ export type Brand = {
   accent: string;
   /** The mark: kana keys for a seal, one list per column, right to left. */
   seal: string[][];
+  /** Footer columns. Each has links as [label, address]. */
+  links: { title: string; items: [string, string][] }[];
 };
 
 /** The Letware family, in build order. Shown in every footer. */
@@ -41,8 +43,8 @@ export const wordmark = (brand: Brand) =>
 const copyIcon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg>`;
 
 /** A code block with a copy button. Wraps long commands. */
-export const code = (text: string, label: string) =>
-  `<div class="code"><p class="code-label">${escape(label)}</p><pre>${escape(text)}</pre><button class="pill primary" data-copy="${escape(text)}" aria-live="polite">${copyIcon}<span>Copy prompt</span></button></div>`;
+export const code = (text: string, label: string, copy = "Copy prompt") =>
+  `<div class="code"><p class="code-label">${escape(label)}</p><pre>${escape(text)}</pre><button class="pill primary" data-copy="${escape(text)}" aria-live="polite">${copyIcon}<span>${escape(copy)}</span></button></div>`;
 
 const themeIcon = `<svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.75a6.25 6.25 0 0 1 0 12.5z" fill="currentColor"/></svg>`;
 
@@ -146,6 +148,11 @@ code{font:.88em var(--mono);background:var(--soft);border-radius:5px;padding:1px
 .status .dot{background:var(--live);box-shadow:0 0 0 4px color-mix(in oklab,var(--live) 22%,transparent)}
 .namecard{position:relative;display:grid;gap:12px;padding:24px 28px;border-radius:24px}
 .foot{margin-top:120px;padding-block:32px 40px;border-top:1px solid var(--line);display:flex;align-items:center;gap:12px 28px;flex-wrap:wrap;font-size:15px;color:var(--muted)}
+.foot-links{flex-basis:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:32px 24px;padding-bottom:40px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+.foot-links h2{font:620 15px/1.4 var(--sans);letter-spacing:0;color:var(--ink)}
+.foot-links ul{list-style:none;margin:8px 0 0;padding:0}
+.foot-links a{display:inline-flex;align-items:center;min-height:44px;color:var(--muted);text-decoration:none}
+.foot-links a:hover{color:var(--ink);text-decoration:underline}
 .foot .brand{min-height:0}
 .foot .mark{height:28px}
 .family{display:flex;gap:6px 26px;flex-wrap:wrap;margin-left:auto}
@@ -153,7 +160,7 @@ code{font:.88em var(--mono);background:var(--soft);border-radius:5px;padding:1px
 .family b{font-weight:620}
 @keyframes stamp{0%{opacity:0;transform:rotate(-7deg) scale(1.35)}60%{opacity:1;transform:rotate(-7deg) scale(.96)}100%{opacity:1;transform:rotate(-7deg) scale(1)}}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
-@media (max-width:720px){.wrap{width:calc(100% - 32px)}.top{padding-block:10px}.mark{height:30px}.wordmark{font-size:19px}.nav{font-size:14px}.nav a{padding-inline:12px}.code{grid-template-columns:1fr;gap:8px;padding:16px 16px 14px;border-radius:20px}.code-label{font-size:14px}pre{font-size:12.5px;line-height:1.55}.code button{width:100%;min-height:48px;font-size:16px;margin-top:4px}.foot{margin-top:88px}.family{margin-left:0}}
+@media (max-width:720px){.wrap{width:calc(100% - 32px)}.top{padding-block:10px}.mark{height:30px}.wordmark{font-size:19px}.nav{font-size:14px}.nav a{padding-inline:12px}.code{grid-template-columns:1fr;gap:8px;padding:16px 16px 14px;border-radius:20px}.code-label{font-size:14px}pre{font-size:12.5px;line-height:1.55}.code button{width:100%;min-height:48px;font-size:16px;margin-top:4px}.foot{margin-top:88px}.foot-links{grid-template-columns:repeat(2,minmax(0,1fr))}.family{margin-left:0}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 `;
 
@@ -207,6 +214,8 @@ export type PageOptions = {
   style?: string;
   /** Document title. The product name is appended. */
   title?: string;
+  /** Text for search results and link previews. */
+  description?: string;
   body: string;
   /** Right side of the top bar. */
   nav?: string;
@@ -233,7 +242,8 @@ export function page(brand: Brand, options: PageOptions) {
   // Link previews read the Open Graph tag.
   const description = options.socialTitle
     ? "Open this shared file in your browser. Anyone with the full link can read it."
-    : "Share a file from your agent with a single link.";
+    : (options.description ??
+      "Share a file from your agent with a single link.");
   const family_ = family
     .map(
       (p) =>
@@ -241,13 +251,19 @@ export function page(brand: Brand, options: PageOptions) {
     )
     .join("");
   const header = `<header class="wrap top"><a class="brand" href="/" aria-label="${escape(brand.name)} home">${mark(brand)}${wordmark(brand)}</a><nav class="nav glass">${nav ? nav + "<i></i>" : ""}${themePicker}</nav></header>`;
-  const footer = `<footer class="wrap foot"><a class="brand" href="/" aria-label="${escape(brand.name)} home"><img class="mark" src="/mark.svg" alt="" width="26" height="36">${wordmark(brand)}</a><span>${escape(brand.name)} is part of Letware.</span><span class="family">${family_}</span></footer>`;
+  const links = brand.links
+    .map(
+      ({ title, items }) =>
+        `<div><h2>${escape(title)}</h2><ul>${items.map(([label, href]) => `<li><a href="${escape(href)}">${escape(label)}</a></li>`).join("")}</ul></div>`,
+    )
+    .join("");
+  const footer = `<footer class="wrap foot"><nav class="foot-links" aria-label="Footer">${links}</nav><a class="brand" href="/" aria-label="${escape(brand.name)} home"><img class="mark" src="/mark.svg" alt="" width="26" height="36">${wordmark(brand)}</a><span>${escape(brand.name)} is part of Letware.</span><span class="family">${family_}</span></footer>`;
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(title ? `${title} · ${brand.name}` : brand.name)}</title>
 <meta name="referrer" content="no-referrer">
 <meta property="og:title" content="${escape(options.socialTitle ?? title ?? "Ploplet · One file. One live link.")}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Ploplet">
-<meta name="description" content="${description}"><meta property="og:description" content="${description}">
+<meta name="description" content="${escape(description)}"><meta property="og:description" content="${escape(description)}">
 ${options.canonical ? `<link rel="canonical" href="${escape(options.canonical)}"><meta property="og:url" content="${escape(options.canonical)}">` : ""}
 ${options.socialImage ? `<meta property="og:image" content="${escape(options.socialImage)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${escape(options.socialImage)}">` : `<meta name="twitter:card" content="summary">`}
 ${Object.entries(options.meta ?? {})

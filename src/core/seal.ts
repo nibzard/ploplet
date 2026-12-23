@@ -26,7 +26,8 @@ export const sealable = (slug: string) =>
 const cell = 100;
 const pad = 34;
 
-/** Grid columns, right to left. Each column is a list of glyph keys. */
+/** Grid columns, right to left. Each column is a list of glyph keys. A seal
+ * without a label is decoration, so screen readers skip it. */
 function seal(columns: string[][], label: string, className = "seal") {
   const rows = Math.max(...columns.map((c) => c.length));
   const width = columns.length * cell + pad * 2;
@@ -43,7 +44,7 @@ function seal(columns: string[][], label: string, className = "seal") {
   // Ink texture: a slight wobble on every edge and fine specks where the
   // stamp missed the paper. The filter is the same in every seal.
   const ink = `<filter id="ink" x="-2%" y="-2%" width="104%" height="104%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="7" result="w"/><feDisplacementMap in="SourceGraphic" in2="w" scale="5" result="d"/><feTurbulence type="fractalNoise" baseFrequency=".9" seed="3"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 22 -15"/><feComposite in="d" operator="out"/></filter>`;
-  return `<svg class="${className}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${label}"><defs>${ink}</defs><g filter="url(#ink)"><rect width="${width}" height="${height}" rx="26" fill="var(--seal,#C8361B)"/><rect x="13" y="13" width="${width - 26}" height="${height - 26}" rx="14" fill="none" stroke="var(--seal-ink,#F4EFE6)" stroke-width="5"/><g fill="var(--seal-ink,#F4EFE6)">${marks}</g></g></svg>`;
+  return `<svg class="${className}" viewBox="0 0 ${width} ${height}" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}><defs>${ink}</defs><g filter="url(#ink)"><rect width="${width}" height="${height}" rx="26" fill="var(--seal,#C8361B)"/><rect x="13" y="13" width="${width - 26}" height="${height - 26}" rx="14" fill="none" stroke="var(--seal-ink,#F4EFE6)" stroke-width="5"/><g fill="var(--seal-ink,#F4EFE6)">${marks}</g></g></svg>`;
 }
 
 /** The seal of a link, for example `rayuka-kinato-sunaki-oneko`. */

@@ -6,6 +6,9 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 
 ### Added
 
+- Four pages explain one use case each: `/html-to-link`, `/pdf-to-link`, `/share-claude-artifact` and `/agent-sites`. Each has a Markdown copy at the same address with `.md`. The sitemap, `robots.txt`, `/llms.txt` and the document search include them.
+- The footer of each page links to the use cases, the parts of the home page, the agent documents and the source code.
+- `/llms.txt` ends with a list of links to the documents.
 - `GET /.well-known/search?q={query}` searches the agent instructions, the HTTP guide, the questions and the prices, and returns Markdown. It never returns a Plop. The site pages and the Markdown documents name the endpoint for agents.
 - `robots.txt` has Content Signals. AI agents may use every page that they can read as input. Search engines may index the public documents, but not Plops. No content is for model training.
 - The hosted service counts publishes, updates, extensions, deletions and browser views, and keeps the counts for three months. An event holds keyed codes, never a network address, a link, a title or a file. A self-hosted copy records nothing unless you add the `METRICS` binding.
@@ -20,6 +23,8 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 
 ### Fixed
 
+- The answer about privacy says that Ploplet asks search engines not to read Plops. Before, it said that they do not index them, which Ploplet cannot promise.
+- Screen readers skip the logo drawing. Its link already has a name.
 - A request over `http://` moves to the `https://` address with 301, or with 308 when it has a body. Before, the Worker returned 404.
 - Each page has a `description` tag.
 

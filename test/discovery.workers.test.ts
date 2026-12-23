@@ -10,6 +10,9 @@ import { beforeAll, expect, test, vi } from "vitest";
 import { confirm, waitlist } from "../src/handlers/waitlist";
 import { limits } from "../src/core/ax";
 import { route } from "../src/routes";
+import { landings } from "../src/landing";
+import { brand } from "../src/brand";
+import { escape } from "../src/core/ui";
 
 // Discovery surfaces: the home prompt, the skill and the documents that
 // derive from it. The tests also run the flows that the HTTP guide describes,
@@ -63,7 +66,10 @@ test("the home prompt states the goal of the user before the skill address", asy
   expect(html).toContain("publish the updated version as a new Plop.");
   // Search engines and agents read the description from the usual tag.
   expect(html).toContain(
-    '<meta name="description" content="Share a file from your agent with a single link.">',
+    '<meta name="description" content="Publish HTML, Markdown, PDF files or a folder from Claude Code',
+  );
+  expect(html).toContain(
+    "<title>Share a file from your agent with a single link · Ploplet</title>",
   );
 });
 
@@ -131,6 +137,70 @@ test("the home page answers common questions as text and as FAQPage data", async
   expect(JSON.stringify(faq)).toContain(`${limits.max_days} days`);
 });
 
+test("each use case page has its own title, prompt, questions and Markdown", async () => {
+  const titles = new Set<string>();
+  for (const [path, landing] of Object.entries(landings)) {
+    const res = await get(path, { Accept: "text/html" });
+    expect(res.status, path).toBe(200);
+    const html = await res.text();
+    const title = html.match(/<title>([^<]+)<\/title>/)![1];
+    // Search results cut a longer title or description.
+    expect(title.length, title).toBeLessThanOrEqual(62);
+    expect(landing.description.length, path).toBeLessThanOrEqual(160);
+    titles.add(title);
+    expect(html).toContain(`<link rel="canonical" href="${root}${path}">`);
+    expect(html.match(/<h1>/g)).toHaveLength(1);
+    expect(html).toContain(
+      `data-copy="Publish ${landing.what} with Ploplet. Read ${root}/SKILL.md`,
+    );
+    expect(html).toContain(`npx -y ploplet@${cli.version} ${landing.file}`);
+    const [, data] = html.match(
+      /<script type="application\/ld\+json">([^<]+)<\/script>/,
+    )!;
+    const [faq] = JSON.parse(data)["@graph"];
+    expect(faq["@type"]).toBe("FAQPage");
+    expect(
+      faq.mainEntity.map((q: { name: string }) => escape(q.name)),
+    ).toEqual(
+      [...html.matchAll(/<summary>([^<]+)<\/summary>/g)].map((m) => m[1]),
+    );
+    // The page as Markdown: by its own address and by the Accept header.
+    expect(html).toContain(
+      `<link rel="alternate" type="text/markdown" href="${path}.md">`,
+    );
+    const md = await (await get(path + ".md")).text();
+    expect(md).toContain(`# ${landing.h1}\n`);
+    const negotiated = await get(path, { Accept: "text/markdown" });
+    expect(negotiated.headers.get("Content-Type")).toContain("text/markdown");
+    expect(await negotiated.text()).toBe(md);
+  }
+  expect(titles.size).toBe(Object.keys(landings).length);
+});
+
+test("the footer of each page links to every use case, and no link is dead", async () => {
+  const pages = ["/", "/waitlist", "/no-such-page", ...Object.keys(landings)];
+  const home = await (await get("/", { Accept: "text/html" })).text();
+  const items = brand.links.flatMap((column) => column.items);
+  const targets = items.map(([, href]) => href);
+  expect(targets).toEqual(expect.arrayContaining(Object.keys(landings)));
+  for (const path of pages) {
+    const html = await (await get(path, { Accept: "text/html" })).text();
+    const footer = html.slice(html.indexOf("<footer"));
+    for (const href of targets) expect(footer).toContain(`href="${href}"`);
+  }
+  for (const href of targets.filter((target) => target.startsWith("/"))) {
+    const [path, id] = href.split("#");
+    if (id) expect(home).toContain(`id="${id}"`);
+    else expect((await get(path)).status, path).toBe(200);
+  }
+});
+
+test("a decorative seal is hidden from screen readers", async () => {
+  const html = await (await get("/", { Accept: "text/html" })).text();
+  expect(html).toContain('<svg class="mark" viewBox="0 0 268 368" aria-hidden="true">');
+  expect(html).not.toContain('aria-label=""');
+});
+
 test("robots.txt keeps Plops out of search and opens them to previews and agents", async () => {
   const res = await get("/robots.txt");
   expect(res.status).toBe(200);
@@ -185,7 +255,16 @@ test("robots.txt keeps Plops out of search and opens them to previews and agents
   expect(sitemapRes.headers.get("Content-Type")).toContain("application/xml");
   const xml = await sitemapRes.text();
   expect(xml).toContain('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"');
-  for (const loc of [`${root}/`, `${root}/SKILL.md`, `${root}/http.md`])
+  // A use case page that is not in both files gets no search traffic.
+  for (const path of Object.keys(landings))
+    for (const rule of [`${path}$`, `${path}.md$`])
+      expect(general[1]).toContain(`Allow: ${rule}`);
+  for (const loc of [
+    `${root}/`,
+    `${root}/SKILL.md`,
+    `${root}/http.md`,
+    ...Object.keys(landings).map((path) => root + path),
+  ])
     expect(xml).toContain(`<url><loc>${loc}</loc></url>`);
   // No rule of that group allows a path that a viewer link starts with, or
   // matches a viewer link via a root/wildcard pattern.
@@ -333,9 +412,14 @@ test("one concise skill serves every discovery path", async () => {
     }),
   );
   const skill = bodies[1];
-  // The other paths add only the search entries to the front matter.
+  // The other paths add only the search entries to the front matter, and
+  // /llms.txt ends with a list of links.
   const plain = (body: string) =>
-    body.replace(/\nagent:\n(?: {2}.+\n)+---\n/, "\n---\n");
+    body
+      .replace(/\nagent:\n(?: {2}.+\n)+---\n/, "\n---\n")
+      .replace(/\n## Documents\n[\s\S]*$/, "");
+  for (const path of ["/SKILL.md", "/http.md", "/html-to-link.md"])
+    expect(bodies[3]).toContain(`](${root}${path}): `);
   expect(bodies.every((body) => plain(body) === skill)).toBe(true);
   expect(skill.startsWith("---\nname: ploplet\ndescription: ")).toBe(true);
   expect(skill).toContain("\n---\n# Ploplet\n");

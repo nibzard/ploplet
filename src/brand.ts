@@ -12,4 +12,40 @@ export const brand: Brand = {
     ["pu", "ro", "pu"],
     ["re", "ッ", "to"],
   ],
+  links: [
+    {
+      title: "Use cases",
+      items: [
+        ["HTML to link", "/html-to-link"],
+        ["PDF to link", "/pdf-to-link"],
+        ["Share a Claude artifact", "/share-claude-artifact"],
+        ["Agent sites", "/agent-sites"],
+      ],
+    },
+    {
+      title: "Product",
+      items: [
+        ["Examples", "/#examples"],
+        ["How it works", "/#how"],
+        ["Pricing", "/#pricing"],
+        ["Questions", "/#questions"],
+      ],
+    },
+    {
+      title: "For agents",
+      items: [
+        ["Agent instructions", "/SKILL.md"],
+        ["HTTP guide", "/http.md"],
+        ["Credentials", "/auth.md"],
+        ["OpenAPI", "/openapi.json"],
+      ],
+    },
+    {
+      title: "Open source",
+      items: [
+        ["GitHub", "https://github.com/nibzard/ploplet"],
+        ["npm", "https://www.npmjs.com/package/ploplet"],
+      ],
+    },
+  ],
 };

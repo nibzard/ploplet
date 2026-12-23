@@ -481,18 +481,19 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
 - The tests read only the page source, so check a worker in a browser.
 - Open questions: PDFs with heavy pages, Firefox and Safari.
 
-## 2026-12-23 Usage metrics
+## 2026-12-23 Search visibility
 
-- Expired Plops leave no history, so the Worker records events in Workers
-  Analytics Engine. It needs no D1 table and keeps data for three months.
-- `wrangler auth token --json` gives a token that can read the Analytics
-  Engine SQL API, so `npm run stats` needs no other API token.
-- Count a view only with `Sec-Fetch-Dest: document`. Link previews and
-  agents do not send it.
-- The publisher code keeps the same key, by the choice of the owner, so
-  retention works across the three months. Views hold no reader code.
-- Sources, read on 2026-12-23:
-  [limits](https://developers.cloudflare.com/analytics/analytics-engine/limits/),
-  [SQL API](https://developers.cloudflare.com/analytics/analytics-engine/sql-api/).
-- Open question: the site has no privacy policy page, only an answer in the
-  questions on the home page.
+- `robots.txt` ends with `Disallow: /`. A use case page belongs in
+  `landings` in `src/landing.ts`. The routes, `robots.txt`, the sitemap,
+  `/llms.txt` and the document search read that list. Add the footer link
+  in `src/brand.ts`. A test fails if one is missing.
+- End each `Allow` rule for such a page with `$`. A Plop link also has
+  words with hyphens, so an open rule could match one.
+- Claude has its own public links on paid plans, and most of them open
+  without an account. Do not sell that as a difference. Claude Code with an
+  API key or a cloud provider cannot publish an artifact, and Ploplet can.
+  Sources, read on 2026-12-23:
+  [sharing](https://support.claude.com/en/articles/9547008-share-artifacts),
+  [Claude Code](https://code.claude.com/docs/en/artifacts).
+- `www.ploplet.xyz` is a proxied `AAAA 100::` record. A redirect rule in the
+  zone sends it to the main address. Neither is in `wrangler.toml`.
