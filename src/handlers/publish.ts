@@ -114,7 +114,7 @@ export async function publish(
     return error(
       400,
       "blocked_type",
-      `Ploplet does not host programs, installers, disk images or macro documents: ${runnable.path}`,
+      `Ploplet does not host programs, installers, shortcuts, disk images or macro documents: ${runnable.path}`,
       "Leave the file out, or share it through another service.",
     );
   if (data.inline > limits.inline_bytes)
@@ -267,12 +267,18 @@ export async function publish(
         "INSERT INTO plop_versions(id,version,title,entry,manifest,retry_hash,committed) VALUES(?,?,?,?,?,?,?)",
       ).bind(resource, version, name, entry, manifest, retry, now),
     );
+    // Other pending files keep their rows. The rows hold the byte cap, and
+    // the cleanup job uses them to delete files that no version needs.
     statements.push(
-      env.DB.prepare("DELETE FROM uploads WHERE id=?").bind(resource),
+      env.DB.prepare(
+        "DELETE FROM uploads WHERE id=? AND digest IN (SELECT json_extract(value,'$.digest') FROM json_each(?))",
+      ).bind(resource, manifest),
     );
     try {
       await env.DB.batch(statements);
     } catch (e) {
+      const gone = await dropIfGone(env, resource, [...data.bodies.keys()]);
+      if (gone && current) return missing();
       if (String(e).includes("UNIQUE"))
         return error(
           409,
@@ -282,6 +288,9 @@ export async function publish(
         );
       throw e;
     }
+    // A delete can run between the first read and the commit.
+    if (await dropIfGone(env, resource, [...data.bodies.keys()]))
+      return missing();
   }
   if (current && !old) await env.ROOM.getByName(resource).notify(version);
   const url = env.APP_ORIGIN + "/" + slug;
@@ -389,6 +398,9 @@ export async function remove(env: Env, input: Record<string, unknown>) {
 
 /** Deletes the files and rows of a Plop that expired at or before `now`. */
 export async function purge(env: Env, id: string, now: number) {
+  // The upload rows go before the files. An upload that ends after this
+  // finds no row and deletes its own bytes.
+  await env.DB.prepare("DELETE FROM uploads WHERE id=?").bind(id).run();
   for (;;) {
     const list = await env.FILES.list({ prefix: id + "/" });
     if (list.objects.length)
@@ -402,10 +414,21 @@ export async function purge(env: Env, id: string, now: number) {
     .first();
   if (!gone) return;
   await env.DB.batch([
-    env.DB.prepare("DELETE FROM uploads WHERE id=?").bind(id),
     env.DB.prepare("DELETE FROM plop_versions WHERE id=?").bind(id),
     env.DB.prepare("DELETE FROM plops WHERE id=? AND expires<=?").bind(id, now),
   ]);
+}
+
+/** Deletes inline files that a publish wrote if its Plop is not live. */
+async function dropIfGone(env: Env, id: string, digests: string[]) {
+  const live = await env.DB.prepare(
+    "SELECT 1 FROM plops WHERE id=? AND expires>?",
+  )
+    .bind(id, Date.now())
+    .first();
+  if (live) return false;
+  if (digests.length) await env.FILES.delete(digests.map((d) => id + "/" + d));
+  return true;
 }
 
 async function derivedId(secret: string, key: string) {
@@ -414,17 +437,23 @@ async function derivedId(secret: string, key: string) {
 }
 
 /** Counts one request in a bucket for each network and hour. */
-async function limited(env: Env, ip: string, kind: string, max: number) {
-  const hour = Math.floor(Date.now() / 3600000);
+export const limited = (env: Env, ip: string, kind: string, max: number) =>
+  counted(env, kind + ":" + network(ip), max, 3600000);
+
+/** Counts one use of `key` in the current period. True above `max`. */
+export async function counted(
+  env: Env,
+  key: string,
+  max: number,
+  period: number,
+) {
+  const slot = Math.floor(Date.now() / period);
   // The secret keeps a reader of the table from finding the addresses.
-  const bucket = await hmac(
-    env.PLOPLET_SECRET,
-    kind + ":" + network(ip) + ":" + hour,
-  );
+  const bucket = await hmac(env.PLOPLET_SECRET, key + ":" + slot);
   const hits = await env.DB.prepare(
     "INSERT INTO rate_buckets VALUES (?,1,?) ON CONFLICT(bucket) DO UPDATE SET hits=hits+1 RETURNING hits",
   )
-    .bind(bucket, (hour + 1) * 3600000)
+    .bind(bucket, (slot + 1) * period)
     .first<number>("hits");
   return !hits || hits > max;
 }
@@ -447,31 +476,48 @@ export async function upload(env: Env, ticket: string, req: Request) {
       { headers: { "Cache-Control": "no-store" } },
     );
   // A repeated upload of stored bytes writes nothing.
-  const stored = await env.FILES.head(row.id + "/" + row.digest);
+  const key = row.id + "/" + row.digest;
+  const stored = await env.FILES.head(key);
   if (stored?.size === row.size) {
     await req.body?.cancel();
     return uploaded();
   }
-  const bytes = new Uint8Array(row.size);
-  let size = 0;
-  const reader = req.body?.getReader();
-  while (reader) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (size + value.length > row.size)
-      return error(400, "size_mismatch", "Upload size does not match.");
-    bytes.set(value, size);
-    size += value.length;
-  }
-  if (size !== row.size)
+  if (row.size && !req.body)
     return error(400, "size_mismatch", "Upload size does not match.");
-  if ((await hash(bytes)) !== row.digest)
-    return error(
-      400,
-      "digest_mismatch",
-      "Upload does not match its sha256.",
-      "Send the exact file bytes.",
+  // The bytes stream to storage, so a slow or a large upload holds no
+  // memory. R2 stores nothing if the length or the digest is wrong.
+  try {
+    await env.FILES.put(
+      key,
+      row.size
+        ? req.body!.pipeThrough(new FixedLengthStream(row.size))
+        : new Uint8Array(),
+      { sha256: row.digest },
     );
-  await env.FILES.put(row.id + "/" + row.digest, bytes);
+  } catch (e) {
+    if (/SHA-256|checksum/i.test(String(e)))
+      return error(
+        400,
+        "digest_mismatch",
+        "Upload does not match its sha256.",
+        "Send the exact file bytes.",
+      );
+    if (/FixedLengthStream/.test(String(e)))
+      return error(400, "size_mismatch", "Upload size does not match.");
+    throw e;
+  }
+  // The Plop can be deleted, or the ticket can expire, during the upload.
+  // Then no row leads the cleanup job to these bytes, so delete them here.
+  const now = Date.now();
+  const needed = await env.DB.prepare(
+    `SELECT 1 WHERE EXISTS(SELECT 1 FROM uploads WHERE id=?1 AND digest=?2 AND expires>?3)
+      OR EXISTS(SELECT 1 FROM plops JOIN plop_versions USING(id) WHERE id=?1 AND expires>?3 AND instr(manifest,'"digest":"'||?2||'"')>0)`,
+  )
+    .bind(row.id, row.digest, now)
+    .first();
+  if (!needed) {
+    await env.FILES.delete(key);
+    return missing();
+  }
   return uploaded();
 }

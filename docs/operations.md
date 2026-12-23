@@ -25,6 +25,8 @@ The Worker reads one secret, `PLOPLET_SECRET`. It keys the write tokens, the Plo
 
 Do not change the secret while a publish can be pending. A pending publish then gets a new id and its uploads go to waste. Existing write tokens keep working, because the database stores only their hashes.
 
+The waitlist reads the optional secret `RESEND_API_KEY`. The key needs permission to send email and to add contacts. Resend must hold the domain of `RESEND_FROM` in `wrangler.toml`. Without the key, the waitlist answers `503`. If Resend refuses a message, it answers `502`.
+
 `wrangler.toml` holds a fixed value for local development and tests only.
 
 ## Deploy
@@ -63,8 +65,9 @@ The link stops working at once. The next cron run deletes the files. The owner c
 Automatic controls:
 
 - Each address can create 10 Plops and make 60 publish calls in an hour. One IPv6 /64 network counts as one address. The bucket key is an HMAC of the address, so the table holds no address.
-- Pending uploads of one Plop are capped at 200 files and 40 MiB.
-- Publish refuses programs, installers, disk images and macro documents, for example `.exe`, `.msi`, `.dmg`, `.apk` and `.xlsm`.
+- Pending uploads of one Plop are capped at 200 files and 40 MiB. A file that no version uses counts until its ticket expires, 24 hours after the request.
+- Each cron run also checks about 1,000 stored files from a random place. It deletes files older than one hour that belong to no Plop and no pending upload.
+- Publish refuses programs, installers, shortcuts, disk images and macro documents, for example `.exe`, `.msi`, `.url`, `.dmg` and `.xlsm`. It allows archives such as `.zip`.
 - The preview origin refuses a request with a `Referer` from another site, so other pages cannot embed or link files. A page that sends no `Referer` still can. This stops common hotlinking, not a determined attacker.
 - The production Worker writes no invocation logs, because request URLs hold Plop links and upload tickets. `console.error` output stays.
 

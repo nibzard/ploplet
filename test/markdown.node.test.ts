@@ -45,3 +45,56 @@ test("data readers escape untrusted cells and preserve quoted CSV", () => {
   expect(tree).toContain("<details open>");
   expect(jsonTree("bad")).toBeNull();
 });
+
+test("hostile Markdown takes little time", () => {
+  const size = 1048576;
+  const fill = (part: string) => part.repeat(Math.ceil(size / part.length));
+  for (const source of [
+    fill("["),
+    fill("[]("),
+    fill("[a"),
+    fill("**a "),
+    fill("*a "),
+    fill("__a "),
+    fill("_a "),
+    fill("`"),
+    fill("`a`"),
+    fill("[a](b)"),
+    fill("a**b**"),
+    fill(">"),
+    fill("- "),
+    "|\n-" + fill(" ") + "x",
+    "|\n" + fill("-|") + "x",
+    "-" + fill(" ") + "\u2028",
+  ]) {
+    const start = performance.now();
+    md(source);
+    expect(
+      performance.now() - start,
+      JSON.stringify(source.slice(0, 8)),
+    ).toBeLessThan(500);
+  }
+}, 60000);
+
+test("tables and rules keep their form", () => {
+  expect(md("a | b\n:-- | --:\n1 | 2")).toContain("<td>2</td>");
+  expect(md("a | b\n- - -")).toContain("<hr>");
+  expect(md(">".repeat(20) + " deep")).toContain("deep");
+});
+
+test("handles long, nested, and code-spanning emphasis cleanly", () => {
+  const longText = "a ".repeat(400) + "z";
+  expect(md(`**${longText}**`)).toBe(`<p><strong>${longText}</strong></p>`);
+  expect(md("**bold `code` and [link](https://x.test)**")).toBe(
+    '<p><strong>bold <code>code</code> and <u>link</u> <span class="url">https://x.test</span></strong></p>',
+  );
+  expect(md("*a **b** c*")).toBe("<p><em>a <strong>b</strong> c</em></p>");
+  expect(md("**bold *and italic***")).toBe(
+    "<p><strong>bold <em>and italic</em></strong></p>",
+  );
+  // Overlapping delimiters stay properly nested
+  expect(md("**a *b** c*")).toBe("<p><strong>a *b</strong> c*</p>");
+  expect(md("**a < *b** c*")).toBe("<p><strong>a &lt; *b</strong> c*</p>");
+  // Snake case is untouched
+  expect(md("foo_bar_baz")).toBe("<p>foo_bar_baz</p>");
+});

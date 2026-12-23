@@ -12,9 +12,11 @@ export interface Env {
   ROOM: DurableObjectNamespace<LiveRoom>;
   /** Keys the write tokens, Plop ids, upload tickets and rate buckets. */
   PLOPLET_SECRET: string;
-  /** Optional Resend API key and segment ID for waitlist audience sync. */
+  /** Resend API key and segment ID. Without the key, the waitlist is closed. */
   RESEND_API_KEY?: string;
   RESEND_SEGMENT_ID?: string;
+  /** Sender of the waitlist confirmation, for example `Ploplet <a@b.c>`. */
+  RESEND_FROM?: string;
 }
 export class LiveRoom extends DurableObject<Env> {
   async fetch(request: Request) {
@@ -82,6 +84,7 @@ export default {
   },
   async scheduled(_, env) {
     await sweep(env, Date.now() + 25000);
+    await orphans(env, Date.now() - 3600000);
   },
 } satisfies ExportedHandler<Env>;
 
@@ -140,4 +143,36 @@ export async function sweep(env: Env, deadline: number) {
   await env.DB.prepare("DELETE FROM rate_buckets WHERE expires<=?")
     .bind(now)
     .run();
+}
+
+/**
+ * Deletes stored files that belong to no Plop and no pending upload, if
+ * they are older than `before`. A failed or interrupted request can leave
+ * one. Each run reads about 1,000 files from a random place, so the runs
+ * cover the whole bucket over time and need no saved position.
+ */
+export async function orphans(env: Env, before: number) {
+  const startAfter = crypto.randomUUID().slice(0, 4);
+  const tail = await env.FILES.list({ startAfter });
+  const objects = [...tail.objects];
+  // The run reached the end of the bucket, so continue from its start.
+  if (!tail.truncated) objects.push(...(await env.FILES.list()).objects);
+  const old = new Map<string, Set<string>>();
+  for (const { key, uploaded } of objects) {
+    const id = key.match(/^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\//)?.[1];
+    if (!id || uploaded.getTime() >= before) continue;
+    old.set(id, (old.get(id) ?? new Set()).add(key));
+  }
+  if (!old.size) return;
+  const lost = await env.DB.prepare(
+    `SELECT value AS id FROM json_each(?) WHERE
+      NOT EXISTS(SELECT 1 FROM plops p WHERE p.id=value)
+      AND NOT EXISTS(SELECT 1 FROM uploads u WHERE u.id=value)`,
+  )
+    .bind(JSON.stringify([...old.keys()]))
+    .all<{ id: string }>();
+  const keys = lost.results.flatMap(({ id }) => [...old.get(id)!]);
+  // R2 deletes at most 1,000 keys in one call.
+  for (let i = 0; i < keys.length; i += 1000)
+    await env.FILES.delete(keys.slice(i, i + 1000));
 }

@@ -19,11 +19,17 @@ export async function view(env: Env, row: Version, format: string) {
   if (format) {
     const asset = assets.find((a) => a.path === entry)!;
     const type = mediaType(entry);
-    const obj = type ? null : await env.FILES.get(id + "/" + asset.digest);
+    const obj = type ? null : await env.FILES.get(
+          id + "/" + asset.digest,
+          // An empty file has no range.
+          asset.size
+            ? { range: { offset: 0, length: Math.min(asset.size, 16384) } }
+            : undefined,
+        );
     if (!type && !obj) return missing();
     const content = type
       ? `${type} · ${asset.size} bytes · ${src}?download=1`
-      : new TextDecoder().decode((await obj!.arrayBuffer()).slice(0, 16384));
+      : new TextDecoder().decode(await obj!.arrayBuffer());
     const meta = {
       id,
       version,
@@ -144,7 +150,10 @@ export async function asset(
   if (download) {
     // RFC 5987 permits a few marks raw. encodeURIComponent leaves *() out,
     // so they are encoded here in the same way.
-    const name = encodeURIComponent(path.split("/").pop()!).replace(
+    // Windows runs a saved .js file on a double-click, so it gets .txt.
+    const name = encodeURIComponent(
+      path.split("/").pop()!.replace(/\.js[.\s]*$/i, "$&.txt"),
+    ).replace(
       /['()*]/g,
       (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase(),
     );
@@ -159,8 +168,8 @@ export async function asset(
     });
   }
   return noted(
-    serve(
-      await obj.arrayBuffer(),
+    await serve(
+      obj,
       path,
       env.PREVIEW_ORIGIN + base,
       env.APP_ORIGIN,

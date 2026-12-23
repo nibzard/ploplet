@@ -10,17 +10,21 @@ import {
 } from "./handlers/publish";
 import cli from "../cli/package.json";
 import { asset, view } from "./handlers/view";
+import { waitlist, confirm, confirmPage } from "./handlers/waitlist";
 import { code, escape, page } from "./core/ui";
 import { linkSeal, markFile } from "./core/seal";
 import { brand } from "./brand";
 import { rpc } from "./core/mcp";
 import { renderOgPng } from "./core/og";
-import { hash, hmac, network } from "./core/auth";
+import { hash } from "./core/auth";
 import { error, missing, limits } from "./core/ax";
 
 // Agents run the exact package version that this Worker documents, so a
 // new npm release does not reach them until a deploy names it.
 const pinned = "ploplet@" + cli.version;
+// The home card is the same for every request. One render serves all of the
+// requests that this instance of the Worker gets.
+let homeCard: Uint8Array | undefined;
 const viewer = /^\/([a-z]{3,6}(?:-[a-z]{3,6}){3})(?:\.(json|md)|\/(live|og\.png))?$/;
 const schema = {
   type: "object",
@@ -136,11 +140,11 @@ export async function route(req: Request, env: Env): Promise<Response> {
     return new Response(file.body, { headers });
   }
   if (req.method === "GET" && path === "/og.png") {
-    const png = await renderOgPng(env.ASSETS, origin, {
+    homeCard ??= await renderOgPng(env.ASSETS, origin, {
       title: "Share a file from your agent with a single link.",
       address: env.APP_ORIGIN.replace(/^https?:\/\//, ""),
     });
-    return new Response(png, {
+    return new Response(homeCard, {
       headers: {
         "Content-Type": "image/png",
         "Cache-Control": "public, max-age=86400",
@@ -169,9 +173,14 @@ export async function route(req: Request, env: Env): Promise<Response> {
   };
   if (
     req.method === "POST" &&
-    ["/v1/publish", "/v1/extend", "/v1/delete", "/v1/waitlist", "/mcp"].includes(
-      path,
-    )
+    [
+      "/v1/publish",
+      "/v1/extend",
+      "/v1/delete",
+      "/v1/waitlist",
+      "/v1/waitlist/confirm",
+      "/mcp",
+    ].includes(path)
   ) {
     if (req.headers.has("Origin") && req.headers.get("Origin") !== origin)
       return missing();
@@ -205,6 +214,8 @@ export async function route(req: Request, env: Env): Promise<Response> {
     if (path === "/v1/delete") return remove(env, data);
     if (path === "/v1/waitlist")
       return waitlist(env, req.headers.get("CF-Connecting-IP") ?? "local", data);
+    if (path === "/v1/waitlist/confirm")
+      return confirm(env, req.headers.get("CF-Connecting-IP") ?? "local", data);
     const credentials = {
       type: "object",
       required: ["id", "write_token"],
@@ -278,6 +289,12 @@ export async function route(req: Request, env: Env): Promise<Response> {
   if (path === "/http.md")
     return new Response(httpText(env.APP_ORIGIN), {
       headers: { "Content-Type": "text/markdown;charset=utf-8" },
+    });
+  if (path === "/waitlist")
+    return page(brand, {
+      title: "Confirm your spot",
+      style: homeStyle,
+      ...confirmPage,
     });
   if (path === "/health") return Response.json({ ok: true });
   if (path === "/v1/limits") return Response.json(limits);
@@ -410,8 +427,12 @@ export async function route(req: Request, env: Env): Promise<Response> {
             slug: row.slug,
           });
           await env.FILES.put(cacheKey, rendered);
-          return rendered;
+          // A delete can run during the render. Then nothing else would
+          // delete this file.
+          if (await readLink(env, row.slug)) return rendered;
+          await env.FILES.delete(cacheKey);
         })();
+    if (!png) return missing();
     return new Response(png, {
       headers: {
         "Content-Type": "image/png",
@@ -532,7 +553,7 @@ npx -y ${pinned} ./report
 - \`npx -y ${pinned} delete <link>\` deletes every version and file now.
 - \`npx -y ${pinned} list\` lists local Plops; \`export <link>\` prints a private token for \`PLOPLET_WRITE_TOKEN\`.
 
-Sandboxes: set \`npm_config_cache=/tmp/npm-cache\` and \`PLOPLET_HOME=/tmp/ploplet\`. Fallback: \`npx -y ${origin}/ploplet-${cli.version}.tgz ./report\`${tgzSha256 ? ` (sha256 \`${tgzSha256}\`)` : ""}. Without Node.js or behind a proxy, use ${origin}/http.md.
+Sandboxes: make one private directory with \`mktemp -d\`, and set \`npm_config_cache\` and \`PLOPLET_HOME\` to paths inside it. Keep it for updates. Do not use a fixed path in \`/tmp\`. Fallback: \`npx -y ${origin}/ploplet-${cli.version}.tgz ./report\`${tgzSha256 ? ` (sha256 \`${tgzSha256}\`)` : ""}. Without Node.js or behind a proxy, use ${origin}/http.md.
 
 ## What to publish
 
@@ -892,67 +913,10 @@ form?.addEventListener('submit',async e=>{
     const res=await fetch('/v1/waitlist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,plan:planSelect.value})});
     const data=await res.json().catch(()=>({}));
     if(!res.ok)throw new Error(data.message||'Could not save your signup. Try again.');
-    msg.textContent='You are on the list! We will email you personally as soon as Pro is ready.';
+    msg.textContent='Check your inbox. Open the link in our email to confirm your spot.';
     emailInput.value='';
   }catch(err){
     msg.textContent=err.message||'Could not save your signup. Try again.';
   }finally{btn.disabled=false}
 });
 `;
-
-const waitlistPlans = new Set(["pro_annual", "pro_monthly", "single_keep"]);
-
-async function waitlist(
-  env: Env,
-  ip: string,
-  input: Record<string, unknown>,
-) {
-  const email =
-    typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
-  const plan =
-    typeof input.plan === "string" && waitlistPlans.has(input.plan)
-      ? input.plan
-      : "pro_annual";
-  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
-    return error(400, "invalid_email", "Enter a valid email address.");
-  const hour = Math.floor(Date.now() / 3600000);
-  const bucket = await hmac(
-    env.PLOPLET_SECRET,
-    "waitlist:" + network(ip) + ":" + hour,
-  );
-  const hits = await env.DB.prepare(
-    "INSERT INTO rate_buckets VALUES (?,1,?) ON CONFLICT(bucket) DO UPDATE SET hits=hits+1 RETURNING hits",
-  )
-    .bind(bucket, (hour + 1) * 3600000)
-    .first<number>("hits");
-  if (!hits || hits > 10)
-    return error(429, "limited", "Too many requests.", "Try again next hour.");
-  await env.DB.prepare(
-    "INSERT INTO waitlist(email,plan,created) VALUES(?,?,?) ON CONFLICT(email) DO UPDATE SET plan=excluded.plan, created=excluded.created",
-  )
-    .bind(email, plan, Date.now())
-    .run();
-  if (env.RESEND_API_KEY && env.RESEND_SEGMENT_ID) {
-    try {
-      const synced = await fetch(
-        `https://api.resend.com/audiences/${encodeURIComponent(env.RESEND_SEGMENT_ID)}/contacts`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${env.RESEND_API_KEY}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ email, unsubscribed: false }),
-        },
-      );
-      if (!synced.ok)
-        console.error("Resend waitlist sync failed:", synced.status);
-    } catch (e) {
-      console.error("Resend waitlist sync error:", e);
-    }
-  }
-  return Response.json(
-    { ok: true, plan },
-    { headers: { "Cache-Control": "no-store" } },
-  );
-}

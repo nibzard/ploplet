@@ -2,8 +2,18 @@ import { csvTable, jsonTree } from "./readers";
 export const frame = (src: string) =>
   `<iframe title="Published content" sandbox="allow-scripts" referrerpolicy="no-referrer" src="${src}"></iframe>`;
 
-export function serve(
-  bytes: ArrayBuffer,
+// A larger text file shows as plain text. It streams, so its size costs no
+// memory, and hostile Markdown costs little time.
+const formattedBytes = 1048576;
+
+type Stored = {
+  body: ReadableStream;
+  size: number;
+  text(): Promise<string>;
+};
+
+export async function serve(
+  file: Stored,
   path: string,
   base: string,
   parent: string,
@@ -20,8 +30,10 @@ export function serve(
   const ext = path.split(".").pop()?.toLowerCase() ?? "";
   const type = types[ext] ?? "text/plain";
   const html = type === "text/html";
-  if (dest === "document" || (html && dest !== "iframe"))
+  if (dest === "document" || (html && dest !== "iframe")) {
+    await file.body.cancel();
     return new Response(null, { status: 404 });
+  }
   // Text shown as the page itself gets a reader document instead of
   // browser-default monospace. Subresources keep their raw bytes.
   const reader = !html && dest === "iframe";
@@ -31,8 +43,10 @@ export function serve(
       ? "sandbox allow-scripts; script-src 'unsafe-inline'; style-src 'unsafe-inline'"
       : "sandbox";
   const body = reader
-    ? document(new TextDecoder().decode(bytes), ext, accent)
-    : bytes;
+    ? file.size > formattedBytes
+      ? file.body.pipeThrough(rawDocument(accent))
+      : document(await file.text(), ext, accent)
+    : file.body;
   return new Response(body, {
     headers: {
       "Content-Type": (reader ? "text/html" : type) + ";charset=utf-8",
@@ -45,13 +59,18 @@ export function serve(
   });
 }
 
+const escTest = /[&<>"']/;
+const escRe = /[&<>"']/g;
+const escMap: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
 const esc = (s: string) =>
-  s
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
+  escTest.test(s) ? s.replace(escRe, (c) => escMap[c]) : s;
 
 const refusal = {
   "Cache-Control": "no-store",
@@ -115,6 +134,24 @@ function document(text: string, ext: string, accent: string) {
           ? csvTable(text)
           : null;
   const content = formatted ?? `<pre class="raw">${esc(text)}</pre>`;
+  return head(accent) + content + "</html>";
+}
+
+/** Wraps a stream of text bytes in the reader page, a piece at a time. */
+function rawDocument(accent: string) {
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  return new TransformStream<Uint8Array, Uint8Array>({
+    start: (out) =>
+      out.enqueue(encoder.encode(head(accent) + '<pre class="raw">')),
+    transform: (bytes, out) =>
+      out.enqueue(encoder.encode(esc(decoder.decode(bytes, { stream: true })))),
+    flush: (out) =>
+      out.enqueue(encoder.encode(esc(decoder.decode()) + "</pre></html>")),
+  });
+}
+
+function head(accent: string) {
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>
 :root{--ink:#1c1c1c;--muted:#6e6e6e;--line:#e7e7e5;--soft:#f5f5f4;--accent:${/^#[\da-f]{6}$/i.test(accent) ? accent : "#181715"}}
 html{background:#fff;color:var(--ink);font:17px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
@@ -147,97 +184,657 @@ summary{cursor:pointer}
 [aria-sort=descending] button:after{content:' ↓'}
 .url{color:var(--muted);font-size:.85em}
 u{text-decoration-color:var(--accent);text-underline-offset:3px}
-</style>${content}</html>`;
+</style>`;
 }
 
-// Small Markdown renderer. Escapes everything first, then emits only
-// attribute-free tags, so no input reaches an attribute or a URL.
-function inline(text: string): string {
-  return text
-    .split(/(`[^`]+`|!?\[[^\]]*\]\([^)\s]*\))/)
-    .map((part, i) => {
-      if (i % 2 === 0)
-        return esc(part)
-          .replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, "<strong>$2</strong>")
-          .replace(
-            /(^|[^*\w])[*_](?=\S)(.+?)(?<=\S)[*_](?![*\w])/g,
-            "$1<em>$2</em>",
-          );
-      if (part[0] === "`") return `<code>${esc(part.slice(1, -1))}</code>`;
-      const [, bang, label, url] = part.match(/^(!?)\[(.*)\]\((.*)\)$/)!;
-      if (bang) return `<em>${esc(label)}</em>`;
-      // Frames cannot navigate, so show external addresses as text.
-      return `<u>${inline(label)}</u>${/^https?:/.test(url) ? ` <span class="url">${esc(url)}</span>` : ""}`;
-    })
-    .join("");
+// Small linear-time Markdown renderer. Escapes everything and emits only
+// attribute-free tags (plus class="url" and class="table"), so no input
+// reaches an attribute or a URL.
+//
+// The text is hostile. Both inline and block parsing run in O(n) time with no
+// backtracking regexes and no length caps on emphasis spans.
+const inlineSpecial = /[`*_[&<>"']/;
+const inlineNoBracket = /[`*_&<>"']/;
+const inlineMarkup = /[`*_[]/;
+
+function isSpace(c: number): boolean {
+  if (c === 32) return true;
+  if (c > 32) {
+    if (c < 160) return false;
+    return (
+      c === 160 ||
+      c === 0x1680 ||
+      (c >= 0x2000 && c <= 0x200a) ||
+      c === 0x2028 ||
+      c === 0x2029 ||
+      c === 0x202f ||
+      c === 0x205f ||
+      c === 0x3000 ||
+      c === 0xfeff
+    );
+  }
+  return c >= 9 && c <= 13;
 }
 
-const listItem = /^\s*([-*+]|\d+[.)])\s+(.*)$/;
-const rule = /^\s*([-*_])(\s*\1){2,}\s*$/;
-const divider = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
-const cells = (row: string) =>
-  row
-    .trim()
-    .replace(/^\||\|$/g, "")
-    .split("|")
-    .map((c) => inline(c.trim()));
+function isStarOrWord(c: number): boolean {
+  return (
+    c === 42 ||
+    c === 95 ||
+    (c >= 48 && c <= 57) ||
+    (c >= 65 && c <= 90) ||
+    (c >= 97 && c <= 122)
+  );
+}
 
-export function md(source: string): string {
-  const lines = source.replace(/\r\n?/g, "\n").split("\n");
+function inline(s: string): string {
+  if (!inlineSpecial.test(s)) return s;
+  const end = s.length;
+  let noCloseBracket = false;
+  let noMoreTick = false;
+  if (end > 256) {
+    noCloseBracket = !s.includes("]");
+    if (noCloseBracket && !inlineNoBracket.test(s)) return s;
+    if (!inlineMarkup.test(s)) return esc(s);
+    noMoreTick = !s.includes("`");
+    if (noCloseBracket && noMoreTick && !s.includes("*") && !s.includes("_")) {
+      return esc(s);
+    }
+  } else if (!inlineMarkup.test(s)) {
+    return esc(s);
+  }
+
+  const parts: string[] = [];
+  let out = "";
+  let last = 0;
+  let nextTick = -1;
+
+  // Lazy emphasis openers for the 4 delimiter kinds (** / __ / * / _).
+  // pos >= 0: opener still in the uncopied tail [last..i); zero allocations if
+  // never closed. slot >= 0: opener materialized at parts[slot] because an
+  // inner entity/tag flushed past it.
+  let bsPos = -1,
+    bsSlot = -1,
+    bsEnd = 0;
+  let buPos = -1,
+    buSlot = -1,
+    buEnd = 0;
+  let esPos = -1,
+    esSlot = -1,
+    esEnd = 0;
+  let euPos = -1,
+    euSlot = -1,
+    euEnd = 0;
+
+  const flushTo = (upto: number) => {
+    if (bsPos >= 0 || buPos >= 0 || esPos >= 0 || euPos >= 0) {
+      for (;;) {
+        let minPos = upto;
+        let which = 0;
+        if (bsPos >= 0 && bsPos < minPos) {
+          minPos = bsPos;
+          which = 1;
+        }
+        if (buPos >= 0 && buPos < minPos) {
+          minPos = buPos;
+          which = 2;
+        }
+        if (esPos >= 0 && esPos < minPos) {
+          minPos = esPos;
+          which = 3;
+        }
+        if (euPos >= 0 && euPos < minPos) {
+          minPos = euPos;
+          which = 4;
+        }
+        if (which === 0) break;
+
+        if (minPos > last) out += s.slice(last, minPos);
+        if (out.length > 0) {
+          parts.push(out);
+          out = "";
+        }
+        const slot = parts.length;
+        if (which === 1) {
+          parts.push("**");
+          bsSlot = slot;
+          bsPos = -1;
+          last = minPos + 2;
+        } else if (which === 2) {
+          parts.push("__");
+          buSlot = slot;
+          buPos = -1;
+          last = minPos + 2;
+        } else if (which === 3) {
+          parts.push("*");
+          esSlot = slot;
+          esPos = -1;
+          last = minPos + 1;
+        } else {
+          parts.push("_");
+          euSlot = slot;
+          euPos = -1;
+          last = minPos + 1;
+        }
+      }
+    }
+    if (upto > last) out += s.slice(last, upto);
+  };
+
+  const closeDelim = (
+    pos: number,
+    slot: number,
+    openEnd: number,
+    dlen: number,
+    openTag: string,
+    closeTag: string,
+    i: number,
+  ) => {
+    if (pos >= 0) {
+      if (bsPos >= openEnd) bsPos = -1;
+      if (buPos >= openEnd) buPos = -1;
+      if (esPos >= openEnd) esPos = -1;
+      if (euPos >= openEnd) euPos = -1;
+      flushTo(pos);
+      out += openTag + s.slice(pos + dlen, i) + closeTag;
+    } else {
+      if (bsSlot > slot) bsSlot = -1;
+      if (buSlot > slot) buSlot = -1;
+      if (esSlot > slot) esSlot = -1;
+      if (euSlot > slot) euSlot = -1;
+      bsPos = buPos = esPos = euPos = -1;
+      if (i > last) out += s.slice(last, i);
+      parts[slot] = openTag;
+      out += closeTag;
+    }
+  };
+
+  for (let i = 0; i < end; ) {
+    const c = s.charCodeAt(i);
+
+    if (c === 38 || c === 60 || c === 62 || c === 34 || c === 39) {
+      flushTo(i);
+      out +=
+        c === 38
+          ? "&amp;"
+          : c === 60
+            ? "&lt;"
+            : c === 62
+              ? "&gt;"
+              : c === 34
+                ? "&quot;"
+                : "&#39;";
+      last = ++i;
+      continue;
+    }
+
+    if (c === 96) {
+      if (!noMoreTick && i + 1 < end && s.charCodeAt(i + 1) !== 96) {
+        if (nextTick <= i) nextTick = s.indexOf("`", i + 1);
+        if (nextTick === -1) {
+          noMoreTick = true;
+        } else {
+          flushTo(i);
+          out += "<code>" + esc(s.slice(i + 1, nextTick)) + "</code>";
+          i = last = nextTick + 1;
+          continue;
+        }
+      }
+      i++;
+      continue;
+    }
+
+    if (
+      !noCloseBracket &&
+      (c === 91 || (c === 33 && i + 1 < end && s.charCodeAt(i + 1) === 91))
+    ) {
+      const bang = c === 33;
+      const lb = bang ? i + 1 : i;
+      let j = lb + 1;
+      for (; j < end; j++) {
+        const ch = s.charCodeAt(j);
+        if (ch === 91 || ch === 93) break;
+      }
+      if (j === end) {
+        noCloseBracket = true;
+      } else if (
+        s.charCodeAt(j) === 93 &&
+        j + 1 < end &&
+        s.charCodeAt(j + 1) === 40
+      ) {
+        let k = j + 2;
+        for (; k < end; k++) {
+          const ch = s.charCodeAt(k);
+          if (ch === 41 || ch === 91 || isSpace(ch)) break;
+        }
+        if (k < end && s.charCodeAt(k) === 41) {
+          flushTo(i);
+          const label = s.slice(lb + 1, j);
+          if (bang) {
+            out += "<em>" + esc(label) + "</em>";
+          } else {
+            const url = s.slice(j + 2, k);
+            // Frames cannot navigate, so show external addresses as text.
+            out += "<u>" + inline(label) + "</u>";
+            if (url.startsWith("http:") || url.startsWith("https:")) {
+              out += ' <span class="url">' + esc(url) + "</span>";
+            }
+          }
+          i = last = k + 1;
+          continue;
+        }
+      }
+      i++;
+      continue;
+    }
+
+    if (c === 42) {
+      const isDouble = i + 1 < end && s.charCodeAt(i + 1) === 42;
+      const prevNotSpace = i > 0 && !isSpace(s.charCodeAt(i - 1));
+
+      if (
+        isDouble &&
+        (esPos >= 0 || esSlot >= 0) &&
+        (bsPos >= 0 || bsSlot >= 0) &&
+        esEnd > bsEnd &&
+        i > esEnd &&
+        prevNotSpace &&
+        i + 2 < end &&
+        s.charCodeAt(i + 2) === 42 &&
+        (i + 3 >= end || !isStarOrWord(s.charCodeAt(i + 3)))
+      ) {
+        const p = esPos,
+          sl = esSlot,
+          oe = esEnd;
+        esPos = esSlot = -1;
+        closeDelim(p, sl, oe, 1, "<em>", "</em>", i);
+        i = last = i + 1;
+        continue;
+      }
+
+      if (isDouble) {
+        if ((bsPos >= 0 || bsSlot >= 0) && i > bsEnd && prevNotSpace) {
+          const p = bsPos,
+            sl = bsSlot,
+            oe = bsEnd;
+          bsPos = bsSlot = -1;
+          closeDelim(p, sl, oe, 2, "<strong>", "</strong>", i);
+          i = last = i + 2;
+          continue;
+        }
+        if (i + 2 < end && !isSpace(s.charCodeAt(i + 2))) {
+          bsPos = i;
+          bsSlot = -1;
+          bsEnd = i + 2;
+        }
+        i += 2;
+        continue;
+      }
+
+      const nextNotSW = i + 1 >= end || !isStarOrWord(s.charCodeAt(i + 1));
+      if (
+        (esPos >= 0 || esSlot >= 0) &&
+        i > esEnd &&
+        prevNotSpace &&
+        nextNotSW
+      ) {
+        const p = esPos,
+          sl = esSlot,
+          oe = esEnd;
+        esPos = esSlot = -1;
+        closeDelim(p, sl, oe, 1, "<em>", "</em>", i);
+        i = last = i + 1;
+        continue;
+      }
+      if (
+        (i === 0 || !isStarOrWord(s.charCodeAt(i - 1))) &&
+        i + 1 < end &&
+        !isSpace(s.charCodeAt(i + 1))
+      ) {
+        esPos = i;
+        esSlot = -1;
+        esEnd = i + 1;
+      }
+      i++;
+      continue;
+    }
+
+    if (c === 95) {
+      const isDouble = i + 1 < end && s.charCodeAt(i + 1) === 95;
+      const prevNotSpace = i > 0 && !isSpace(s.charCodeAt(i - 1));
+
+      if (isDouble) {
+        if ((buPos >= 0 || buSlot >= 0) && i > buEnd && prevNotSpace) {
+          const p = buPos,
+            sl = buSlot,
+            oe = buEnd;
+          buPos = buSlot = -1;
+          closeDelim(p, sl, oe, 2, "<strong>", "</strong>", i);
+          i = last = i + 2;
+          continue;
+        }
+        if (i + 2 < end && !isSpace(s.charCodeAt(i + 2))) {
+          buPos = i;
+          buSlot = -1;
+          buEnd = i + 2;
+        }
+        i += 2;
+        continue;
+      }
+
+      const nextNotSW = i + 1 >= end || !isStarOrWord(s.charCodeAt(i + 1));
+      if (
+        (euPos >= 0 || euSlot >= 0) &&
+        i > euEnd &&
+        prevNotSpace &&
+        nextNotSW
+      ) {
+        const p = euPos,
+          sl = euSlot,
+          oe = euEnd;
+        euPos = euSlot = -1;
+        closeDelim(p, sl, oe, 1, "<em>", "</em>", i);
+        i = last = i + 1;
+        continue;
+      }
+      if (
+        (i === 0 || !isStarOrWord(s.charCodeAt(i - 1))) &&
+        i + 1 < end &&
+        !isSpace(s.charCodeAt(i + 1))
+      ) {
+        euPos = i;
+        euSlot = -1;
+        euEnd = i + 1;
+      }
+      i++;
+      continue;
+    }
+
+    i++;
+  }
+
+  if (last === 0 && parts.length === 0) return s;
+  if (last < end) out += s.slice(last);
+  if (parts.length === 0) return out;
+  if (out.length > 0) parts.push(out);
+  return parts.join("");
+}
+
+function skipSpaces(s: string, pos: number, end: number): number {
+  while (pos < end && isSpace(s.charCodeAt(pos))) pos++;
+  return pos;
+}
+
+function isRule(s: string, start: number, end: number): boolean {
+  const p = skipSpaces(s, start, end);
+  if (p >= end) return false;
+  const ch = s.charCodeAt(p);
+  if (ch !== 45 && ch !== 42 && ch !== 95) return false;
+  let count = 1;
+  for (let i = p + 1; i < end; i++) {
+    const c = s.charCodeAt(i);
+    if (c === ch) count++;
+    else if (!isSpace(c)) return false;
+  }
+  return count >= 3;
+}
+
+function isFence(s: string, start: number, end: number): boolean {
+  const p = skipSpaces(s, start, end);
+  return (
+    p + 2 < end &&
+    s.charCodeAt(p) === 96 &&
+    s.charCodeAt(p + 1) === 96 &&
+    s.charCodeAt(p + 2) === 96
+  );
+}
+
+function headingLevel(s: string, start: number, end: number): number {
+  let n = 0;
+  while (start + n < end && n < 6 && s.charCodeAt(start + n) === 35) n++;
+  return n > 0 && start + n < end && isSpace(s.charCodeAt(start + n)) ? n : 0;
+}
+
+function matchList(s: string, start: number, end: number): number {
+  let p = skipSpaces(s, start, end);
+  if (p >= end) return -1;
+  const c = s.charCodeAt(p);
+  if (c === 45 || c === 42 || c === 43) {
+    p++;
+  } else if (c >= 48 && c <= 57) {
+    while (p < end) {
+      const d = s.charCodeAt(p);
+      if (d < 48 || d > 57) break;
+      p++;
+    }
+    if (p >= end) return -1;
+    const sep = s.charCodeAt(p);
+    if (sep !== 46 && sep !== 41) return -1;
+    p++;
+  } else {
+    return -1;
+  }
+  if (p >= end || !isSpace(s.charCodeAt(p))) return -1;
+  return skipSpaces(s, p + 1, end);
+}
+
+function isDivider(s: string, start: number, end: number): boolean {
+  let p = skipSpaces(s, start, end);
+  let e = end;
+  while (e > p && isSpace(s.charCodeAt(e - 1))) e--;
+  if (p >= e) return false;
+  if (s.charCodeAt(p) === 124) p++;
+  if (e > p && s.charCodeAt(e - 1) === 124) e--;
+  if (p >= e) return false;
+
+  let cols = 0;
+  while (p <= e) {
+    let sep = s.indexOf("|", p);
+    if (sep === -1 || sep > e) sep = e;
+    let a = skipSpaces(s, p, sep);
+    let b = sep;
+    while (b > a && isSpace(s.charCodeAt(b - 1))) b--;
+    if (a >= b) return false;
+    if (s.charCodeAt(a) === 58) a++;
+    if (b > a && s.charCodeAt(b - 1) === 58) b--;
+    if (a >= b) return false;
+    for (let k = a; k < b; k++) {
+      if (s.charCodeAt(k) !== 45) return false;
+    }
+    cols++;
+    if (sep === e) break;
+    p = sep + 1;
+  }
+  return cols > 0;
+}
+
+function renderCells(
+  s: string,
+  start: number,
+  end: number,
+  tag: string,
+): string {
+  let p = skipSpaces(s, start, end);
+  let e = end;
+  while (e > p && isSpace(s.charCodeAt(e - 1))) e--;
+  if (p < e && s.charCodeAt(p) === 124) p++;
+  if (e > p && s.charCodeAt(e - 1) === 124) e--;
+
+  let out = "<tr>";
+  for (;;) {
+    let sep = s.indexOf("|", p);
+    if (sep === -1 || sep > e) sep = e;
+    const a = skipSpaces(s, p, sep);
+    let b = sep;
+    while (b > a && isSpace(s.charCodeAt(b - 1))) b--;
+    out += `<${tag}>${inline(s.slice(a, b))}</${tag}>`;
+    if (sep === e) break;
+    p = sep + 1;
+  }
+  return out + "</tr>";
+}
+
+function hasPipe(s: string, start: number, end: number): boolean {
+  const idx = s.indexOf("|", start);
+  return idx !== -1 && idx < end;
+}
+
+// Deeper quotes show as text.
+const quoteDepth = 8;
+
+export function md(source: string, depth = 0): string {
+  const s = source.includes("\r") ? source.replace(/\r\n?/g, "\n") : source;
+  const len = s.length;
   const out: string[] = [];
-  let i = 0;
-  const starts = (l: string) =>
-    /^(#{1,6}\s|\s*```|\s*>)/.test(l) || rule.test(l) || listItem.test(l);
-  while (i < lines.length) {
-    const line = lines[i];
-    if (!line.trim()) {
-      i++;
-    } else if (/^\s*```/.test(line)) {
-      const body: string[] = [];
-      for (i++; i < lines.length && !/^\s*```/.test(lines[i]); i++)
-        body.push(lines[i]);
-      i++;
-      out.push(`<pre><code>${esc(body.join("\n"))}</code></pre>`);
-    } else if (/^#{1,6}\s/.test(line)) {
-      const n = line.match(/^#+/)![0].length;
-      out.push(`<h${n}>${inline(line.slice(n).trim())}</h${n}>`);
-      i++;
-    } else if (rule.test(line)) {
-      out.push("<hr>");
-      i++;
-    } else if (/^\s*>/.test(line)) {
-      const body: string[] = [];
-      for (; i < lines.length && /^\s*>/.test(lines[i]); i++)
-        body.push(lines[i].replace(/^\s*> ?/, ""));
-      out.push(`<blockquote>${md(body.join("\n"))}</blockquote>`);
-    } else if (line.includes("|") && divider.test(lines[i + 1] ?? "")) {
-      const head = cells(line);
-      const rows: string[][] = [];
-      for (i += 2; i < lines.length && lines[i].includes("|"); i++)
-        rows.push(cells(lines[i]));
-      out.push(
-        `<div class="table"><table><thead><tr>${head.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`,
-      );
-    } else if (listItem.test(line)) {
-      const tag = /^\s*\d/.test(line) ? "ol" : "ul";
-      const items: string[] = [];
-      for (; i < lines.length; i++) {
-        const m = lines[i].match(listItem);
-        if (m) items.push(m[2]);
-        else if (/^\s+\S/.test(lines[i]) && items.length)
-          items[items.length - 1] += " " + lines[i].trim();
-        else break;
+
+  const nextLineEnd = (pos: number) => {
+    const nl = s.indexOf("\n", pos);
+    return nl === -1 ? len : nl;
+  };
+
+  const startsBlock = (a: number, b: number) => {
+    if (headingLevel(s, a, b) > 0) return true;
+    const first = skipSpaces(s, a, b);
+    if (first >= b) return false;
+    const ch = s.charCodeAt(first);
+    if (ch === 62) return true;
+    if (ch === 96 && isFence(s, first, b)) return true;
+    return isRule(s, first, b) || matchList(s, first, b) !== -1;
+  };
+
+  let pos = 0;
+  while (pos < len) {
+    const end = nextLineEnd(pos);
+    const first = skipSpaces(s, pos, end);
+    if (first === end) {
+      pos = end + 1;
+      continue;
+    }
+
+    if (isFence(s, first, end)) {
+      const bodyStart = end + 1;
+      let cur = bodyStart;
+      let bodyEnd = len;
+      while (cur < len) {
+        const le = nextLineEnd(cur);
+        if (isFence(s, cur, le)) {
+          bodyEnd = cur > bodyStart ? cur - 1 : bodyStart;
+          pos = le + 1;
+          break;
+        }
+        cur = le + 1;
+      }
+      if (cur >= len) {
+        bodyEnd = len;
+        pos = len;
       }
       out.push(
-        `<${tag}>${items.map((t) => `<li>${inline(t)}</li>`).join("")}</${tag}>`,
+        `<pre><code>${esc(bodyStart <= bodyEnd ? s.slice(bodyStart, bodyEnd) : "")}</code></pre>`,
       );
-    } else {
-      const body: string[] = [];
-      for (; i < lines.length && lines[i].trim() && !starts(lines[i]); i++)
-        body.push(lines[i].trim());
-      if (!body.length) body.push(lines[i++].trim());
-      out.push(`<p>${inline(body.join(" "))}</p>`);
+      continue;
     }
+
+    const h = headingLevel(s, pos, end);
+    if (h > 0) {
+      const a = skipSpaces(s, pos + h, end);
+      let b = end;
+      while (b > a && isSpace(s.charCodeAt(b - 1))) b--;
+      out.push(`<h${h}>${inline(s.slice(a, b))}</h${h}>`);
+      pos = end + 1;
+      continue;
+    }
+
+    if (isRule(s, first, end)) {
+      out.push("<hr>");
+      pos = end + 1;
+      continue;
+    }
+
+    if (s.charCodeAt(first) === 62) {
+      const body: string[] = [];
+      while (pos < len) {
+        const le = nextLineEnd(pos);
+        const p = skipSpaces(s, pos, le);
+        if (p >= le || s.charCodeAt(p) !== 62) break;
+        const after = p + 1 < le && s.charCodeAt(p + 1) === 32 ? p + 2 : p + 1;
+        body.push(s.slice(after, le));
+        pos = le + 1;
+      }
+      const joined = body.join("\n");
+      out.push(
+        `<blockquote>${depth < quoteDepth ? md(joined, depth + 1) : `<p>${esc(joined)}</p>`}</blockquote>`,
+      );
+      continue;
+    }
+
+    if (hasPipe(s, first, end) && end + 1 < len) {
+      const nextStart = end + 1;
+      const nextEnd = nextLineEnd(nextStart);
+      if (isDivider(s, nextStart, nextEnd)) {
+        const head = renderCells(s, first, end, "th");
+        const rows: string[] = [];
+        pos = nextEnd + 1;
+        while (pos < len) {
+          const le = nextLineEnd(pos);
+          if (!hasPipe(s, pos, le)) break;
+          rows.push(renderCells(s, pos, le, "td"));
+          pos = le + 1;
+        }
+        out.push(
+          `<div class="table"><table><thead>${head}</thead><tbody>${rows.join("")}</tbody></table></div>`,
+        );
+        continue;
+      }
+    }
+
+    const listStart = matchList(s, first, end);
+    if (listStart !== -1) {
+      const c = s.charCodeAt(first);
+      const tag = c >= 48 && c <= 57 ? "ol" : "ul";
+      const items: string[] = [s.slice(listStart, end)];
+      pos = end + 1;
+      while (pos < len) {
+        const le = nextLineEnd(pos);
+        const ls = matchList(s, pos, le);
+        if (ls !== -1) {
+          items.push(s.slice(ls, le));
+          pos = le + 1;
+        } else if (
+          pos < le &&
+          isSpace(s.charCodeAt(pos)) &&
+          skipSpaces(s, pos, le) < le
+        ) {
+          items[items.length - 1] += " " + s.slice(pos, le).trim();
+          pos = le + 1;
+        } else {
+          break;
+        }
+      }
+      let listHtml = `<${tag}>`;
+      for (let idx = 0; idx < items.length; idx++) {
+        listHtml += "<li>" + inline(items[idx]) + "</li>";
+      }
+      listHtml += `</${tag}>`;
+      out.push(listHtml);
+      continue;
+    }
+
+    const body: string[] = [];
+    while (pos < len) {
+      const le = nextLineEnd(pos);
+      const a = skipSpaces(s, pos, le);
+      if (a === le || startsBlock(pos, le)) break;
+      let b = le;
+      while (b > a && isSpace(s.charCodeAt(b - 1))) b--;
+      body.push(s.slice(a, b));
+      pos = le + 1;
+    }
+    if (!body.length) {
+      const le = nextLineEnd(pos);
+      body.push(s.slice(pos, le).trim());
+      pos = le + 1;
+    }
+    out.push(`<p>${inline(body.join(" "))}</p>`);
   }
+
   return out.join("\n");
 }

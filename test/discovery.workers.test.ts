@@ -6,7 +6,8 @@ import committed from "../migrations/0005_versions.sql?raw";
 import waitlistSql from "../migrations/0006_waitlist.sql?raw";
 import cli from "../cli/package.json";
 import { env, SELF } from "cloudflare:test";
-import { beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test, vi } from "vitest";
+import { confirm, waitlist } from "../src/handlers/waitlist";
 import { limits } from "../src/core/ax";
 import { route } from "../src/routes";
 
@@ -517,25 +518,68 @@ test("the flows in the HTTP guide work as the guide describes them", async () =>
   expect(same).toMatchObject({ status: "ready", version: 2 });
 });
 
-test("POST /v1/waitlist validates email and stores founding signups", async () => {
+test("the waitlist stores an address only after its owner confirms", async () => {
+  await env.DB.prepare("DELETE FROM rate_buckets").run();
   const bad = await SELF.fetch(
     root + "/v1/waitlist",
     json({ email: "not-an-email", plan: "pro_annual" }),
   );
   expect(bad.status).toBe(400);
-  const ok = await SELF.fetch(
+  // Without a mail key, the waitlist is closed.
+  const off = await SELF.fetch(
     root + "/v1/waitlist",
-    json({ email: "Founder@Example.com", plan: "pro_annual" }),
+    json({ email: "founder@example.com" }),
   );
-  expect(ok.status).toBe(200);
-  expect(await ok.json()).toEqual({ ok: true, plan: "pro_annual" });
-  const updated = await SELF.fetch(
-    root + "/v1/waitlist",
-    json({ email: "founder@example.com", plan: "single_keep" }),
-  );
-  expect(updated.status).toBe(200);
-  const row = await env.DB.prepare("SELECT email, plan FROM waitlist WHERE email=?")
-    .bind("founder@example.com")
-    .first<{ email: string; plan: string }>();
-  expect(row).toEqual({ email: "founder@example.com", plan: "single_keep" });
+  expect(off.status).toBe(503);
+  const mail = {
+    ...env,
+    RESEND_API_KEY: "test",
+    RESEND_FROM: "Ploplet <a@example.com>",
+    RESEND_SEGMENT_ID: "segment",
+  };
+  const calls: { url: string; body: Record<string, string> }[] = [];
+  let status = 200;
+  vi.stubGlobal("fetch", async (url: string, init: { body: string }) => {
+    calls.push({ url, body: JSON.parse(init.body) });
+    return new Response("{}", { status });
+  });
+  try {
+    const count = () =>
+      env.DB.prepare("SELECT COUNT(*) AS n FROM waitlist").first("n");
+    const ask = (plan: string) =>
+      waitlist(mail, "192.0.2.1", { email: "Founder@Example.com", plan });
+    const asked = await ask("single_keep");
+    expect(await asked.json()).toEqual({ ok: true, plan: "single_keep" });
+    expect(await count()).toBe(0);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body.to).toEqual(["founder@example.com"]);
+    const token = calls[0].body.text.match(/\/waitlist#(\S+)/)![1];
+    // The same address gets at most two messages a day, with one answer.
+    for (let i = 0; i < 3; i++)
+      expect((await ask("pro_annual")).status).toBe(200);
+    expect(calls).toHaveLength(2);
+    // Opening the page confirms nothing.
+    expect((await SELF.fetch(root + "/waitlist")).status).toBe(200);
+    expect(await count()).toBe(0);
+    for (const wrong of [undefined, "", "a.b", "x" + token, "a." + "é".repeat(64)])
+      expect((await confirm(mail, "192.0.2.1", { token: wrong })).status).toBe(
+        400,
+      );
+    expect((await confirm(mail, "192.0.2.1", { token })).status).toBe(200);
+    expect(
+      await env.DB.prepare("SELECT email,plan FROM waitlist").first(),
+    ).toEqual({ email: "founder@example.com", plan: "single_keep" });
+    expect(calls[2].url).toContain("/audiences/segment/contacts");
+    expect(calls[2].body).not.toHaveProperty("unsubscribed");
+    // A token works for three days.
+    vi.useFakeTimers({ now: Date.now() + 4 * 86400000, toFake: ["Date"] });
+    expect((await confirm(mail, "192.0.2.1", { token })).status).toBe(400);
+    vi.useRealTimers();
+    status = 403;
+    const failed = await waitlist(mail, "192.0.2.1", { email: "b@example.com" });
+    expect(failed.status).toBe(502);
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
 });

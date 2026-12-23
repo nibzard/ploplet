@@ -377,3 +377,16 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
   does no harm. OpenAI, Perplexity, Meta and Google write that their
   fetchers for a user's request ignore the rules. Anthropic writes that
   all its crawlers honor them, so `Claude-User` needs its group.
+
+## 2026-12-23 security review and fixes
+
+- An upload can end after a delete. Delete the ticket rows before the
+  files, and check for a row after each write to R2. See the
+  [security review](notes/security-review.md).
+- `resvg-wasm` objects need `free()`. Their memory is outside the view of
+  the garbage collector.
+- R2 checks `sha256` during a streamed `put`, and it stores nothing if the
+  digest is wrong. The stream needs a known length, so use
+  `FixedLengthStream`.
+- A pattern such as `\[[^\]]*\]` takes quadratic time on a line of `[`.
+  Exclude the opening character, or limit the length.

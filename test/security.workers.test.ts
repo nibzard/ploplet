@@ -8,7 +8,8 @@ import { env, SELF } from "cloudflare:test";
 import { beforeAll, beforeEach, expect, test } from "vitest";
 import { limits } from "../src/core/ax";
 import { network } from "../src/core/auth";
-import { sweep } from "../src/index";
+import { orphans, sweep } from "../src/index";
+import { upload } from "../src/handlers/publish";
 
 const root = "http://127.0.0.1:8787";
 const preview = "http://localhost:8787";
@@ -294,6 +295,10 @@ test("programs, installers and format characters are refused", async () => {
     "app/Installer.MSI",
     "disk.dmg",
     "macro.xlsm",
+    "setup.exe.",
+    "setup.exe ",
+    "run.command",
+    "link.url",
   ]) {
     const res = await post({
       files: {
@@ -412,4 +417,151 @@ test("responses carry nosniff, and the text view runs no script", async () => {
     "default-src 'none'; sandbox",
   );
   expect(text.headers.get("X-Content-Type-Options")).toBe("nosniff");
+});
+
+/** Makes a Plop with one pending upload for its next version. */
+async function pendingUpdate(big: string) {
+  const first = await (await post({ files })).json();
+  const plan = await (
+    await post({
+      id: first.id,
+      write_token: first.write_token,
+      expected_version: 1,
+      retry_key: crypto.randomUUID(),
+      files: { "index.html": { sha256: await sha256(big), size: big.length } },
+    })
+  ).json();
+  return { first, url: plan.uploads[0].url as string };
+}
+const stored = async (id: string) =>
+  (await env.FILES.list({ prefix: id + "/" })).objects.map((o) => o.key);
+
+test("an upload that ends after a delete leaves no bytes", async () => {
+  const big = "z".repeat(50000);
+  const { first, url } = await pendingUpdate(big);
+  const bytes = new TextEncoder().encode(big);
+  const { readable, writable } = new TransformStream();
+  const writer = writable.getWriter();
+  const put = upload(
+    env,
+    url.split("/").pop()!,
+    new Request(url, { method: "PUT", body: readable }),
+  );
+  await writer.write(bytes.slice(0, 100));
+  const body = { id: first.id, write_token: first.write_token };
+  expect((await post(body, "/v1/delete")).status).toBe(200);
+  await writer.write(bytes.slice(100));
+  await writer.close();
+  expect((await put).status).toBe(404);
+  expect(await stored(first.id)).toEqual([]);
+});
+
+test("an upload with a wrong length or digest stores nothing", async () => {
+  const big = "w".repeat(50000);
+  const { first, url } = await pendingUpdate(big);
+  const before = await stored(first.id);
+  // A stream sends no Content-Length, so the byte count decides.
+  const send = (text: string) =>
+    upload(
+      env,
+      url.split("/").pop()!,
+      new Request(url, { method: "PUT", body: new Blob([text]).stream() }),
+    );
+  for (const [text, code] of [
+    [big.slice(1), "size_mismatch"],
+    [big + "w", "size_mismatch"],
+    ["v" + big.slice(1), "digest_mismatch"],
+  ]) {
+    const res = await send(text);
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe(code);
+  }
+  expect(await stored(first.id)).toEqual(before);
+  expect((await send(big)).status).toBe(200);
+});
+
+test("a commit keeps the cap on files that it does not use", async () => {
+  const big = "q".repeat(50000);
+  const { first, url } = await pendingUpdate(big);
+  expect((await SELF.fetch(url, { method: "PUT", body: big })).status).toBe(200);
+  const done = await post({
+    id: first.id,
+    write_token: first.write_token,
+    expected_version: 1,
+    files: { "index.html": "small" },
+  });
+  expect((await done.json()).version).toBe(2);
+  const key = first.id + "/" + (await sha256(big));
+  expect(await stored(first.id)).toContain(key);
+  const rows = () =>
+    env.DB.prepare("SELECT COUNT(*) AS n FROM uploads WHERE id=?")
+      .bind(first.id)
+      .first("n");
+  expect(await rows()).toBe(1);
+  // The cleanup job deletes the unused file when its ticket expires.
+  await env.DB.prepare("UPDATE uploads SET expires=1 WHERE id=?")
+    .bind(first.id)
+    .run();
+  await sweep(env, Date.now() + 20000);
+  expect(await rows()).toBe(0);
+  expect(await stored(first.id)).not.toContain(key);
+  expect((await SELF.fetch(first.url)).status).toBe(200);
+});
+
+test("the cleanup job deletes old files that nothing needs", async () => {
+  const live = await (await post({ files })).json();
+  const { first } = await pendingUpdate("p".repeat(40000));
+  const kept = [...(await stored(live.id)), ...(await stored(first.id))];
+  const lost = "22222222-2222-4222-a222-222222222222";
+  await env.FILES.put(lost + "/og-v1.png", "x");
+  await env.FILES.put("other/file", "x");
+  // A new file can belong to a publish in progress.
+  await orphans(env, Date.now() - 3600000);
+  expect(await stored(lost)).toHaveLength(1);
+  await orphans(env, Date.now() + 1000);
+  expect(await stored(lost)).toHaveLength(0);
+  const keys = (await env.FILES.list()).objects.map((o) => o.key);
+  expect(keys).toEqual(expect.arrayContaining([...kept, "other/file"]));
+});
+
+test("a large text file streams as escaped plain text", async () => {
+  // Three-byte characters cross the borders of the stream pieces.
+  const big = "<b>**界**</b>\n".repeat(80000);
+  const size = new TextEncoder().encode(big).length;
+  expect(size).toBeGreaterThan(1048576);
+  const input = {
+    files: { "big.md": { sha256: await sha256(big), size } },
+    retry_key: crypto.randomUUID(),
+  };
+  const plan = await (await post(input)).json();
+  await SELF.fetch(plan.uploads[0].url, { method: "PUT", body: big });
+  const ready = await (await post(input)).json();
+  const res = await SELF.fetch(
+    preview + "/v/" + slugOf(ready.url) + "/1/big.md",
+    { headers: { "Sec-Fetch-Dest": "iframe" } },
+  );
+  expect(res.headers.get("Content-Type")).toBe("text/html;charset=utf-8");
+  const html = await res.text();
+  const text = html.slice(html.indexOf('<pre class="raw">') + 17);
+  expect(text).toBe(
+    big.replaceAll("<", "&lt;").replaceAll(">", "&gt;") + "</pre></html>",
+  );
+  const listed = await (await SELF.fetch(ready.url + ".json")).json();
+  expect(listed.truncated).toBe(true);
+});
+
+test("an empty file shows, and a script downloads as text", async () => {
+  const made = await (
+    await post({ files: { "index.html": "", "app.js": "1" } })
+  ).json();
+  const listed = await (await SELF.fetch(made.url + ".json")).json();
+  expect(listed.untrusted_content).toBe("");
+  const script = preview + "/v/" + slugOf(made.url) + "/1/app.js";
+  const saved = await SELF.fetch(script + "?download=1");
+  expect(saved.headers.get("Content-Disposition")).toContain("app.js.txt");
+  // A page still loads the script under its own name.
+  const loaded = await SELF.fetch(script, {
+    headers: { "Sec-Fetch-Dest": "script" },
+  });
+  expect(loaded.headers.get("Content-Type")).toContain("text/javascript");
 });

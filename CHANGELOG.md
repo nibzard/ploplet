@@ -15,6 +15,18 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 - A request over `http://` moves to the `https://` address with 301, or with 308 when it has a body. Before, the Worker returned 404.
 - Each page has a `description` tag.
 
+### Security
+
+- An upload that ends after a delete no longer leaves its bytes in storage. The cleanup job also deletes stored files that belong to no Plop.
+- Hostile Markdown no longer uses many seconds of processor time. A text file above 1 MiB shows as plain text.
+- Uploads and large text files stream, so they no longer fill the memory of the Worker.
+- The home page card renders once for each Worker instance, and each render frees its memory.
+- Publish also refuses shortcuts and script files that a computer runs on a double-click, for example `.url` and `.command`. A dot or a space at the end of a name no longer hides its type. A `.js` file downloads as `.js.txt`.
+- A commit no longer resets the cap on pending uploads.
+- The waitlist stores an address only after its owner confirms it by email.
+- The release workflow gives the npm identity to the publish job only, and it pins each action to a commit.
+- `/SKILL.md` no longer names fixed directories in `/tmp`.
+
 ## [0.0.7] - 2026-12-22
 
 ### Added

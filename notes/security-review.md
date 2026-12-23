@@ -127,3 +127,36 @@ storage caps above matter more with that limit.
 Headless Chrome on a local `wrangler dev` showed a 720 KB PNG and a
 200 KB PDF in the viewer. After `ploplet delete`, the open viewer
 reloaded to the 404 page.
+
+## Second review and fixes (2026-12-23)
+
+Method: I read the source at commit `7abb235` and ran the attacks marked
+"reproduced" on a local copy. All fixes are in the working tree, with tests
+in `test/security.workers.test.ts`, `test/markdown.node.test.ts` and
+`test/discovery.workers.test.ts`.
+
+| Finding | Evidence | Fix |
+| --- | --- | --- |
+| An upload that ends after a delete leaves bytes in R2 | Reproduced | Check for a row after the write. The cron job deletes files with no owner. |
+| 200 KB of `[` in Markdown takes 14.7 s | Reproduced in Node.js | Linear patterns, a quote limit, and plain text above 1 MiB |
+| Stalled uploads and large text views fill memory | From the code | Stream the bytes |
+| `/og.png` renders for each request and frees no memory | Reproduced | Keep one render, and call `free()` |
+| `evil.exe.` and shortcuts pass the file type check | Reproduced | Remove final dots and spaces, and extend the list |
+| A commit resets the pending upload cap | Reproduced | Keep the rows of unused files |
+| The waitlist takes the address of any person | From the code | Confirm by email |
+| Dependency scripts run with the npm identity | From the code | Separate publish job, pinned actions |
+| `/SKILL.md` names fixed `/tmp` directories | From the code | `mktemp -d` |
+
+Archives such as `.zip` stay allowed. An existing test records that choice.
+
+### Sources
+
+- [Create contact](https://resend.com/docs/api-reference/contacts/create-contact)
+  in the Resend documentation, read on 2026-12-23.
+
+### Open questions
+
+- What does Resend do when a contact exists? Its page does not say. The
+  Worker sends no `unsubscribed` field.
+- Can the production `RESEND_API_KEY` send email from `ploplet.xyz`? The
+  DNS has a Resend key record, but nobody sent a test message.

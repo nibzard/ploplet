@@ -428,5 +428,16 @@ export async function renderOgPng(
       defaultFontFamily: "Liberation Sans",
     },
   });
-  return resvg.render().asPng();
+  // Both objects live in WebAssembly memory, which the garbage collector
+  // does not measure. Without free(), renders fill the memory of the Worker.
+  try {
+    const image = resvg.render();
+    try {
+      return image.asPng();
+    } finally {
+      image.free();
+    }
+  } finally {
+    resvg.free();
+  }
 }

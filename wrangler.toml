@@ -56,6 +56,8 @@ routes = [
 APP_ORIGIN = "https://ploplet.xyz"
 PREVIEW_ORIGIN = "https://preview.ploplet.xyz"
 RESEND_SEGMENT_ID = "89c575ce-6b39-4950-947c-1bba776a1c31"
+# The sender of the waitlist confirmation. Resend must hold this domain.
+RESEND_FROM = "Ploplet <waitlist@ploplet.xyz>"
 
 [[env.production.d1_databases]]
 binding = "DB"
