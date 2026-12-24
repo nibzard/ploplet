@@ -4,6 +4,8 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 
 ## [Unreleased]
 
+## [0.0.9] - 2026-12-24
+
 ### Changed
 
 - The CLI keeps 12 uploads open at one time, not 5.
@@ -189,10 +191,11 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 - `--update`, `--dry-run` and `list`.
 - The command saves update credentials on your computer.
 
-[Unreleased]: https://github.com/nibzard/ploplet/compare/v0.0.8...HEAD
-[0.0.8]: https://github.com/nibzard/ploplet/compare/v0.0.7...v0.0.8
-[0.0.7]: https://github.com/nibzard/ploplet/compare/v0.0.6...v0.0.7
-[0.0.6]: https://github.com/nibzard/ploplet/compare/v0.0.5...v0.0.6
+[Unreleased]: https://github.com/nibzard/ploplet/compare/cli-v0.0.9...HEAD
+[0.0.9]: https://github.com/nibzard/ploplet/compare/cli-v0.0.8...cli-v0.0.9
+[0.0.8]: https://github.com/nibzard/ploplet/compare/cli-v0.0.7...cli-v0.0.8
+[0.0.7]: https://github.com/nibzard/ploplet/compare/cli-v0.0.6...cli-v0.0.7
+[0.0.6]: https://github.com/nibzard/ploplet/compare/v0.0.5...cli-v0.0.6
 [0.0.5]: https://github.com/nibzard/ploplet/compare/v0.0.4...v0.0.5
 [0.0.4]: https://github.com/nibzard/ploplet/compare/v0.0.3...v0.0.4
 [0.0.3]: https://github.com/nibzard/ploplet/compare/v0.0.2...v0.0.3

@@ -8,7 +8,7 @@ Five commits landed on `main` while I audited: `77346d6` to `a3628d3`, from 20:1
 
 ## Status on 2026-12-24
 
-Done in the working tree, not deployed: sections 1.1, 1.2, 1.3, 1.4, 1.6, the timeout of 1.7, and the limit of 3.6. The line numbers below refer to `a3628d3`, before these changes.
+Done in version 0.0.9: sections 1.1, 1.2, 1.3, 1.4, 1.6, the timeout of 1.7, and the limit of 3.6. The line numbers below refer to `a3628d3`, before these changes.
 
 | Flow on the model | Before | Now |
 | --- | --- | --- |
