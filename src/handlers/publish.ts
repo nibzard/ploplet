@@ -16,6 +16,7 @@ import {
 import { hash, hmac, matches, network } from "../core/auth";
 import { program, snapshot } from "../core/r2";
 import { accounts, coverage, paid } from "./account";
+import { pass } from "./lock";
 
 /** Called once for each change that a request made. */
 type Done = (event: Event, id: string) => Promise<void>;
@@ -343,7 +344,7 @@ export async function publish(
       id: current.id,
       title: current.title,
       url,
-      verify_url: url + ".json",
+      verify_url: await listing(env, url, current),
       version: current.version,
       ...state,
       write_token: undefined,
@@ -591,7 +592,7 @@ export async function publish(
     url,
     // The same file list with stored digests, for a client that checks
     // its upload without a browser.
-    verify_url: url + ".json",
+    verify_url: await listing(env, url, current),
     version,
     ...state,
     expires_at: scope.permanent ? null : new Date(expires).toISOString(),
@@ -757,11 +758,17 @@ async function derivedId(secret: string, key: string) {
 export const limited = (env: Env, ip: string, kind: string, max: number) =>
   counted(env, kind + ":" + network(ip), max, 3600000);
 
+/** The list of the stored files of a Plop, for a client that checks its upload. A client sends no cookie, so the address of a Plop with a password carries a pass. */
+const listing = async (env: Env, url: string, row: Version | null) =>
+  url + ".json" + (row?.lock ? "?k=" + (await pass(env, row)) : "");
+
+/** The seconds until the current hour of the rate limits ends. At least one. */
+export const hourLeft = () =>
+  Math.max(1, Math.ceil((3600000 - (Date.now() % 3600000)) / 1000));
+
 /** The answer of a limit per network and hour. */
 export function rateLimited(message: string) {
-  const retryAfter = String(
-    Math.max(1, Math.ceil((3600000 - (Date.now() % 3600000)) / 1000)),
-  );
+  const retryAfter = String(hourLeft());
   const res = error(429, "limited", message, "Try again next hour.");
   const headers = new Headers(res.headers);
   headers.set("Retry-After", retryAfter);

@@ -112,3 +112,27 @@
 - Not run: a checkout and a customer portal at Polar, cancel and resume
   with an active plan, a list with more than one page, a password, other
   browsers than Chrome, and the live deployment.
+
+## 2026-12-24 password
+
+- Ran both local Workers and drove them in Chrome for Testing 157, with
+  one permanent Plop of a test account.
+- The dashboard set the password. The page showed its notice and
+  "Password set", and its source held no hash.
+- The link then showed "This Plop has a password." and no title. A wrong
+  password gave "That password does not open this Plop." and an empty,
+  focused field. The right password showed the content. The frame and its
+  files loaded from `/k/`, and the address of the page held no pass.
+- A change of the password in a second tab sent the open viewer back to
+  the password page. The old password then failed, and the new one opened
+  the Plop.
+- **Lock again** closed the viewer. The `.md` and `.json` addresses in the
+  same browser then answered `locked`.
+- Ten wrong passwords from one network answered `401`. The next one
+  answered `429` with `Retry-After`.
+- The end of the unlock showed an hour without its day. An end 12 hours
+  away needs the day, so the viewer shows both.
+- At 390 pixels the page had no horizontal scroll. The field was 48
+  pixels high, and the button 44.
+- Not run: Safari, Firefox, an unlock that ends while the viewer is open,
+  and the live deployment.

@@ -451,7 +451,7 @@ export async function claimPage(
     : pro
       ? "Your Pro plan keeps this Plop permanent now. It stays at this link, with every version. You can set a password on your dashboard."
       : prices.length
-        ? "Pro keeps this link for the operating life of Ploplet, with every version. Cancel any time: kept links stay live, and you can always export or delete them. Updates and passwords need an active Pro plan."
+        ? "Pro keeps this link for the operating life of Ploplet, with every version. Cancel any time: kept links stay live, and you can always export, delete or protect them with a password. Updates need an active Pro plan."
         : 'Pro is not on sale now. <a href="/#pricing">Join the waitlist</a> to keep a link permanently.';
   return show(
     env,

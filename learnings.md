@@ -693,3 +693,26 @@ Sources: the Fetch standard
 - The consent page of the account Worker ends at a loopback address of
   this machine, so its `form-action` names that address. The pattern of
   the callback is `^http://(?:127\.0\.0\.1|\[::1\]):\d{1,5}/callback$`.
+
+## 2026-12-24 — Password of a Plop
+
+Sources: the OWASP password storage advice
+(<https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html>,
+read on 2026-12-24), CSP level 3 (<https://www.w3.org/TR/CSP3/>, read on
+2026-12-24), the Worker tests, and Chrome for Testing 157.
+
+- OWASP advises 600,000 rounds for PBKDF2 with SHA-256. One derivation
+  takes about 76 ms in the local Workers runtime. The Free plan of
+  Cloudflare Workers allows 10 ms of processor time, so an unlock needs
+  the Paid plan.
+- A sandboxed frame without `allow-same-origin` never sends a `Referer`.
+  So a pass in the address of a file does not leave with a request for a
+  file of another site. CSP level 3 has no `referrer` directive.
+- Published content can still send its own frame to another site, and
+  give its address to it. That gives away the pass of one Plop for at
+  most 12 hours. The cookie and other Plops stay out of reach.
+- In the Worker tests, a close from the server arrives as an `error`
+  event, "Network connection lost.", without a `close` event. Attach an
+  `error` listener, and poll `readyState` for `3`.
+- `.text()` on a body with `application/octet-stream` prints a warning in
+  the Worker tests. Decode its `arrayBuffer()`.

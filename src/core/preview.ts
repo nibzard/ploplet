@@ -1,3 +1,5 @@
+// ABOUTME: The files of a Plop as a browser gets them inside the viewer:
+// ABOUTME: HTML in a sandbox, text with a reader, and the pages that refuse.
 import { csvTable, jsonTree } from "./readers";
 import { escape as esc } from "./ui";
 export const frame = (src: string) =>
@@ -51,6 +53,15 @@ type Stored = {
   text(): Promise<string>;
 };
 
+/**
+ * True when a request does not come from the frame of the viewer: a
+ * browser opens the file `path` as a page, or a frame that is not the
+ * viewer asks for an HTML file. Such a request gets no file.
+ */
+export const outsideFrame = (path: string, dest: string | null) =>
+  dest === "document" ||
+  (path.split(".").pop()?.toLowerCase() === "html" && dest !== "iframe");
+
 export async function serve(
   file: Stored,
   path: string,
@@ -69,7 +80,7 @@ export async function serve(
   const ext = path.split(".").pop()?.toLowerCase() ?? "";
   const type = types[ext] ?? "text/plain";
   const html = type === "text/html";
-  if (dest === "document" || (html && dest !== "iframe")) {
+  if (outsideFrame(path, dest)) {
     await file.body.cancel();
     return new Response(null, { status: 404 });
   }
@@ -102,6 +113,7 @@ const refusal = {
   "Cache-Control": "no-store",
   Vary: "Accept, Sec-Fetch-Dest",
   "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
 };
 
 /**

@@ -17,6 +17,14 @@ import { asset, view } from "./handlers/view";
 import { handle as account } from "./handlers/account";
 import { claim, claimPage } from "./handlers/keep";
 import { exportPlop } from "./handlers/export";
+import {
+  admits,
+  lockAgain,
+  lockPage,
+  locked,
+  opened,
+  unlock,
+} from "./handlers/lock";
 import { proLimits } from "./core/ax";
 import { count, mark, pageEvents, track, type Event } from "./metrics";
 import { waitlist, confirm, confirmPage } from "./handlers/waitlist";
@@ -57,6 +65,11 @@ let cachedTgzSha256: string | undefined;
 // requests that this instance of the Worker gets.
 let homeCard: Uint8Array | undefined;
 const viewer = /^\/([a-z]{3,6}(?:-[a-z]{3,6}){3})(?:\.(json|md)|\/(live|og\.png))?$/;
+// The page of a Plop with a password sends its password to `unlock`. An
+// open viewer ends its unlock with `lock`.
+const gate = /^\/([a-z]{3,6}(?:-[a-z]{3,6}){3})\/(unlock|lock)$/;
+// The address of a file of a Plop with a password, on the preview origin.
+const keyed = /^\/k\/([a-zA-Z0-9_-]+)\/(\d+)\/(\d{1,15}\.[a-f0-9]{32})\/(.+)$/;
 const credentials = {
   type: "object",
   required: ["id", "write_token"],
@@ -171,22 +184,43 @@ export async function route(req: Request, env: Env): Promise<Response> {
     ) {
       return Response.redirect(env.APP_ORIGIN + path + url.search, 302);
     }
-    const match = path.match(/^\/v\/([a-zA-Z0-9_-]+)\/(\d+)\/(.+)$/);
+    const key = path.match(keyed);
+    const match = key ?? path.match(/^\/v\/([a-zA-Z0-9_-]+)\/(\d+)\/(.+)$/);
     if (!match || req.method !== "GET") return missing();
     const row = await readLink(env, match[1], Number(match[2]));
-    if (!row) return missing();
+    // A Plop with a password serves its files under a pass only, and a Plop
+    // without one has no address with a pass. Both answer like a Plop that
+    // is not there.
+    const shut = row
+      ? key
+        ? !row.lock || !(await admits(env, row, key[3]))
+        : !!row.lock
+      : false;
+    if (!row || shut) return missing();
     let name;
     try {
-      name = decodeURIComponent(match[3]);
+      // An address with a pass has the name of the file after the pass.
+      name = decodeURIComponent(key ? key[4] : match[3]);
     } catch {
       return missing();
     }
-    return asset(env, row, name, req);
+    return asset(env, row, name, req, key ? key[3] : null);
   }
   if (!localPage && origin !== env.APP_ORIGIN) return missing();
   // Sign-in, sign-out and the pages of an account.
   const mine = await account(req, env, url);
   if (mine) return mine;
+  // Only a form sends a password, so a GET of these addresses is no page.
+  // A Plop without a password answers as one that is not there.
+  const form = path.match(gate);
+  if (form) {
+    if (req.method !== "POST") return missing();
+    const row = await readLink(env, form[1]);
+    if (!row?.lock) return missing();
+    return form[2] === "unlock"
+      ? unlock(env, req, row)
+      : lockAgain(env, req, row);
+  }
   // The page of a claim link shows its form, and only its form claims.
   if (
     (req.method === "GET" || req.method === "POST") &&
@@ -664,15 +698,22 @@ export async function route(req: Request, env: Env): Promise<Response> {
       body: `<section class="wrap lost"><div><p class="eyebrow">404</p><h1>This link is unavailable.</h1><p class="lede">The link may have expired or been copied only in part. Check the full address or ask the sender for a fresh link.</p><p class="namecard glass"><span class="small muted">Link</span><span class="addr">${escape(origin + path)}</span></p><div class="row"><a class="btn primary" href="/">Make a Plop</a><a class="btn secondary" href="${exampleLink}">See an example</a></div></div><figure class="lost-art" aria-hidden="true"><img src="/assets/plop-sad.webp" alt="" width="480" height="480">${linkSeal(path.replace(/^\/+|\/+$/g, "").toLowerCase(), "seal faded")}</figure></section>`,
     });
   if (!match || !row) return missing();
+  const format = match[2] ?? (markdown ? "md" : "");
   if (match[3] === "og.png") {
-    const cacheKey = `${row.id}/og-v${row.version}.png`;
+    // The card of a Plop with a password names nothing of the Plop. A
+    // reader gets it without an unlock, so the card stays the same.
+    const hidden = !!row.lock;
+    const cacheKey = `${row.id}/og-${hidden ? "locked" : `v${row.version}`}.png`;
     const cached = await env.FILES.get(cacheKey);
     const png = cached
       ? cached.body
       : await (async () => {
           const rendered = await renderOgPng(env.ASSETS, origin, {
-            title:
-              row.title !== row.entry ? row.title : "An unlisted Plop",
+            title: hidden
+              ? "A Plop with a password"
+              : row.title !== row.entry
+                ? row.title
+                : "An unlisted Plop",
             address: `${env.APP_ORIGIN.replace(/^https?:\/\//, "")}/${row.slug}`,
             slug: row.slug,
           });
@@ -691,6 +732,20 @@ export async function route(req: Request, env: Env): Promise<Response> {
       },
     });
   }
+  // A Plop with a password opens for a reader that unlocked it only. A
+  // browser sends its pass in a cookie. The HTML page never takes a pass in
+  // its address, so the link stays the same when a reader copies it. Its
+  // live connection needs the unlock too.
+  let pass: string | null = null;
+  if (row.lock) {
+    pass = await opened(env, req, row, !!format);
+    if (!pass)
+      return match[3]
+        ? missing()
+        : format
+          ? locked(env, row.slug)
+          : lockPage(env, row.slug, 401, "");
+  }
   if (match[3]) {
     if (req.headers.get("Origin") !== origin) return missing();
     const ip = req.headers.get("CF-Connecting-IP") ?? "local";
@@ -701,12 +756,11 @@ export async function route(req: Request, env: Env): Promise<Response> {
     if (!row.permanent) headers.set("Expires-At", String(row.expires));
     return env.ROOM.getByName(row.id).fetch(new Request(req, { headers }));
   }
-  const format = match[2] ?? (markdown ? "md" : "");
   // Only a browser that opens the page sends this value. Link previews,
   // agents and the check of the command line do not count as views.
   if (!format && req.headers.get("Sec-Fetch-Dest") === "document")
     await track(env, req, "view", row.id);
-  return view(env, row, format);
+  return view(env, row, format, pass);
 }
 
 // X and other apps make a link preview when a person shares a Plop. AI

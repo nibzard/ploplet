@@ -1,8 +1,16 @@
+// ABOUTME: The page of a reader: the viewer with its file list, the `.json`
+// ABOUTME: and `.md` forms of a Plop, and each file from the preview origin.
 import { mediaType, mediaFile, mediaPage, video } from "../core/media";
 import type { Env } from "../index";
 import { expiresAt, type Version } from "./publish";
 import type { Asset } from "../core/r2";
-import { decodeText, missingFile, serve, viewerOnly } from "../core/preview";
+import {
+  decodeText,
+  missingFile,
+  outsideFrame,
+  serve,
+  viewerOnly,
+} from "../core/preview";
 import { viewer } from "./viewer";
 import { brand } from "../brand";
 import { missing } from "../core/ax";
@@ -12,15 +20,27 @@ const missingObject = (id: string, filePath: string) => (
   console.error("Missing R2 object for live Plop:", id, filePath),
   missing()
 );
-export async function view(env: Env, row: Version, format: string) {
+/**
+ * `pass` is the pass that opens a Plop with a password for the sender of
+ * the request. Null is for a Plop without one. The pass is then a part of
+ * each address of the preview origin, because a client sends no cookie.
+ */
+export async function view(
+  env: Env,
+  row: Version,
+  format: string,
+  pass: string | null = null,
+) {
   const { id, version, entry, title } = row;
   // Null for a Plop that does not expire.
   const until = row.permanent ? null : row.expires;
   const path = "/" + row.slug;
-  const src = fileURL(
-    env.PREVIEW_ORIGIN + "/v/" + row.slug + "/" + version + "/",
-    entry,
-  );
+  const origin =
+    env.PREVIEW_ORIGIN +
+    (pass
+      ? `/k/${row.slug}/${version}/${pass}/`
+      : `/v/${row.slug}/${version}/`);
+  const src = fileURL(origin, entry);
   const assets = JSON.parse(row.manifest) as Asset[];
   if (format) {
     const asset = assets.find((a) => a.path === entry)!;
@@ -47,11 +67,7 @@ export async function view(env: Env, row: Version, format: string) {
       // An agent downloads each file from its address, so it builds none.
       files: assets.map((a) => ({
         ...a,
-        url:
-          fileURL(
-            env.PREVIEW_ORIGIN + "/v/" + row.slug + "/" + version + "/",
-            a.path,
-          ) + "?download=1",
+        url: fileURL(origin, a.path) + "?download=1",
       })),
     };
     const headers = {
@@ -78,17 +94,20 @@ export async function view(env: Env, row: Version, format: string) {
     title,
     path,
     src,
+    pass,
     version,
     expires: until,
     entry,
     assets,
   });
 }
+/** `pass` is the same as for `view`. */
 export async function asset(
   env: Env,
   row: Version,
   path: string,
   request: Request,
+  pass: string | null = null,
 ) {
   // The viewer and the frames send no Referer. A Referer from another site
   // means that a page there embeds or links the file, so refuse it.
@@ -106,7 +125,9 @@ export async function asset(
   const file = (JSON.parse(row.manifest) as Asset[]).find(
     (a) => a.path === path,
   );
-  const base = "/v/" + row.slug + "/" + row.version + "/";
+  const base = pass
+    ? `/k/${row.slug}/${row.version}/${pass}/`
+    : `/v/${row.slug}/${row.version}/`;
   // Inside a frame, a file the version does not hold gets a page, not JSON.
   // Other requests keep the uniform 404 of an unknown address.
   if (!file)
@@ -126,6 +147,15 @@ export async function asset(
     request.headers.get("Sec-Fetch-Dest") !== null &&
     new URL(request.url).searchParams.get("download") !== "1"
   ) {
+    const dest = request.headers.get("Sec-Fetch-Dest");
+    const self = request.url.split("?")[0];
+    // Only a player gets bytes. A frame gets its page, and anything else
+    // gets the 404 that names the viewer. Neither needs the file, so it
+    // stays in storage.
+    if (dest !== "video")
+      return dest === "iframe"
+        ? video(null, type, file.size, null, dest, self, env.APP_ORIGIN)
+        : direct;
     const rawRange = request.headers.get("Range");
     let parsedRange: { offset: number; length: number } | undefined;
     if (rawRange !== null) {
@@ -165,8 +195,8 @@ export async function asset(
         type,
         file.size,
         parsedRange ?? null,
-        request.headers.get("Sec-Fetch-Dest"),
-        request.url.split("?")[0],
+        dest,
+        self,
         env.APP_ORIGIN,
       ),
     );
@@ -188,6 +218,10 @@ export async function asset(
     if (!obj) return missingObject(row.id, path);
     return mediaFile(obj.body, type, reader);
   }
+  // A request that `serve` refuses needs no file, so the file stays in
+  // storage.
+  const dest = request.headers.get("Sec-Fetch-Dest");
+  if (!download && outsideFrame(path, dest)) return direct;
   const obj = await env.FILES.get(row.id + "/" + file.digest);
   if (!obj) return missingObject(row.id, path);
   if (download) {
@@ -206,6 +240,7 @@ export async function asset(
         "Content-Disposition": "attachment; filename*=UTF-8''" + name,
         "Content-Security-Policy": "default-src 'none'; sandbox",
         "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
         "X-Content-Type-Options": "nosniff",
       },
     });
@@ -216,7 +251,7 @@ export async function asset(
       path,
       env.PREVIEW_ORIGIN + base,
       env.APP_ORIGIN,
-      request.headers.get("Sec-Fetch-Dest"),
+      dest,
       brand.accent,
     ),
   );

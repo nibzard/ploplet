@@ -748,7 +748,7 @@ test("the plan of the account says what comes next, and each change of it goes t
     `<form method="post" action="/dashboard/portal"><input type="hidden" name="csrf" value="${member}"><button class="secondary">Manage subscription</button></form>`,
   );
   expect(pro).toContain(
-    `<details><summary class="danger act">Cancel</summary><div class="ask"><p>Cancel the next charge? Your plan runs until December 24, 2027. Kept links stay live and keep their passwords. From December 24, 2027, updates and password changes need an active plan. Export and delete stay free.</p><form method="post" action="/dashboard/cancel"><input type="hidden" name="csrf" value="${member}"><button class="danger">Cancel the plan</button></form></div></details>`,
+    `<details><summary class="danger act">Cancel</summary><div class="ask"><p>Cancel the next charge? Your plan runs until December 24, 2027. Kept links stay live and keep their passwords. From December 24, 2027, updates need an active plan. Export, delete and password changes stay free.</p><form method="post" action="/dashboard/cancel"><input type="hidden" name="csrf" value="${member}"><button class="danger">Cancel the plan</button></form></div></details>`,
   );
   expect(pro).not.toContain("Upgrade to Pro");
   expect(pro).not.toContain("Renew again");

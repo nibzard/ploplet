@@ -253,11 +253,13 @@ export function page(brand: Brand, options: PageOptions) {
   } = options;
   const nonce = crypto.randomUUID();
   // Search engines and agents read the description from the usual tag.
-  // Link previews read the Open Graph tag.
-  const description = options.socialTitle
-    ? "Open this shared file in your browser. Anyone with the full link can read it."
-    : (options.description ??
-      "Share a file from your agent with a single link.");
+  // Link previews read the Open Graph tag. A page can name its own text,
+  // because its content can differ from the text of a usual viewer.
+  const description =
+    options.description ??
+    (options.socialTitle
+      ? "Open this shared file in your browser. Anyone with the full link can read it."
+      : "Share a file from your agent with a single link.");
   // A meta element sets the policy of the document again. It repeats the
   // policy that the page sets as a header, so that the two agree.
   const referrer = options.headers?.["Referrer-Policy"] ?? "no-referrer";

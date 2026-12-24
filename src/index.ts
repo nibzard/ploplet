@@ -56,9 +56,12 @@ export class LiveRoom extends DurableObject<Env> {
     await this.ctx.storage.setAlarm(expires);
     for (const ws of sockets) ws.send("expires");
   }
-  /** Closes open viewers after a delete. Code 4000 tells them to reload. */
-  async close() {
-    for (const ws of this.ctx.getWebSockets()) ws.close(4000, "Deleted");
+  /**
+   * Closes open viewers after a delete, or after a change of the password
+   * of a Plop. Code 4000 tells them to reload. `reason` names the cause.
+   */
+  async close(reason = "Deleted") {
+    for (const ws of this.ctx.getWebSockets()) ws.close(4000, reason);
     await this.ctx.storage.deleteAlarm();
   }
   async alarm() {

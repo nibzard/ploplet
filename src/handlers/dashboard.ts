@@ -26,11 +26,14 @@ import {
 } from "./account";
 import { exportAll, exportOwned } from "./export";
 import { grant, settle } from "./keep";
+import { clean, endViews, lockOf, unlockLife } from "./lock";
 import { discard, type Version } from "./publish";
 
 const id = "([0-9a-f-]{36})";
 const single = new RegExp(`^/dashboard/plops/${id}$`);
-const alter = new RegExp(`^/dashboard/plops/${id}/(delete|keys|revoke)$`);
+const alter = new RegExp(
+  `^/dashboard/plops/${id}/(delete|keys|revoke|lock|open)$`,
+);
 const taken = new RegExp(`^/dashboard/plops/${id}/export$`);
 const older = new RegExp(
   `^/dashboard/plops/${id}/versions/([1-9]\\d*)/remove$`,
@@ -55,6 +58,11 @@ const notes: Record<string, string> = {
     "The payment provider does not answer now. Nothing changed. Try again in a few minutes.",
   down: "The account service does not answer now. Nothing changed. Try again in a few minutes.",
   unchanged: "Nothing changed. Try again in a moment.",
+  password: "The password is set. Each reader of this Plop must enter it.",
+  changed: "The password is changed. Each reader must enter the new password.",
+  opened: "The password is removed. Anyone with the link can read this Plop.",
+  pass_short: "Use a password of 8 to 200 characters. Nothing changed.",
+  pass_match: "The two passwords are not the same. Nothing changed.",
 };
 const notice = (word: string | null) =>
   notes[word ?? ""]
@@ -144,8 +152,9 @@ const ask = (
 /**
  * The actions on one Plop. `at` is the address of its page. A row of the
  * list links to that page with **Manage** and shows the actions in a line.
- * The page of one Plop shows them in a column. A Plop that waits for its
- * payment cannot be deleted.
+ * The page of one Plop shows them in a column. A password belongs to a
+ * Plop that does not expire. A Plop that waits for its payment cannot be
+ * deleted.
  */
 function actions(
   env: Env,
@@ -165,7 +174,10 @@ function actions(
           "This removes every version and every file of the Plop for good. Download it first if you want a copy.",
           "Delete this Plop",
         );
-  return `<div class="acts${list ? "" : " stack"}"><a class="act" href="/${escape(row.slug)}">Open</a><button type="button" class="act" data-copy="${escape(link)}">Copy link</button><a class="act" href="${at}/export">Download</a>${list ? `<a class="act" href="${at}">Manage</a>` : ""}${end}</div>`;
+  const word = row.permanent
+    ? `<a class="act" href="${at}#password">${row.lock ? "Change password" : "Set password"}</a>`
+    : "";
+  return `<div class="acts${list ? "" : " stack"}"><a class="act" href="/${escape(row.slug)}">Open</a><button type="button" class="act" data-copy="${escape(link)}">Copy link</button><a class="act" href="${at}/export">Download</a>${word}${list ? `<a class="act" href="${at}">Manage</a>` : ""}${end}</div>`;
 }
 
 /** The plan of the account, with the actions that change it. `prices` are the offers that the account Worker gives. */
@@ -222,11 +234,11 @@ function planCard(plan: Plan, prices: Offer[], token: string) {
         token,
         "/dashboard/cancel",
         "Cancel",
-        `Cancel the next charge? Your plan runs until ${end}. Kept links stay live and keep their passwords. From ${end}, updates and password changes need an active plan. Export and delete stay free.`,
+        `Cancel the next charge? Your plan runs until ${end}. Kept links stay live and keep their passwords. From ${end}, updates need an active plan. Export, delete and password changes stay free.`,
         "Cancel the plan",
       );
   } else if (plan.state === "active") {
-    text = `<h2>You have Pro until ${end}</h2><p>Your plan does not renew. After that date, kept links stay live with their passwords. Updates and password changes need an active plan. Export and delete stay free.</p>`;
+    text = `<h2>You have Pro until ${end}</h2><p>Your plan does not renew. After that date, kept links stay live with their passwords. Updates need an active plan. Export, delete and password changes stay free.</p>`;
     acts = post("resume", "Renew again", "", true) + portal;
   } else {
     text = `<h2>Your plan is not available now</h2><p>${
@@ -347,8 +359,26 @@ ${list}`,
 }
 
 /**
- * The page of one Plop: its actions, its versions and its update keys.
- * An old version can be removed. An update key can be made and revoked.
+ * The form that sets or changes the password of a Plop, and the disclosure
+ * that removes it. The form is on the page of a Plop that does not expire.
+ */
+const passwordForm = (row: Version, at: string, token: string) => {
+  const hours = unlockLife / 3600000;
+  return `<section id="password"><h2>Password</h2><p class="muted">${
+    row.lock
+      ? `Each reader enters this password once in each browser, and stays unlocked for ${hours} hours. A new password ends every unlock. Your export never has the password.`
+      : `Anyone with the link can read this Plop. With a password, a reader enters it once in each browser and stays unlocked for ${hours} hours.`
+  }</p><form method="post" action="${at}/lock"><input type="hidden" name="csrf" value="${token}"><div class="pass"><label>New password<input type="password" name="password" autocomplete="new-password" required minlength="8" maxlength="200"></label><label>Repeat the password<input type="password" name="again" autocomplete="new-password" required minlength="8" maxlength="200"></label><button class="secondary">${row.lock ? "Change password" : "Set password"}</button></div></form>${
+    row.lock
+      ? `<div class="acts start">${ask(token, at + "/open", "Remove password", "Remove the password? Anyone with the link can read this Plop again.", "Remove the password")}</div>`
+      : ""
+  }</section>`;
+};
+
+/**
+ * The page of one Plop: its actions, its password, its versions and its
+ * update keys. An old version can be removed. An update key can be made and
+ * revoked.
  */
 async function manage(
   env: Env,
@@ -399,6 +429,7 @@ async function manage(
     `${head(escape(row.title), email, token, '<a class="btn secondary" href="/dashboard">All your Plops</a>')}
 ${notice(url.searchParams.get("note"))}
 <div class="plan"><div><p class="meta">${facts(env, shown)}</p>${row.hold !== null ? "<p><b>Payment pending.</b> The Plop waits for its payment. Nothing is deleted until the payment ends.</p>" : ""}</div>${actions(env, shown, token, at, false)}</div>
+${row.permanent ? passwordForm(row, at, token) : ""}
 <section><h2>Versions</h2><p class="muted">This Plop keeps ${results.length} of ${cap} versions.${results.length >= cap ? " It is full: download it, then remove an old version to make room for a new one." : ""} A removed version is gone for good. Files that another version uses stay.</p><ul class="plops">${versions}</ul></section>
 <section><h2>Update keys</h2><p class="muted">An update key lets an agent update, extend, check and export this Plop from any machine. A key cannot delete the Plop. Give it to one agent only, and revoke it when that agent no longer needs it.</p><form method="post" action="${at}/keys"><input type="hidden" name="csrf" value="${token}"><button class="secondary">Make update key</button></form>${keys ? `<ul class="plops">${keys}</ul>` : ""}</section>`,
   );
@@ -426,9 +457,70 @@ async function own(env: Env, req: Request, id: string, owner: string) {
 }
 
 /**
+ * Sets, changes or removes the password of a Plop of the account that does
+ * not expire. The plan plays no role: the password stays with its link when
+ * a plan ends, like export and delete. A new password makes a new salted
+ * hash, and it ends every unlock. `open` removes the password.
+ */
+async function locking(
+  env: Env,
+  req: Request,
+  session: Session,
+  row: Version,
+  act: "lock" | "open",
+  data: Record<string, string>,
+) {
+  const account = session.acct;
+  const id = row.id;
+  const back = async (word: string) =>
+    go(env, `${env.APP_ORIGIN}/dashboard/plops/${id}?note=${word}#password`, [
+      await fresh(env, session),
+    ]);
+  const event = (ok: boolean, code: string) =>
+    fromBrowser(env, req, { event: "lock", ok, code, account, plop: id });
+  // A Plop that expires has no password. A Plop without one has none to
+  // remove.
+  if (!row.permanent || (act === "open" && !row.lock)) return missing();
+  let lock: string | null = null;
+  if (act === "lock") {
+    const password = clean(data.password ?? "");
+    if (password.length < 8 || password.length > 200) {
+      await event(false, "short");
+      return back("pass_short");
+    }
+    if (password !== clean(data.again ?? "")) {
+      await event(false, "match");
+      return back("pass_match");
+    }
+    lock = await lockOf(password);
+  }
+  // The page that sent the form saw the password that it replaces. If that
+  // changed since, nothing is written.
+  const sql =
+    act === "open"
+      ? "UPDATE plops SET lock=NULL WHERE id=? AND owner=? AND lock IS ?"
+      : "UPDATE plops SET lock=? WHERE id=? AND owner=? AND lock IS ?";
+  const args =
+    act === "open" ? [id, account, row.lock] : [lock, id, account, row.lock];
+  const changed = (
+    await env.DB.prepare(sql)
+      .bind(...args)
+      .run()
+  ).meta.changes;
+  const code = act === "open" ? "remove" : row.lock ? "change" : "set";
+  await event(changed === 1, changed === 1 ? code : "conflict");
+  if (changed !== 1) return back("unchanged");
+  // Each open viewer loads its page again: a new password asks for it, and
+  // no password shows the Plop.
+  await endViews(env, id);
+  return back(act === "open" ? "opened" : row.lock ? "changed" : "password");
+}
+
+/**
  * The page after an action on a Plop of the account. `delete` needs a
  * confirmation, which the form of the dashboard gave. `keys` makes an
  * update key, and shows it one time. `revoke` ends the key that `key` names.
+ * `lock` and `open` are the password, which `locking` handles.
  */
 async function change(
   env: Env,
@@ -436,13 +528,15 @@ async function change(
   session: Session,
   email: string | undefined,
   id: string,
-  act: "delete" | "keys" | "revoke",
+  act: "delete" | "keys" | "revoke" | "lock" | "open",
   data: Record<string, string>,
 ) {
   const account = session.acct;
   const row = await own(env, req, id, account);
   if (!row) return missing();
   const at = env.APP_ORIGIN + "/dashboard/plops/" + id;
+  if (act === "lock" || act === "open")
+    return locking(env, req, session, row, act, data);
   if (act === "keys") {
     const key = await grant(env, id);
     await fromBrowser(env, req, {
@@ -694,7 +788,7 @@ export async function handle(
       session,
       email,
       part[1],
-      part[2] as "delete" | "keys" | "revoke",
+      part[2] as "delete" | "keys" | "revoke" | "lock" | "open",
       data,
     );
   if (old) return cut(env, req, session, old[1], Number(old[2]));
