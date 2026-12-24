@@ -1,8 +1,9 @@
 // ABOUTME: Is the Worker of Ploplet: the live room of a viewer, the entry
-// ABOUTME: of each request, and the cleanup job of expired Plops.
+// ABOUTME: of each request, and the cleanup job of holds and expired Plops.
 import { DurableObject } from "cloudflare:workers";
 import { route } from "./routes";
 import { error } from "./core/ax";
+import { settleHolds } from "./handlers/keep";
 import { purge } from "./handlers/publish";
 
 export interface Env {
@@ -40,7 +41,9 @@ export class LiveRoom extends DurableObject<Env> {
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
     const until = request.headers.get("Expires-At");
+    // A Plop that does not expire has no alarm. A keep removes an old one.
     if (until !== null) await this.ctx.storage.setAlarm(Number(until));
+    else await this.ctx.storage.deleteAlarm();
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
   async notify(version: number) {
@@ -111,6 +114,8 @@ export default {
     return response;
   },
   async scheduled(_, env) {
+    // Holds end before the sweep, so that a released Plop can go at once.
+    await settleHolds(env, Date.now() + 15000);
     await sweep(env, Date.now() + 25000);
     await orphans(env, Date.now() - 3600000);
   },

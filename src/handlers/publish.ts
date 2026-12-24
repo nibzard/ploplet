@@ -673,6 +673,14 @@ export async function remove(
 ) {
   const current = await owned(env, input, "delete");
   if (!current || current instanceof Response) return current ?? missing();
+  // The account that started a checkout owns the Plop until it ends.
+  if (current.hold !== null)
+    return error(
+      409,
+      "checkout_open",
+      "This Plop waits for a payment.",
+      "Finish or wait for the payment on the dashboard, then delete it.",
+    );
   // Hide first. If a later step fails, the Plop stays hidden and the
   // cleanup job finishes the work.
   const hidden = await env.DB.prepare(
@@ -740,7 +748,8 @@ async function derivedId(secret: string, key: string) {
 export const limited = (env: Env, ip: string, kind: string, max: number) =>
   counted(env, kind + ":" + network(ip), max, 3600000);
 
-function rateLimited(message: string) {
+/** The answer of a limit per network and hour. */
+export function rateLimited(message: string) {
   const retryAfter = String(
     Math.max(1, Math.ceil((3600000 - (Date.now() % 3600000)) / 1000)),
   );

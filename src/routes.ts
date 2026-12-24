@@ -1,3 +1,5 @@
+// ABOUTME: Sends each request of the site to its page or its API, and gives
+// ABOUTME: the agent documents: skill, HTTP guide and discovery files.
 import { exampleLink, gallery } from "./examples";
 import type { Env } from "./index";
 import {
@@ -11,12 +13,11 @@ import {
   limited,
 } from "./handlers/publish";
 import cli from "../cli/package.json";
-// ABOUTME: Sends each request of the site to its page or its API, and gives
-// ABOUTME: the agent documents: skill, HTTP guide and discovery files.
 import { asset, view } from "./handlers/view";
 import { handle as account } from "./handlers/account";
+import { claim, claimPage } from "./handlers/keep";
 import { proLimits } from "./core/ax";
-import { count, pageEvents, track, type Event } from "./metrics";
+import { count, mark, pageEvents, track, type Event } from "./metrics";
 import { waitlist, confirm, confirmPage } from "./handlers/waitlist";
 import { escape, page, webTools } from "./core/ui";
 import { linkSeal, markFile } from "./core/seal";
@@ -185,6 +186,12 @@ export async function route(req: Request, env: Env): Promise<Response> {
   // Sign-in, sign-out and the pages of an account.
   const mine = await account(req, env, url);
   if (mine) return mine;
+  // The page of a claim link shows its form, and only its form claims.
+  if (
+    (req.method === "GET" || req.method === "POST") &&
+    /^\/claim\/[A-Za-z0-9_-]{22}$/.test(path)
+  )
+    return claimPage(env, req, url);
   if (req.method === "GET" && /^\/ploplet(?:-\d+\.\d+\.\d+)?\.tgz$/.test(path))
     return env.ASSETS.fetch(req);
   // Fonts and images for the site pages. Plop files never come from here.
@@ -242,6 +249,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
       "/v1/publish",
       "/v1/extend",
       "/v1/delete",
+      "/v1/claim",
       "/v1/waitlist",
       "/v1/waitlist/confirm",
       "/v1/count",
@@ -279,6 +287,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
     if (path === "/v1/publish") return run(data);
     if (path === "/v1/extend") return extend(env, data, done);
     if (path === "/v1/delete") return remove(env, data, done);
+    if (path === "/v1/claim") return claim(env, ip, data, (m) => mark(env, req, m));
     if (path === "/v1/count") {
       if (req.headers.get("Origin") !== origin) return missing();
       const event = pageEvents.find((name) => name === data.event);

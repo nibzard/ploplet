@@ -1,24 +1,45 @@
 // ABOUTME: A stand-in for the account Worker in the Worker tests. A test sets
 // ABOUTME: the plan of an account through the same binding that the Worker uses.
+// Each test file of a run shares this stand-in and its memory. A sign-in code
+// works once, so use an account name that no other test file uses.
 
 /** A plan of the stand-in: a contract state, or a condition of a test. */
 export type Plan =
-  "free" | "pending" | "active" | "unknown" | "down" | "revoked" | "nobilling";
+  | "free"
+  | "pending"
+  | "active"
+  | "unknown"
+  | "down"
+  | "revoked"
+  /** The Worker refuses each call. */
+  | "nobilling"
+  /** The plan is Free, and paid checkout is closed. */
+  | "closed";
 
 /** The product token that the tests put in the binding `ACCOUNT_TOKEN`. */
 export const token = "test-product-token";
 
 const all = ["publish", "update", "status", "extend", "delete", "export"];
+// Polar gives amounts in cents.
 const prices = [
   {
-    price: "pro-year",
+    price: "annual",
     product: "pro",
-    amount: 36,
+    amount: 5900,
     currency: "usd",
     interval: "year",
   },
+  {
+    price: "monthly",
+    product: "pro",
+    amount: 900,
+    currency: "usd",
+    interval: "month",
+  },
 ];
 const plans = new Map<string, Plan>();
+/** The accounts that have an open checkout. */
+const checking = new Set<string>();
 const hangs = new Set<string>();
 const used = new Set<string>();
 
@@ -54,6 +75,7 @@ export async function fake(request: Request): Promise<Response> {
   >;
   if (call === "__plan") {
     plans.set(body.account, body.plan as Plan);
+    checking.delete(body.account);
     return json({});
   }
   if (call === "__hang") {
@@ -78,10 +100,12 @@ export async function fake(request: Request): Promise<Response> {
     return json({ code: "invalid_credential" }, 401);
   }
   const { a, o } = who;
-  const state = () => plans.get(a) ?? "free";
+  const set = plans.get(a);
+  const state = () => (set === undefined || set === "closed" ? "free" : set);
+  const open = (id: string) => "https://polar.test/checkout/" + id;
   const plan = () => ({
     state: state(),
-    price: state() === "active" ? "pro-year" : null,
+    price: state() === "active" ? "annual" : null,
     start: null,
     end: null,
     renew: true,
@@ -112,16 +136,17 @@ export async function fake(request: Request): Promise<Response> {
     case "coverage":
       return json({ plan: plan(), prices });
     case "checkout":
-      return state() === "nobilling"
+      return set === "closed"
         ? json({ code: "provider_unavailable" }, 503)
         : state() === "active"
           ? json({ code: "already_active" }, 409)
-          : body.price === "pro-year"
-            ? json({
-                url: "https://polar.test/checkout/" + a,
-                expires_at: Date.now() + 86400000,
-              })
-            : json({ code: "unknown_price" }, 400);
+          : // Like the account Worker, an open checkout gives its link again.
+            checking.has(a)
+            ? json({ code: "checkout_open", url: open(a) }, 409)
+            : prices.some((p) => p.price === body.price)
+              ? (checking.add(a),
+                json({ url: open(a), expires_at: Date.now() + 86400000 }))
+              : json({ code: "unknown_price" }, 400);
     case "portal":
       return state() === "free"
         ? json({ code: "no_customer" }, 409)

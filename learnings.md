@@ -581,3 +581,30 @@ The [website](https://ploplet.xyz/#pricing) defines the waitlist offer. The [pai
 - Locally, both Workers use `127.0.0.1`. A cookie ignores the port, so
   the browser sends the cookie of the account Worker to Ploplet too.
   Ploplet ignores it. Live, the two hosts differ.
+
+## 2026-12-24 — Claims and the payment hold
+
+Sources: the Worker tests (`test/claim.workers.test.ts`), the account
+Worker source (`account/src/handlers/billing.ts` in the Letware worktree),
+and the public Polar OpenAPI document (<https://api.polar.sh/openapi.json>,
+version `2026-10`, read on 2026-12-24).
+
+- SQLite `MAX(a, b)` gives `NULL` when one argument is `NULL`. A column
+  that can be `NULL` needs `MAX(COALESCE(col,0), ?)`. The test found this:
+  the claim link ended at once.
+- In SQLite, `UPDATE ... SET x = MAX(x, ?)` works. It reads the old `x`.
+- Polar gives amounts in cents. The status of a checkout is `open`,
+  `expired`, `confirmed`, `succeeded` or `failed`. A checkout ends after
+  24 hours. `success_url` is a GET redirect, so it proves nothing.
+- The account Worker sets the plan to `pending` when a checkout starts.
+  It sets the plan back to `free` only after the checkout ended and Polar
+  confirmed no subscription. Ploplet must not read `pending` as a
+  cancellation.
+- Every test file of one run shares the stand-in for the account Worker,
+  because the test config loads it once. A sign-in code works once for
+  each account name. Use an account name that no other test file uses.
+- `POST /signin` of the account Worker needs an `Origin` header that
+  equals its own origin. Without it, the answer is `403`.
+- The local mail of the account Worker is a file for each message. The
+  name of the file is the address of the mail link token, not of the
+  reader. Read the newest file.

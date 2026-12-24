@@ -163,7 +163,8 @@ export async function sessionCookie(
 }
 
 export type Checked =
-  | { state: "live"; session: Session }
+  /** `email` is the address that the account Worker gave with its answer. */
+  | { state: "live"; session: Session; email?: string }
   | { state: "ended" }
   | { state: "paused" };
 
@@ -187,7 +188,11 @@ export async function checked(
   if (!res.ok) return { state: res.status === 401 ? "ended" : "paused" };
   // A session of another account is not this one.
   return res.value.account === current.acct
-    ? { state: "live", session: { ...current, chk: Date.now() } }
+    ? {
+        state: "live",
+        session: { ...current, chk: Date.now() },
+        email: typeof res.value.email === "string" ? res.value.email : undefined,
+      }
     : { state: "ended" };
 }
 

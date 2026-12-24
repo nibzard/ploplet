@@ -44,6 +44,62 @@ export function count(env: Env, event: PageEvent, page: string) {
 }
 
 /**
+ * Records one event of an account, a payment, a keep, an export or a
+ * lock. Each field is a group to count by. The dataset holds a keyed
+ * pseudonym of an account and of a Plop, never their identifiers. `req`
+ * is null for the cleanup job. A failure here never fails the request.
+ */
+export async function mark(env: Env, req: Request | null, m: Mark) {
+  if (!env.METRICS) return;
+  try {
+    const ray = req?.headers.get("CF-Ray")?.split("-")[0];
+    env.METRICS.writeDataPoint({
+      // A random name of one request links the events of that request.
+      indexes: [
+        ray && /^[0-9a-f]{16}$/.test(ray)
+          ? ray
+          : crypto.randomUUID().replaceAll("-", "").slice(0, 16),
+      ],
+      blobs: [
+        m.event,
+        m.ok === false ? "no" : "ok",
+        m.code ?? "",
+        m.plan ?? "",
+        m.account ? await pseudonym(env, "account", m.account) : "",
+        m.plop ? await pseudonym(env, "plop", m.plop) : "",
+        m.channel ?? (req ? channel(req) : "job"),
+      ],
+      doubles: [m.ms ?? -1],
+    });
+  } catch (err) {
+    console.error("Metrics failed:", err);
+  }
+}
+
+/** An event that `mark` records, with its outcome. */
+export type Mark = {
+  /** The stage and the act, such as `signin`, `claim`, `keep` or `export`. */
+  event: string;
+  /** False when the event did not reach its goal. */
+  ok?: boolean;
+  /** A stable code: the way of a success, or the error of a failure. */
+  code?: string;
+  /** `free` or `pro`. */
+  plan?: string;
+  /** The identifier of an account. */
+  account?: string;
+  /** The identifier of a Plop. */
+  plop?: string;
+  channel?: string;
+  /** The duration in milliseconds. */
+  ms?: number;
+};
+
+/** A keyed hash of an identifier, which counts a returning account or Plop. */
+const pseudonym = async (env: Env, kind: string, id: string) =>
+  (await hmac(env.PLOPLET_SECRET, `metrics:${kind}:${id}`)).slice(0, 32);
+
+/**
  * The command line sends the default `node` agent of Node.js. A browser
  * sends the origin of the page, and only the pages of this site may publish.
  */

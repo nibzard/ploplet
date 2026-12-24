@@ -42,3 +42,17 @@
 - Signed in with a test address. The local mail message was a file in `.wrangler/tmp/email` of the account project. The confirmation form, the callback of Ploplet and its session cookie worked. Ploplet then sent the browser to `/dashboard`, which did not exist at that point.
 - Sent a publish with an unknown agent credential. Ploplet answered `404` in 41 ms, so the binding reached the real account Worker.
 - Not run: a paid plan in the local account Worker, Polar, and the live deployment.
+
+## 2026-12-24 claims
+
+- Published an anonymous Plop on the local Ploplet Worker (port 8787).
+  `POST /v1/claim` with the write token gave a claim link.
+- Without a session, the claim link sent the browser to `/login`, then to
+  the sign-in page of the account Worker. The mail link, its confirmation
+  form and the callback of Ploplet worked. Ploplet then showed the claim
+  page: the title, the expiry and the sign-out button.
+- The local account Worker has no prices. A POST of the claim form gave
+  the page "The payment did not start." with status `503`. The link worked
+  again, and the viewer still answered `200`.
+- Not run: a checkout at Polar, a paid plan in a browser, and the live
+  deployment.

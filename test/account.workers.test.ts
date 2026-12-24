@@ -7,10 +7,10 @@ import { accounts, coverage, handle, viewer } from "../src/handlers/account";
 import { publish } from "../src/handlers/publish";
 import { env, SELF } from "cloudflare:test";
 import { beforeEach, beforeAll, expect, test, vi } from "vitest";
-import { agent, code, session, type Plan } from "./account-fake";
+import { agent, session, type Plan } from "./account-fake";
 import { migrate } from "./migrate";
+import { callback, root, start } from "./signin";
 
-const root = "http://127.0.0.1:8787";
 const control = (call: string, body: object) =>
   env.ACCOUNT!.fetch("https://account.internal/v1/" + call, {
     method: "POST",
@@ -341,8 +341,11 @@ test("the plan of an account comes from the account Worker", async () => {
   await plan("off", "down");
   await plan("odd", "nobilling");
   expect(await coverage(env, "known")).toMatchObject({
-    plan: { state: "active", price: "pro-year", history: [] },
-    prices: [{ price: "pro-year", amount: 36, currency: "usd" }],
+    plan: { state: "active", price: "annual", history: [] },
+    prices: [
+      { price: "annual", amount: 5900, currency: "usd" },
+      { price: "monthly", amount: 900, currency: "usd", interval: "month" },
+    ],
   });
   expect((await coverage(env, "blank")).plan.state).toBe("unknown");
   // A Worker that refuses and a state outside the contract both give `down`.
@@ -360,25 +363,6 @@ test("the limits name what Pro changes", async () => {
     },
   });
 });
-
-/** Starts a sign-in and returns the address of the account Worker and the proof cookie. */
-async function start(next = "/dashboard") {
-  const res = await SELF.fetch(`${root}/login?next=${next}`, {
-    redirect: "manual",
-  });
-  expect(res.status).toBe(303);
-  const target = new URL(res.headers.get("Location")!);
-  const cookie = res.headers.get("Set-Cookie")!.split(";")[0];
-  return { target, cookie };
-}
-const callback = (a: string, state: string | null, cookie?: string) =>
-  SELF.fetch(
-    `${root}/auth/callback?code=${encodeURIComponent(code(a))}&state=${state}`,
-    {
-      headers: cookie ? { Cookie: cookie } : {},
-      redirect: "manual",
-    },
-  );
 
 test("a browser signs in through the account Worker and comes back with a session", async () => {
   const { target, cookie } = await start();

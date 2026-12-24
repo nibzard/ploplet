@@ -13,7 +13,7 @@ import {
   type Session,
 } from "../core/account";
 import { error, missing } from "../core/ax";
-import { page } from "../core/ui";
+import { escape, page } from "../core/ui";
 import type { Env } from "../index";
 import { brand } from "../brand";
 
@@ -145,7 +145,8 @@ export type Viewer =
   | { state: "out" }
   /** The account Worker did not answer, so account pages wait. */
   | { state: "paused" }
-  | { state: "live"; session: Session };
+  /** `email` is set when the account Worker answered this request. */
+  | { state: "live"; session: Session; email?: string };
 
 /** Reads the session of a browser request and checks it when its last check is old. */
 export async function viewer(
@@ -222,10 +223,17 @@ const style = `
 .sheet h1{font-size:clamp(36px,4.6vw,54px)}
 .sheet h2{font-size:24px;margin-bottom:12px}
 .head{display:flex;align-items:end;justify-content:space-between;gap:12px 24px;flex-wrap:wrap}
+.who{margin-top:8px;font-size:15px;color:var(--muted)}
 .notice{margin-top:20px;padding:16px 22px;border-radius:18px;background:var(--card);border:1px solid var(--line)}
-.plan{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 24px;align-items:center;margin-top:28px;padding:24px 28px;border-radius:24px}
+.plan{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 24px;align-items:center;margin-top:28px;padding:24px 28px;border-radius:24px;background:var(--card);overflow-wrap:anywhere}
 .plan p{color:var(--muted);font-size:15px}
 .plan ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:4px;font-size:15px;color:var(--muted)}
+.plan form{display:grid;gap:10px;justify-items:end}
+.plan form p{font-size:15px}
+.choices{display:grid;gap:8px}
+.choice{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:14px;background:var(--soft);color:var(--ink);font-size:15px;font-weight:600;cursor:pointer}
+.choice:has(input:checked){border-color:var(--accent)}
+.choice input{width:20px;height:20px;margin:0;accent-color:var(--accent)}
 .plops{list-style:none;margin:40px 0 0;padding:0;border-top:1px solid var(--line)}
 .plop{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 24px;padding:22px 0;border-bottom:1px solid var(--line)}
 .plop h3{font-size:21px;overflow-wrap:anywhere}
@@ -253,22 +261,40 @@ const style = `
 @media(max-width:720px){.sheet{width:calc(100% - 32px)}.plop,.plan{grid-template-columns:1fr}.acts{justify-content:flex-start}}
 `;
 
-/** A page of an account: the site header and footer around one sheet. */
-export function sheet(
+/**
+ * A page of an account: the site header and footer around one sheet. A
+ * signed-in request gets its cookie back as it made the session current.
+ * Search engines do not read these pages, and no other site learns their address.
+ */
+export async function show(
+  env: Env,
+  live: Session | null,
   title: string,
   body: string,
   status?: number,
-  script = "",
 ) {
-  return page(brand, {
+  const res = page(brand, {
     status,
     title,
     nav,
     style,
+    meta: { robots: "noindex" },
+    headers: { "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex" },
     body: `<div class="sheet">${body}</div>`,
-    script,
   });
+  if (live) res.headers.append("Set-Cookie", await fresh(env, live));
+  return res;
 }
+
+/** The body of a page with one message and optional actions. */
+export const message = (h1: string, text: string, actions = "") =>
+  `<h1 style="font-size:clamp(32px,4vw,46px)">${h1}</h1><p class="lede" style="font-size:18px;margin-top:14px">${text}</p>${
+    actions && `<p class="row" style="margin-top:28px">${actions}</p>`
+  }`;
+
+/** The header of a page of an account: its title, the account, and the form that signs out. */
+export const head = (h1: string, email: string | undefined, token: string) =>
+  `<div class="head"><div><h1 style="font-size:clamp(32px,4vw,46px)">${h1}</h1><p class="who">Signed in as <b>${escape(email ?? "a Letware account")}</b></p></div><form method="post" action="/logout"><input type="hidden" name="csrf" value="${token}"><button class="btn secondary">Sign out</button></form></div>`;
 
 /** Sends a browser to the account Worker. A browser that is signed in goes on at once. */
 async function login(env: Env, req: Request, url: URL) {
@@ -298,7 +324,9 @@ async function callback(env: Env, req: Request, url: URL) {
   );
   const secure = https(env);
   if (!done) {
-    const res = sheet(
+    const res = await show(
+      env,
+      null,
       "Sign-in did not complete",
       `<h1>That sign-in did not complete.</h1><p class="lede">The link is old, or it was used already. Start again.</p><p class="row" style="margin-top:28px"><a class="btn primary" href="/login">Sign in again</a></p>`,
       403,

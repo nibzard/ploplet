@@ -5,9 +5,13 @@
 -- permanent: 1 when the Plop has no expiry. `expires` then has no meaning.
 -- updated: the time of the last publish. The dashboard sorts by it.
 -- lock: the salted hash of a password, as JSON. NULL while anyone can read.
--- grants: the hashes of the keys that may update this one Plop, as JSON.
--- claim and claim_until: the hash and the end of the claim link in use.
--- hold: the start of a checkout that waits for its payment.
+-- grants: the identifiers and times of the update keys of the Plop, as JSON.
+--   The secret of each key is an HMAC of the Worker secret, so it is not stored.
+-- claim: the hash of the claim link in use.
+-- claim_until: the time until which cleanup leaves the Plop alone: the end
+--   of its claim link, or of its payment hold.
+-- hold: the start of a checkout that waits for its payment. The account in
+--   `owner` then holds the Plop. A NULL hold with an owner is a kept Plop.
 ALTER TABLE plops ADD COLUMN owner TEXT;
 ALTER TABLE plops ADD COLUMN permanent INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE plops ADD COLUMN updated INTEGER NOT NULL DEFAULT 0;
