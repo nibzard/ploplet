@@ -91,8 +91,7 @@ Most of the 22 minutes was the agent's own rebuild and print checks.
 - P6 (external links): opening new windows from the sandbox creates a
   path for data to leave. Decide after previews move to a separate
   registrable domain.
-- P8 (longer retention): this belongs to the claim and paid-plan work in
-  spec section 5.
+- P8 (longer retention): follow the [paid plan](../paid-plan.md) for private claims and permanent links.
 - P9: agent behavior in the marinebio project.
 
 ## Questions for engineering

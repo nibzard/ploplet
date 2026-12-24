@@ -1,6 +1,6 @@
 # Ploplet (`ploplet.xyz`) — Agent Instructions
 
-Read the [shared account and publication contract](../letware/spec.md) before implementation.
+Read the [shared account and publication contract](../letware/spec.md) and the [Ploplet paid plan](paid-plan.md) before implementation. The website defines the offer.
 
 > **Role in the unbundled trio:** **Publish** (Build #1).
 > Siblings: [`plotlet`](../plotlet/spec.md) (`plotlet.xyz`, Own) and [`passlet`](../passlet/spec.md) (`passlet.xyz`, Exchange).
@@ -36,7 +36,7 @@ Read the [shared account and publication contract](../letware/spec.md) before im
 3. **Surface the shell-legal HTTP path:** MCP tool descriptions and `/http.md` (linked from `/SKILL.md`) MUST document the direct HTTP/presigned upload flow so agents never invent broken shell JSON-RPC pipes.
 4. **Ignore browser-extension iframe noise:** Preview verification/telemetry must ignore `chrome-extension://` and `moz-extension://` `SecurityError` exceptions on sandboxed storage.
 5. **Gate client exit codes on server verdict:** The CLI and MCP tool must never print a live URL and exit `0` when the server marks the publish failed or blocked.
-6. **Agent discovery & recovery baseline:** Maintain one shared discovery source powering `GET /` (`Accept: text/markdown` + HTML `<link rel="alternate" type="text/markdown" href="/SKILL.md">`), `/agents.txt`, `/SKILL.md`, `/llms.txt`, `/.well-known/ploplet.json`, `/v1/limits`, `/openapi.json`, and `/health`, plus `Accept: text/markdown` negotiation (`Vary: Accept`) on Plop pages. Every 4xx/5xx JSON error must return `{ code, message, next_action, docs_url }`, and anonymous-first → claim-later (`claim_url`) must work with zero account setup.
+6. **Agent discovery & recovery baseline:** Maintain one shared discovery source powering `GET /` (`Accept: text/markdown` + HTML `<link rel="alternate" type="text/markdown" href="/SKILL.md">`), `/agents.txt`, `/SKILL.md`, `/llms.txt`, `/.well-known/ploplet.json`, `/v1/limits`, `/openapi.json`, and `/health`, plus `Accept: text/markdown` negotiation (`Vary: Accept`) on Plop pages. Every 4xx/5xx JSON error must return `{ code, message, next_action, docs_url }`, and anonymous publishing requires no account. At Pro launch, obtain a private claim through the creator client.
 7. **Keep a `DOGFOODING.md`:** Once code exists, maintain an append-only `DOGFOODING.md` and read it before modifying publish or preview flows.
 
 ## 5. Design Register

@@ -526,6 +526,10 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
 - Codex continued a five-file Plop from the Remix prompt alone. The other
   four files stayed identical.
 
+## 2026-12-24 — Paid plan
+
+The [website](https://ploplet.xyz/#pricing) defines the waitlist offer. The [paid plan](paid-plan.md) records the launch scope. The [staging limit](src/core/ax.ts) is 40 MiB. Test 100 MiB through the full upload path. The [CLI export command](cli/README.md) returns credentials. Give account content export a separate action.
+
 ## 2026-12-24 Performance audit
 
 - The [performance audit](notes/performance-audit-2026-12-23.md) lists the
