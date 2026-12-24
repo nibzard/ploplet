@@ -637,3 +637,59 @@ local dev server.
 - A `ReadableStream` with a `pull` function reads one block more than the
   reader took. A test that counts the calls of a lazy source must read
   three blocks before it asserts.
+
+## 2026-12-24 — Dashboard
+
+Sources: the Worker tests (`test/dashboard.workers.test.ts`) and the
+local dev server in a browser.
+
+- `hmac()` in `src/core/auth.ts` is asynchronous. A form token that is
+  not awaited is a promise in a string, and the form check answers `404`.
+- A bare `<button>` has no style of the site. The sheet of an account
+  page styles `.act`, `.secondary` and `.primary`.
+- An open `<details>` in a row of actions needs its own line.
+  `flex-wrap:wrap` with `flex-basis:100%` gives it that line. In a column
+  of actions, set `flex-basis:auto` again.
+- An open `<details>` that spans each column of a grid needs
+  `contain:inline-size`. Without it, its content sets the width of the
+  columns.
+- `mark()` reads `ok: undefined` as a success. Each failure must pass
+  `ok: false`.
+- A Worker test cannot write a file. Print a page with `console.log`, and
+  run vitest with `--silent=false` to see it.
+- Each POST of a dashboard page makes a live check at the account Worker.
+  A GET page shows the mail address that the sealed session cookie keeps.
+- The session cookie of the Worker tests lives 30 days. A test that
+  prints headers shows it. Keep such output out of a commit.
+
+## 2026-12-24 — Forms in a real browser
+
+Sources: the Fetch standard
+(<https://fetch.spec.whatwg.org/#append-a-request-origin-header>, read on
+2026-12-24), CSP level 3
+(<https://www.w3.org/TR/CSP3/#directive-form-action>, read on
+2026-12-24), and Chrome for Testing 157 on local pages.
+
+- A page with `Referrer-Policy: no-referrer` sends `Origin: null` with
+  each POST of a form. A form check that needs the origin of the site
+  refuses that form. `curl` and `SELF.fetch` set the header themselves,
+  so they cannot show this. Account pages use `same-origin`.
+- A `<meta name="referrer">` sets the policy of the document again. It
+  overrides the header of the response. Keep the two equal.
+- Chrome applies `form-action 'self'` also to the redirect that follows
+  a POST of a form. The target gets no request, and the network list
+  shows `ERR_ABORTED`. A form that ends at another address needs that
+  address in `form-action`. The account Worker names one address: the
+  product callback, or the callback of a command line on this machine.
+- Ploplet does not know the address of Polar when it makes a page. So a
+  form of Ploplet cannot end there. The answer to the POST is a page that
+  goes on with a link, and with a script that uses `location.replace`.
+  A script navigation is not a form action.
+- A click from a script has no user activation. The Clipboard API then
+  refuses, and the button shows "Copy failed". A click of the browser
+  tool works. Use it for a check.
+- Chrome without a window saves a download to `~/Downloads`. Remove the
+  file after the check.
+- The consent page of the account Worker ends at a loopback address of
+  this machine, so its `form-action` names that address. The pattern of
+  the callback is `^http://(?:127\.0\.0\.1|\[::1\]):\d{1,5}/callback$`.

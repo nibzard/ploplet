@@ -673,6 +673,16 @@ export async function remove(
 ) {
   const current = await owned(env, input, "delete");
   if (!current || current instanceof Response) return current ?? missing();
+  const res = await discard(env, current);
+  if (res.ok) await done("delete", current.id);
+  return res;
+}
+
+/**
+ * Deletes a Plop now, as `remove` does. The caller made sure who may
+ * delete it. The dashboard deletes in this way, with its signed-in account.
+ */
+export async function discard(env: Env, current: Version) {
   // The account that started a checkout owns the Plop until it ends.
   if (current.hold !== null)
     return error(
@@ -691,7 +701,6 @@ export async function remove(
   if (!hidden) return missing();
   await env.ROOM.getByName(current.id).close();
   await purge(env, current.id, Date.now());
-  await done("delete", current.id);
   return noStoreJson({
     status: "deleted",
     id: current.id,

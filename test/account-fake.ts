@@ -42,6 +42,7 @@ const plans = new Map<string, Plan>();
 const details = new Map<string, object>();
 /** The accounts that have an open checkout. */
 const checking = new Set<string>();
+/** The calls that hang, each one for one account only: `call:account`. */
 const hangs = new Set<string>();
 const used = new Set<string>();
 
@@ -82,17 +83,13 @@ export async function fake(request: Request): Promise<Response> {
     return json({});
   }
   if (call === "__hang") {
-    // An empty name lets every call answer again.
-    if (body.call) hangs.add(body.call);
+    // An empty call lets every call answer again.
+    if (body.call) hangs.add(body.call + ":" + (body.account ?? ""));
     else hangs.clear();
     return json({});
   }
   if (request.headers.get("Authorization") !== "Bearer " + token)
     return json({ code: "unknown_product" }, 401);
-  if (hangs.has(call))
-    return new Promise(() => {
-      /* The call never answers. */
-    });
   let who: { a: string; o?: string[] };
   try {
     who =
@@ -102,6 +99,11 @@ export async function fake(request: Request): Promise<Response> {
   } catch {
     return json({ code: "invalid_credential" }, 401);
   }
+  // A hang is for one account, so that the tests of other accounts run on.
+  if (hangs.has(call + ":" + who.a))
+    return new Promise(() => {
+      /* The call never answers. */
+    });
   const { a, o } = who;
   const set = plans.get(a);
   const state = () => (set === undefined || set === "closed" ? "free" : set);
@@ -140,17 +142,18 @@ export async function fake(request: Request): Promise<Response> {
     case "coverage":
       return json({ plan: plan(), prices });
     case "checkout":
+      // Like the account Worker: a price that is not on sale is a bad request,
+      // and an open checkout gives its link again.
       return set === "closed"
         ? json({ code: "provider_unavailable" }, 503)
-        : state() === "active"
-          ? json({ code: "already_active" }, 409)
-          : // Like the account Worker, an open checkout gives its link again.
-            checking.has(a)
-            ? json({ code: "checkout_open", url: open(a) }, 409)
-            : prices.some((p) => p.price === body.price)
-              ? (checking.add(a),
-                json({ url: open(a), expires_at: Date.now() + 86400000 }))
-              : json({ code: "unknown_price" }, 400);
+        : !prices.some((p) => p.price === body.price)
+          ? json({ code: "unknown_price" }, 400)
+          : state() === "active"
+            ? json({ code: "already_active" }, 409)
+            : checking.has(a)
+              ? json({ code: "checkout_open", url: open(a) }, 409)
+              : (checking.add(a),
+                json({ url: open(a), expires_at: Date.now() + 86400000 }));
     case "portal":
       return state() === "free"
         ? json({ code: "no_customer" }, 409)

@@ -216,6 +216,33 @@ export async function form(
 export const safe = (path: string) =>
   path === "/dashboard" || /^\/claim\/[A-Za-z0-9_-]{22}$/.test(path);
 
+/** A time in words as a date in UTC, for example `December 24, 2026`. */
+export const day = (at: number) =>
+  new Date(at).toLocaleDateString("en-US", {
+    dateStyle: "long",
+    timeZone: "UTC",
+  });
+/** A time in words with its hour in UTC, for example `Dec 24, 2026, 3:04 PM UTC`. */
+export const moment = (at: number) =>
+  new Date(at).toLocaleString("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "UTC",
+  }) + " UTC";
+/** The price of an offer in words, for example `$59.00 a year`. Polar gives cents. */
+export const price = (offer: Offer) =>
+  [
+    typeof offer.amount === "number" && offer.currency
+      ? new Intl.NumberFormat("en-US", {
+          style: "currency",
+          currency: offer.currency,
+        }).format(offer.amount / 100)
+      : "",
+    { year: "a year", month: "a month" }[offer.interval ?? ""] ?? "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
 const nav = `<a href="/#pricing">Pricing</a><a href="/SKILL.md">Agent instructions <span aria-hidden="true">↗</span></a>`;
 
 // The pages of an account use one sheet: a plan card and one list.
@@ -242,16 +269,18 @@ const style = `
 .plop h3 a:hover{text-decoration:underline}
 .meta{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:14px;color:var(--muted)}
 .meta b{font-weight:600;color:var(--accent)}
-.acts{display:flex;flex-wrap:wrap;align-content:start;gap:2px;justify-content:flex-end}
+.meta>*+*::before{content:"·";margin-right:14px;opacity:.6}
+.acts{display:flex;flex-wrap:wrap;align-content:start;align-items:center;gap:2px;justify-content:flex-end}
 .acts form{display:contents}
-.acts button,.acts a,.acts summary{min-height:44px;display:inline-flex;align-items:center;padding-inline:12px;font-size:14px;font-weight:550;color:var(--ink);text-decoration:none;border-radius:12px;cursor:pointer;list-style:none}
-.acts summary::-webkit-details-marker{display:none}
-.acts button:hover,.acts a:hover,.acts summary:hover{background:var(--soft)}
+.act{min-height:44px;display:inline-flex;align-items:center;padding-inline:12px;font-size:14px;font-weight:550;color:var(--ink);text-decoration:none;border-radius:12px;cursor:pointer;list-style:none;background:none;border:0;font-family:inherit}
+summary.act::-webkit-details-marker{display:none}
+.act:hover{background:var(--soft)}
 .acts .danger{color:var(--accent)}
 .ask{display:grid;gap:10px;padding:14px 18px;border-radius:18px;background:var(--soft)}
 .ask label{display:grid;gap:4px;font-size:14px;font-weight:600}
 .ask input{font:inherit;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 .acts .ask button,.acts .ask a{background:var(--card);border:1px solid var(--line)}
+.acts .ask :is(button,a):hover{border-color:var(--accent)}
 .empty{margin-top:40px;padding:36px 32px;border:1px dashed var(--line);border-radius:26px}
 .empty p{color:var(--muted)}
 .empty code{overflow-wrap:anywhere}
@@ -259,13 +288,26 @@ const style = `
 .page span,.page a{min-height:44px;display:inline-flex;align-items:center;padding-inline:14px;border-radius:12px;color:var(--ink);text-decoration:none;font-size:15px}
 .page a:hover{background:var(--soft)}
 .sheet .btn{font-size:15px}
-@media(max-width:720px){.sheet{width:calc(100% - 32px)}.plop,.plan{grid-template-columns:1fr}.acts{justify-content:flex-start}}
+.acts details{max-width:340px}
+.acts details:open{flex-basis:100%}
+.acts .ask p{font-size:15px;color:var(--muted)}
+.sheet section{margin-top:44px}
+.sheet section>p{max-width:72ch}
+.sheet section>.plops{margin-top:18px}
+.key{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.key code{font-size:15px;padding:8px 12px}
+@media(min-width:1001px){.stack{flex-direction:column;align-items:flex-end}.stack details:open{flex-basis:auto}}
+@media(max-width:1000px){.plop,.plan{grid-template-columns:1fr}.plop>.acts,.stack{display:grid;grid-template-columns:repeat(3,minmax(max-content,1fr));justify-content:start}.plop>.acts details:open,.stack details:open{grid-column:1/-1;max-width:none;contain:inline-size}.plan>.acts{justify-content:flex-start}}
+@media(max-width:720px){.sheet{width:calc(100% - 32px)}}
 `;
 
 /**
  * A page of an account: the site header and footer around one sheet. A
  * signed-in request gets its cookie back as it made the session current.
- * Search engines do not read these pages, and no other site learns their address.
+ * Search engines do not read these pages. No other site learns the address
+ * of a page. The policy is `same-origin` and not `no-referrer`: a browser
+ * sends `Origin: null` with each form of a page that has `no-referrer`,
+ * and then `form` refuses that form.
  */
 export async function show(
   env: Env,
@@ -273,19 +315,49 @@ export async function show(
   title: string,
   body: string,
   status?: number,
+  script = "",
 ) {
   const res = page(brand, {
     status,
     title,
     nav,
     style,
+    script,
     meta: { robots: "noindex" },
-    headers: { "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex" },
+    headers: { "Referrer-Policy": "same-origin", "X-Robots-Tag": "noindex" },
     body: `<div class="sheet">${body}</div>`,
   });
   if (live) res.headers.append("Set-Cookie", await fresh(env, live));
   return res;
 }
+
+export const offline = "The account service does not answer now.";
+
+/**
+ * The page that sends a browser on to the payment provider. A form of this
+ * site can not end there: the policy of a page limits its forms to this
+ * site, and a browser applies that limit also to the redirect after a
+ * form. The page goes on with a link, and its script goes on at once.
+ * `title` names the page: a payment, or the customer portal of Polar.
+ */
+export const onward = (
+  env: Env,
+  live: Session,
+  url: string,
+  title = "Continue to the payment",
+) =>
+  show(
+    env,
+    live,
+    title,
+    message(
+      title,
+      "Ploplet sends you to Polar, its payment provider.",
+      `<a class="btn primary" href="${escape(url)}">Continue</a>`,
+    ),
+    undefined,
+    `location.replace(${JSON.stringify(url).replaceAll("<", "\\u003c")})`,
+  );
 
 /** The body of a page with one message and optional actions. */
 export const message = (h1: string, text: string, actions = "") =>
@@ -293,9 +365,27 @@ export const message = (h1: string, text: string, actions = "") =>
     actions && `<p class="row" style="margin-top:28px">${actions}</p>`
   }`;
 
-/** The header of a page of an account: its title, the account, and the form that signs out. */
-export const head = (h1: string, email: string | undefined, token: string) =>
-  `<div class="head"><div><h1 style="font-size:clamp(32px,4vw,46px)">${h1}</h1><p class="who">Signed in as <b>${escape(email ?? "a Letware account")}</b></p></div><form method="post" action="/logout"><input type="hidden" name="csrf" value="${token}"><button class="btn secondary">Sign out</button></form></div>`;
+/**
+ * The header of a page of an account: its title, the account, the form
+ * that signs out, and `acts`, more actions in HTML.
+ */
+export const head = (
+  h1: string,
+  email: string | undefined,
+  token: string,
+  acts = "",
+) =>
+  `<div class="head"><div><h1 style="font-size:clamp(32px,4vw,46px)">${h1}</h1><p class="who">Signed in as <b>${escape(email ?? "a Letware account")}</b></p></div><div class="row">${acts}<form method="post" action="/logout"><input type="hidden" name="csrf" value="${token}"><button class="btn secondary">Sign out</button></form></div></div>`;
+
+/** The page of an account page when the account Worker does not answer. */
+export const paused = (env: Env) =>
+  show(
+    env,
+    null,
+    offline,
+    `<h1>${offline}</h1><p class="lede">Your Plops are safe. Try again in a few minutes.</p>`,
+    503,
+  );
 
 /** Sends a browser to the account Worker. A browser that is signed in goes on at once. */
 async function login(env: Env, req: Request, url: URL) {

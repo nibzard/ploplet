@@ -9,14 +9,17 @@ import { mark, type Mark } from "../metrics";
 import {
   accounts,
   coverage,
+  day,
   form,
   fresh,
   go,
   head,
   message,
+  offline,
+  onward,
+  price,
   show,
   viewer,
-  type Offer,
   type State,
 } from "./account";
 import {
@@ -45,25 +48,6 @@ const random = (size: number) => {
     .replaceAll("/", "_")
     .replaceAll("=", "");
 };
-const day = (at: number) =>
-  new Date(at).toLocaleDateString("en-US", {
-    dateStyle: "long",
-    timeZone: "UTC",
-  });
-/** The price of an offer in words, for example `$59.00 a year`. Polar gives cents. */
-const price = (offer: Offer) =>
-  [
-    typeof offer.amount === "number" && offer.currency
-      ? new Intl.NumberFormat("en-US", {
-          style: "currency",
-          currency: offer.currency,
-        }).format(offer.amount / 100)
-      : "",
-    { year: "a year", month: "a month" }[offer.interval ?? ""] ?? "",
-  ]
-    .filter(Boolean)
-    .join(" ");
-
 /** The live Plop of a claim link that did not end. */
 const byClaim = (env: Env, code: string) =>
   env.DB.prepare(
@@ -234,7 +218,8 @@ const undo = (env: Env, id: string, owner: string) =>
 /**
  * Ends the holds of the Plops of an account. An account with Pro keeps
  * its Plops. An account without a plan that pays gets its Plops back when
- * its checkout can no longer be paid. Any other plan changes nothing.
+ * its checkout can no longer be paid. Any other plan changes nothing. The
+ * result is the number of Plops that became permanent.
  */
 export async function settle(env: Env, account: string, plan: State) {
   const held = await env.DB.prepare(
@@ -242,7 +227,8 @@ export async function settle(env: Env, account: string, plan: State) {
   )
     .bind(account)
     .all<{ id: string; hold: number }>();
-  if (!held.results.length) return;
+  let kept = 0;
+  if (!held.results.length) return kept;
   // The plan is not known. Cleanup of an expired Plop waits, so that the
   // cleanup does not delete a Plop that was paid.
   if (plan !== "active" && plan !== "free") {
@@ -251,15 +237,17 @@ export async function settle(env: Env, account: string, plan: State) {
     )
       .bind(Date.now() + fenceLife, account, Date.now())
       .run();
-    return;
+    return kept;
   }
   for (const { id, hold } of held.results) {
     // A checkout at Polar ends after 24 hours. A younger hold can still be paid.
     if (plan === "free" && hold > Date.now() - holdLife) continue;
     const event = plan === "active" ? "keep" : "release";
     try {
-      if (event === "keep") await keep(env, id, account);
-      else await release(env, id, account, hold);
+      if (event === "keep") {
+        await keep(env, id, account);
+        kept++;
+      } else await release(env, id, account, hold);
       await mark(env, null, {
         event,
         code: event === "keep" ? "paid" : "",
@@ -279,6 +267,7 @@ export async function settle(env: Env, account: string, plan: State) {
       });
     }
   }
+  return kept;
 }
 
 /** Ends holds in the cleanup job. Each account that has a hold gets one call. */
@@ -291,8 +280,6 @@ export async function settleHolds(env: Env, deadline: number) {
     await settle(env, owner, (await coverage(env, owner)).plan.state);
   }
 }
-
-const offline = "The account service does not answer now.";
 
 /**
  * The page of a claim link. It shows the account, the Plop, its expiry
@@ -333,7 +320,7 @@ export async function claimPage(
   const account = session.acct;
   const open = '<a class="btn primary" href="/dashboard">Open your Plops</a>';
   const back = `<a class="btn primary" href="${url.pathname}">Try again</a>${open}`;
-  const kept = env.APP_ORIGIN + "/dashboard?kept=1";
+  const saved = env.APP_ORIGIN + "/dashboard?note=kept";
   if (!row)
     return tell(
       "This link does not work.",
@@ -351,7 +338,7 @@ export async function claimPage(
       409,
     );
   if (held && row.hold === null)
-    return go(env, kept, [await fresh(env, session)]);
+    return go(env, saved, [await fresh(env, session)]);
   const { plan, prices } = await coverage(env, account, true);
   if (plan.state === "unknown" || plan.state === "down")
     return tell(
@@ -382,7 +369,7 @@ export async function claimPage(
         500,
       );
     }
-    return go(env, kept, [await fresh(env, session)]);
+    return go(env, saved, [await fresh(env, session)]);
   };
   if (req.method === "POST") {
     // One account gets the Plop once. Its hold keeps the cleanup away.
@@ -395,19 +382,30 @@ export async function claimPage(
       );
     if (pro) return save();
     // The account Worker finds the price that the form names. Any other
-    // value is a request with no price.
-    const offer = prices.some((o) => o.price === data?.price)
+    // value is a request with no price. The form of a held Plop names no
+    // price: its open checkout has one in the plan, and without that the
+    // first offer names it. The Worker refuses a price that is not on sale
+    // before it looks for an open checkout.
+    const named = prices.some((o) => o.price === data?.price)
       ? data!.price
       : "";
+    const offer =
+      named ||
+      (held
+        ? prices.some((o) => o.price === plan.price)
+          ? plan.price!
+          : (prices[0]?.price ?? "")
+        : "");
     const res = await call<{ url: string }>(accounts(env)!, "checkout", {
       session: session.sid,
       price: offer,
     });
-    // An open checkout gives its link again.
-    const target = (res.ok ? res.value.url : res.url) ?? "";
+    // An open checkout gives its link again. The provider has a safe address.
+    const url = (res.ok ? res.value.url : res.url) ?? "";
+    const target = typeof url === "string" && url.startsWith("https://");
     await mark(env, req, {
       event: "checkout",
-      ok: !!target || undefined,
+      ok: target,
       code: res.ok ? undefined : res.code,
       account,
       plop: row.id,
@@ -416,7 +414,7 @@ export async function claimPage(
     if (target) {
       // The Plop lives until its checkout can end.
       await until(env, row.id);
-      return go(env, target, [await fresh(env, session)]);
+      return onward(env, session, url);
     }
     if (!res.ok && res.code === "already_active") return save();
     // The checkout did not start. A hold that this request made ends here.

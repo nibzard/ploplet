@@ -73,3 +73,42 @@
 - Not run: a download in a browser, an export of an account with real
   data, a large export on the deployed Worker, and the CPU time of an
   export with many GiB.
+
+## 2026-12-24 dashboard
+
+- Ran both local Workers (the account Worker on port 8789, Ploplet on
+  8787) and drove them in Chrome for Testing 157, without a window, at
+  1280, 820 and 390 pixels. Two test accounts had four Plops and one Plop.
+- The first attempt found a defect that `curl` did not show: each form of
+  a dashboard page answered `404`, and the sign-in form of the account
+  Worker answered `403`. The browser sent `Origin: null`. See
+  `learnings.md` for the cause and the change.
+- `GET /dashboard` without a session went to `/login`, then to the
+  account Worker. "Continue as" came back through `/auth/callback` to the
+  dashboard. The mail link, its confirmation form and the consent page of
+  the command line came back the same way. Each time, the dashboard showed
+  the Plops of that account only.
+- The list showed title, link, last update, version count, size,
+  retention and lock state, with Open, Copy link, Download, Manage and
+  Delete. Open went to the Plop. Copy link changed to "Copied" after a
+  real click. Download saved an archive with 7 entries, and Python read
+  it without an error.
+- Manage: "Make update key" showed the key one time. "Revoke the key"
+  and "Remove version 1" worked, each with its notice.
+- Delete at 390 pixels asked for a confirmation. Its button was 322 × 44
+  pixels, and the page had no horizontal scroll.
+- Sign out went to the home page.
+- A claim link showed the Plop, its expiry, and that Pro is not on sale:
+  the local account Worker cannot read the prices from Polar. A form on
+  that page, with a price, passed the checks of the site and gave "The
+  payment did not start." with status `503`.
+- The sign-in of the command line, in a browser: `/cli/start`, the mail
+  link, the consent page, the callback to a local listener on port 8799,
+  and `POST /oauth/token`. A publish with that credential succeeded.
+- The page "Continue to the payment" came from a Worker test. A local
+  server gave that page to the browser, with the address of Polar changed
+  to a local page. The browser went on at once. Without its script, the
+  page showed its Continue link.
+- Not run: a checkout and a customer portal at Polar, cancel and resume
+  with an active plan, a list with more than one page, a password, other
+  browsers than Chrome, and the live deployment.

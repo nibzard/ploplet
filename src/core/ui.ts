@@ -1,5 +1,7 @@
-// Letware shared theme. Product-neutral: never import product tables,
-// routes or types here. Each product passes its own Brand.
+// ABOUTME: The shared theme of the Letware sites: the page around a body,
+// ABOUTME: its style, its script and its content security policy.
+// Product-neutral: never import product tables, routes or types here. Each
+// product passes its own Brand.
 import { markSeal } from "./seal";
 
 export type Brand = {
@@ -256,6 +258,9 @@ export function page(brand: Brand, options: PageOptions) {
     ? "Open this shared file in your browser. Anyone with the full link can read it."
     : (options.description ??
       "Share a file from your agent with a single link.");
+  // A meta element sets the policy of the document again. It repeats the
+  // policy that the page sets as a header, so that the two agree.
+  const referrer = options.headers?.["Referrer-Policy"] ?? "no-referrer";
   const family_ = family
     .map(
       (p) =>
@@ -272,7 +277,7 @@ export function page(brand: Brand, options: PageOptions) {
   const footer = `<footer class="wrap foot"><nav class="foot-links" aria-label="Footer">${links}</nav><a class="brand" href="/" aria-label="${escape(brand.name)} home"><img class="mark" src="/mark.svg" alt="" width="26" height="36">${wordmark(brand)}</a><span>${escape(brand.name)} is part of Letware.</span><span class="family">${family_}</span></footer>`;
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(title ? `${title} · ${brand.name}` : brand.name)}</title>
-<meta name="referrer" content="no-referrer">
+<meta name="referrer" content="${escape(referrer)}">
 <meta property="og:title" content="${escape(options.socialTitle ?? title ?? "Ploplet · One file. One live link.")}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Ploplet">
 <meta name="description" content="${escape(description)}"><meta property="og:description" content="${escape(description)}">

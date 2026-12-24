@@ -19,9 +19,8 @@ type Answer = {
   write_token?: string;
   [key: string]: unknown;
 };
-const read = async <T extends object = Answer>(
-  res: Response,
-): Promise<T> => (await res.json()) as T;
+const read = async <T extends object = Answer>(res: Response): Promise<T> =>
+  (await res.json()) as T;
 beforeAll(migrate);
 
 /** Makes a Plop whose expiry passed, and that has no expiry any more. */

@@ -5,6 +5,7 @@ import { limits, proLimits } from "../src/core/ax";
 import { hmac } from "../src/core/auth";
 import { accounts, coverage, handle, viewer } from "../src/handlers/account";
 import { publish } from "../src/handlers/publish";
+import { route } from "../src/routes";
 import { env, SELF } from "cloudflare:test";
 import { beforeEach, beforeAll, expect, test, vi } from "vitest";
 import { agent, session, type Plan } from "./account-fake";
@@ -32,8 +33,9 @@ const create = (a: string) =>
   );
 /** Sets the plan of an account in the stand-in. */
 const plan = (a: string, p: Plan) => control("__plan", { account: a, plan: p });
-/** Makes one call of the stand-in hang. An empty name ends each hang. */
-const hang = (call: string) => control("__hang", { call });
+/** Makes each call `call` for the account `a` hang in the stand-in. An empty call ends each hang. */
+const hang = (call: string, a = "") =>
+  control("__hang", { call, ...(a && { account: a }) });
 const hex = (size: number) =>
   Array.from(crypto.getRandomValues(new Uint8Array(size)), (b) =>
     b.toString(16).padStart(2, "0"),
@@ -312,7 +314,7 @@ test("a Plop of an account at its version limit tells how to make room", async (
 });
 
 test("a slow account Worker delays only the request that needs it", async () => {
-  await hang("agent");
+  await hang("agent", "patient");
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   try {
     const began = Date.now();
@@ -494,7 +496,7 @@ test("a session asks the account Worker after five minutes, and waits when it do
     });
   // A confirmation that is younger than five minutes stands. The Worker
   // hangs here, so a call would cost five seconds.
-  await hang("session");
+  await hang("session", "checker");
   const began = Date.now();
   expect(
     (await viewer(env, await withCookie({ ...old, chk: Date.now() }))).state,
@@ -526,7 +528,9 @@ test("accounts off: its addresses are unknown and an agent credential gives noth
     handle(new Request(root + path), off, new URL(root + path));
   expect((await page("/login"))?.status).toBe(404);
   expect((await page("/auth/callback"))?.status).toBe(404);
-  expect(await page("/dashboard")).toBeNull();
+  // The dashboard is a page of an account too. Without the account Worker,
+  // the site does not know its address.
+  expect((await route(new Request(root + "/dashboard"), off)).status).toBe(404);
   const res = await publish(
     off,
     "local",

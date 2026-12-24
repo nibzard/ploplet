@@ -13,7 +13,7 @@ import { env, SELF } from "cloudflare:test";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { agent, session, type Plan } from "./account-fake";
 import { migrate } from "./migrate";
-import { root, signedIn } from "./signin";
+import { onward, root, signedIn } from "./signin";
 
 type Answer = Record<string, unknown>;
 type Row = Record<string, unknown>;
@@ -90,8 +90,7 @@ async function held(name: string) {
   const state = await linked();
   const cookie = await signedIn(name);
   const res = await send(name, cookie, state.path, { price: "annual" });
-  expect(res.status).toBe(303);
-  expect(res.headers.get("Location")).toBe(checkout(name));
+  expect(await onward(res)).toBe(checkout(name));
   return { ...state, name, cookie };
 }
 
@@ -182,7 +181,9 @@ test("the page of a claim link asks for a sign-in, then shows the account, the P
   expect(text).not.toContain(made.write_token);
   expect(page.headers.get("Cache-Control")).toBe("no-store");
   expect(page.headers.get("X-Robots-Tag")).toBe("noindex");
-  expect(page.headers.get("Referrer-Policy")).toBe("no-referrer");
+  // Another site gets no address of this page. A browser sends the origin
+  // of a same-site form only when the policy is not `no-referrer`.
+  expect(page.headers.get("Referrer-Policy")).toBe("same-origin");
   // Another site, or a form without its token, gets nothing.
   expect(
     (
@@ -207,7 +208,7 @@ test("an account with Pro keeps the Plop at once, and the command line gets one 
   const cookie = await signedIn("pro-buyer");
   const done = await send("pro-buyer", cookie, path, { price: "annual" });
   expect(done.status).toBe(303);
-  expect(done.headers.get("Location")).toBe(root + "/dashboard?kept=1");
+  expect(done.headers.get("Location")).toBe(root + "/dashboard?note=kept");
   expect(await row(made.id)).toMatchObject({
     owner: "pro-buyer",
     permanent: 1,
@@ -287,14 +288,11 @@ test("an account without Pro goes to the checkout, and its Plop waits for the pa
   const page = await SELF.fetch(root + path, { headers: { Cookie: cookie } });
   expect(await page.text()).toContain("Finish payment");
   const finish = await send(name, cookie, path, { price: "annual" });
-  expect(finish.status).toBe(303);
-  expect(finish.headers.get("Location")).toBe(checkout(name));
+  expect(await onward(finish)).toBe(checkout(name));
   // A newer link lets the same account reach the checkout again.
   const link = await post(auth).then(read);
   expect(
-    (await send(name, cookie, new URL(String(link.url)).pathname)).headers.get(
-      "Location",
-    ),
+    await onward(await send(name, cookie, new URL(String(link.url)).pathname)),
   ).toBe(checkout(name));
   expect((await post({ ticket })).status).toBe(404);
   // A later checkout in the same hold does not let the Plop live longer.
@@ -306,11 +304,11 @@ test("an account without Pro goes to the checkout, and its Plop waits for the pa
     began + holdLife,
   );
   expect(
-    (
+    await onward(
       await send(name, cookie, new URL(String(link.url)).pathname, {
         price: "annual",
-      })
-    ).headers.get("Location"),
+      }),
+    ),
   ).toBe(checkout(name));
   expect(await row(made.id)).toMatchObject({
     hold: began,
@@ -347,8 +345,10 @@ test("a payment that did not come gives the Plops back after the checkout ended"
   );
   const short = await linked();
   expect(
-    (await send("waiter", long.cookie, short.path, { price: "annual" })).status,
-  ).toBe(303);
+    await onward(
+      await send("waiter", long.cookie, short.path, { price: "annual" }),
+    ),
+  ).toBe(checkout("waiter"));
   await over(long.made.id);
   await over(short.made.id);
   await gone(short.made.id);
@@ -495,12 +495,12 @@ test("of two accounts that claim one Plop at once, one pays nothing", async () =
     send("one", one, path, { price: "annual" }),
     send("two", two, path, { price: "annual" }),
   ]);
-  const gone = [first, second].filter((r) => r.status === 303);
+  const gone = [first, second].filter((r) => r.status === 200);
   expect(gone).toHaveLength(1);
-  expect(gone[0].headers.get("Location")).toMatch(
+  expect(await onward(gone[0]!)).toMatch(
     /^https:\/\/polar\.test\/checkout\/(one|two)$/,
   );
-  const other = [first, second].find((r) => r.status !== 303)!;
+  const other = [first, second].find((r) => r.status !== 200)!;
   expect(other.status).toBe(409);
   expect(await other.text()).toContain("This Plop changed.");
 });

@@ -126,7 +126,17 @@ export function baked(
 }
 
 /** A signed-in browser. `chk` is the time of the last answer of the account Worker. */
-export type Session = { sid: string; acct: string; exp: number; chk: number };
+export type Session = {
+  sid: string;
+  acct: string;
+  exp: number;
+  chk: number;
+  /** The mail address of the account, as the account Worker gave it. */
+  mail?: string;
+};
+/** The mail address of an account in an answer of the account Worker. */
+const mailOf = (value: { email?: unknown }) =>
+  typeof value.email === "string" ? { mail: value.email } : {};
 
 /** The session of a request, if its cookie has a signature of this Worker. */
 export async function session(
@@ -190,8 +200,9 @@ export async function checked(
   return res.value.account === current.acct
     ? {
         state: "live",
-        session: { ...current, chk: Date.now() },
-        email: typeof res.value.email === "string" ? res.value.email : undefined,
+        session: { ...current, chk: Date.now(), ...mailOf(res.value) },
+        email:
+          typeof res.value.email === "string" ? res.value.email : undefined,
       }
     : { state: "ended" };
 }
@@ -283,6 +294,7 @@ export async function finish(
       acct: res.value.account,
       exp: now + sessionLife,
       chk: now,
+      ...mailOf(res.value),
     },
     email: res.value.email,
     next: proof.n,
