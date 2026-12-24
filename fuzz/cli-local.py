@@ -6,7 +6,9 @@
 Usage: python3 fuzz/cli-local.py <seed> <argv-runs> [--real]
 
 Each tree runs first as a dry run. With --real, a tree that passes the dry
-run also publishes to the server that PLOPLET_URL names.
+run also publishes to the server that PLOPLET_URL names. A run is a finding
+when its output looks like an uncaught error, when its exit code is not 0 or
+1, or when it does not end in time. The exit code is 1 with a finding.
 """
 import json
 import os
@@ -105,7 +107,7 @@ def run(label, args, env=None, cwd=None, stdin=None):
         problem = f"output looks like an uncaught error: {hit.group(0)!r}"
     if problem:
         findings.append(label)
-        print(f"\n=== {label}: {problem} (code={code}, {took:.1f}s)")
+        print(f"\nFINDING {label}: {problem} (code={code}, {took:.1f}s)")
         print("   args:", " ".join(repr(a)[:90] for a in args)[:400])
         if env:
             print("   env:", {k: v[:80] for k, v in env.items()})
@@ -212,8 +214,9 @@ def trees():
             if label.startswith("sensitive"):
                 yield label + " with flag", tree, ["--include-sensitive"]
         finally:
+            # A folder that nobody can read stops the removal of the tree.
             for name, mode in modes:
-                pass
+                os.chmod(os.path.join(tree, name), 0o700)
             shutil.rmtree(tree, ignore_errors=True)
 
 
@@ -340,6 +343,7 @@ def main():
     for name in findings:
         print("  -", name[:120].replace(base, "$B"))
     shutil.rmtree(base, ignore_errors=True)
+    sys.exit(1 if findings else 0)
 
 
 REAL_TREES = set()

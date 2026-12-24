@@ -568,3 +568,11 @@ fixes and the harness in `fuzz/`.
   parser, of the publish flow or of the CLI. The stateful fuzzer compares
   each answer with `fuzz/model.ts`. Change the model when the publish
   contract changes, or the run reports a false finding.
+- A fuzzer must treat its own errors as findings. The hostile server
+  of the CLI fuzzer failed on its own deep JSON, and the run still
+  reported 0 findings with exit code 0. A passing run prints no
+  traceback.
+- A fuzzer must exit with code 1 on a finding, and it must remove its
+  files from the temporary directory. Both CLI fuzzers failed these
+  rules. `fuzz/test_cli_fuzzers.py` forces the rare paths and checks
+  the rules. Run it after a change of the fuzzers.

@@ -8,7 +8,8 @@ Usage: python3 fuzz/cli-server.py <seed> <runs>
 The server imitates the Ploplet server. With a chance that each run sets,
 one answer in that run changes: another status, another JSON, no JSON, or a
 broken connection. A run is a finding when its output looks like an uncaught
-error, when its exit code is not 0 or 1, or when it does not end in time.
+error, when its exit code is not 0 or 1, when it does not end in time, or
+when the server of the harness fails. The exit code is 1 with a finding.
 """
 import base64
 import hashlib
@@ -44,6 +45,31 @@ FINDING = re.compile(
 world = None
 
 
+class Raw:
+    """A body that is already JSON text."""
+
+    def __init__(self, data):
+        self.data = data
+
+
+def encode(body):
+    return body.data if isinstance(body, Raw) else json.dumps(body).encode()
+
+
+class Server(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        """The CLI can reset or close the connection before the answer is
+        complete. That is a part of a hostile run. Any other exception is a
+        finding: the harness has a defect, or the CLI sent an odd request."""
+        error = sys.exc_info()[1]
+        if not isinstance(error, (BrokenPipeError, ConnectionResetError)):
+            # The thread can end after the run of the CLI, so the error names
+            # its own run.
+            world.errors.append(f"in run {world.run}: {type(error).__name__}: {error}")
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -51,7 +77,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
     def answer(self, status, body, ctype="application/json", extra=None, raw=None):
-        data = raw if raw is not None else json.dumps(body).encode()
+        data = raw if raw is not None else encode(body)
         world.note(f"-> {status} {len(data)}B {data[:90]!r}")
         try:
             self.send_response(status)
@@ -90,6 +116,8 @@ class World:
         self.plops = {}
         self.uploaded = {}
         self.lines = []
+        self.errors = []
+        self.run = 0
         self.bad = 0.0
         self.mode = "random"
 
@@ -370,8 +398,10 @@ class World:
         handler.answer = fake
         try:
             self.respond_straight(handler, body, path)
-        except Exception as error:  # the request was not what the server expects
-            self.note(f"   (server could not read the request: {error!r})")
+        except Exception as error:
+            # The CLI sent a request that this server did not expect, or the
+            # server has a defect. The run goes on with a damaged answer.
+            world.errors.append(f"in run {self.run}: the server could not read the request: {error!r}")
         finally:
             handler.answer = original
         return sent.get("status", 200), sent.get("data", sent.get("raw") or {})
@@ -415,10 +445,9 @@ def new_slug(rng):
 
 
 def nest(depth):
-    value = 1
-    for _ in range(depth):
-        value = [value]
-    return {"x": value}
+    """JSON with `depth` nested arrays, as text. `json.dumps` stops at about
+    1000 levels with `RecursionError`. The text has no such limit."""
+    return Raw(b'{"x":' + b"[" * depth + b"1" + b"]" * depth + b"}")
 
 
 def make_tree():
@@ -452,8 +481,7 @@ def main():
     seed = int(sys.argv[1])
     runs = int(sys.argv[2])
     only = sys.argv[3] if len(sys.argv) > 3 else None
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    server.daemon_threads = True
+    server = Server(("127.0.0.1", 0), Handler)
     server.count = 0
     global world
     world = World(server.server_address[1], seed)
@@ -463,6 +491,7 @@ def main():
     findings = 0
     for run in range(runs):
         rng = random.Random(seed * 100000 + run)
+        world.run = run
         world.bad = rng.choice([0.0, 0.3, 0.6, 0.9])
         world.mode = os.environ.get("FUZZ_MODE", "random")
         home = tempfile.mkdtemp(prefix="cli-fuzz-home-")
@@ -510,10 +539,15 @@ def main():
             err = (error.stderr or b"").decode("replace")
             code, took = "timeout", LIMIT
             finding = f"no end after {LIMIT} s"
+        # An exception in a thread of the harness server is a finding too.
+        errors, world.errors = world.errors, []
+        if errors:
+            finding = f"{finding}; " if finding else ""
+            finding += f"the server of the harness failed {errors[0]}"
         shutil.rmtree(home, ignore_errors=True)
         if finding:
             findings += 1
-            print(f"\n=== run {run} ({kind}) bad={world.bad}: {finding}")
+            print(f"\nFINDING run {run} ({kind}) bad={world.bad}: {finding}")
             print("   args:", " ".join(a.replace(WORK, "$W") for a in args))
             for line in world.take()[:14]:
                 print("   " + line[:200])
@@ -529,8 +563,15 @@ def main():
         if run % 50 == 49:
             print(f"run {run + 1}/{runs}: {findings} findings", flush=True)
     server.shutdown()
+    server.server_close()
+    # A thread of the server can fail after the last process of the CLI ends.
+    time.sleep(0.2)
+    for error in world.errors:
+        findings += 1
+        print(f"\nFINDING the server of the harness failed {error}")
     shutil.rmtree(WORK, ignore_errors=True)
     print(f"done: {runs} runs, {findings} findings")
+    sys.exit(1 if findings else 0)
 
 
 if __name__ == "__main__":
