@@ -867,6 +867,7 @@ test("updates preserve custom title, no-op identical republishes, and guide stal
     ).json();
     expect(same.status).toBe("ready");
     expect(same.version).toBe(2);
+    expect(same.expires_at).toBe(first.expires_at);
   }
 
   // Stale expected_version returns current_version and recovery guidance.

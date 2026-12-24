@@ -27,12 +27,12 @@ import {
 import { exportAll, exportOwned } from "./export";
 import { grant, settle } from "./keep";
 import { clean, endViews, lockOf, unlockLife } from "./lock";
-import { discard, type Version } from "./publish";
+import { discard, persist, type Version } from "./publish";
 
 const id = "([0-9a-f-]{36})";
 const single = new RegExp(`^/dashboard/plops/${id}$`);
 const alter = new RegExp(
-  `^/dashboard/plops/${id}/(delete|keys|revoke|lock|open)$`,
+  `^/dashboard/plops/${id}/(delete|keep|keys|revoke|lock|open)$`,
 );
 const taken = new RegExp(`^/dashboard/plops/${id}/export$`);
 const older = new RegExp(
@@ -45,6 +45,9 @@ const each = 50;
 /** The message of a page after an action, by the word in `?note=`. */
 const notes: Record<string, string> = {
   kept: "Your payment is confirmed. Your Plop is kept and stays at its link.",
+  permanent: "The Plop is permanent. It stays at its link.",
+  upgrade:
+    "A permanent Plop needs a Pro plan. Nothing changed. Your plan is at the top of the list of your Plops.",
   deleted: "The Plop is deleted.",
   waiting:
     "The Plop waits for its payment. It can be deleted when the payment ends.",
@@ -152,9 +155,9 @@ const ask = (
 /**
  * The actions on one Plop. `at` is the address of its page. A row of the
  * list links to that page with **Manage** and shows the actions in a line.
- * The page of one Plop shows them in a column. A password belongs to a
- * Plop that does not expire. A Plop that waits for its payment cannot be
- * deleted.
+ * The page of one Plop shows them in a column. **Keep** makes a temporary
+ * Plop permanent. A password belongs to a Plop that does not expire. A Plop
+ * that waits for its payment cannot be kept or deleted.
  */
 function actions(
   env: Env,
@@ -176,7 +179,9 @@ function actions(
         );
   const word = row.permanent
     ? `<a class="act" href="${at}#password">${row.lock ? "Change password" : "Set password"}</a>`
-    : "";
+    : row.hold === null
+      ? `<form method="post" action="${at}/keep"><input type="hidden" name="csrf" value="${token}"><button class="act">Keep</button></form>`
+      : "";
   return `<div class="acts${list ? "" : " stack"}"><a class="act" href="/${escape(row.slug)}">Open</a><button type="button" class="act" data-copy="${escape(link)}">Copy link</button><a class="act" href="${at}/export">Download</a>${word}${list ? `<a class="act" href="${at}">Manage</a>` : ""}${end}</div>`;
 }
 
@@ -520,7 +525,8 @@ async function locking(
  * The page after an action on a Plop of the account. `delete` needs a
  * confirmation, which the form of the dashboard gave. `keys` makes an
  * update key, and shows it one time. `revoke` ends the key that `key` names.
- * `lock` and `open` are the password, which `locking` handles.
+ * `lock` and `open` are the password, which `locking` handles. `keep` makes
+ * a temporary Plop permanent for an account with Pro.
  */
 async function change(
   env: Env,
@@ -528,7 +534,7 @@ async function change(
   session: Session,
   email: string | undefined,
   id: string,
-  act: "delete" | "keys" | "revoke" | "lock" | "open",
+  act: "delete" | "keep" | "keys" | "revoke" | "lock" | "open",
   data: Record<string, string>,
 ) {
   const account = session.acct;
@@ -537,6 +543,26 @@ async function change(
   const at = env.APP_ORIGIN + "/dashboard/plops/" + id;
   if (act === "lock" || act === "open")
     return locking(env, req, session, row, act, data);
+  if (act === "keep") {
+    const { state } = (await coverage(env, account)).plan;
+    const ok = state === "active" && (await persist(env, row));
+    await fromBrowser(env, req, {
+      event: "keep",
+      ok,
+      code: ok ? "pro" : state === "active" ? "failed" : "no_plan",
+      account,
+      plop: id,
+      plan: state,
+    });
+    const word = ok
+      ? "permanent"
+      : state === "free" || state === "pending"
+        ? "upgrade"
+        : state === "active"
+          ? "unchanged"
+          : "down";
+    return go(env, `${at}?note=${word}`, [await fresh(env, session)]);
+  }
   if (act === "keys") {
     const key = await grant(env, id);
     await fromBrowser(env, req, {
@@ -788,7 +814,7 @@ export async function handle(
       session,
       email,
       part[1],
-      part[2] as "delete" | "keys" | "revoke" | "lock" | "open",
+      part[2] as "delete" | "keep" | "keys" | "revoke" | "lock" | "open",
       data,
     );
   if (old) return cut(env, req, session, old[1], Number(old[2]));

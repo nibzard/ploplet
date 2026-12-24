@@ -739,6 +739,26 @@ test("an agent reads a Plop with a password through the pass of its address", as
   expect(await page.text()).not.toContain(key);
 });
 
+test("a client that may change a Plop reads it without the password", async () => {
+  const made = await kept("reader", "Private notes");
+  const slug = slugOf(made);
+  await seal("reader", made);
+  const as = (credential: string, suffix = ".json") =>
+    get(`/${slug}${suffix}`, { Authorization: "Bearer " + credential });
+  const listed = await as(agent("reader"));
+  expect(listed.status).toBe(200);
+  const list = (await listed.json()) as { files: { url: string }[] };
+  // The address of each file holds a pass, and never the credential.
+  expect(JSON.stringify(list)).not.toContain("lwa_");
+  expect((await SELF.fetch(list.files[0].url)).status).toBe(200);
+  expect((await as(agent("reader"), ".md")).status).toBe(200);
+  // Another account, a wrong key and a broken header get the usual answer.
+  for (const wrong of [agent("stranger"), "plp_w_" + "0".repeat(64), "a b"])
+    expect((await as(wrong)).status).toBe(401);
+  // The page of the Plop takes no credential.
+  expect((await as(agent("reader"), "")).status).toBe(401);
+});
+
 test("a pass stays through a new version, and the answer of a publish carries one", async () => {
   const made = await kept("guard", "The secret plan");
   const slug = slugOf(made);

@@ -181,8 +181,10 @@ type Scope = { owner: string | null; permanent: boolean; limits: Limits };
 /**
  * Names the owner of a new version and its limits. A publish with an agent
  * credential makes a Plop of that account. The Plop is permanent when the
- * account has Pro. An update of a permanent Plop needs Pro. Null when the
- * actor may not publish on this Plop.
+ * account has Pro. An update of a permanent Plop needs Pro, and an update
+ * of a temporary one makes it permanent with Pro. An update key follows the
+ * plan of the account that made it. Null when the actor may not publish on
+ * this Plop.
  */
 async function scopeOf(
   env: Env,
@@ -194,24 +196,47 @@ async function scopeOf(
     permanent: !!current?.permanent,
     limits,
   };
-  if (actor.kind !== "agent")
-    return actor.kind === "key" && !current ? null : free;
+  if (actor.kind === "write") return free;
   if (current) {
-    if (current.owner !== actor.account || !actor.ops.includes("update"))
+    const { owner } = current;
+    if (!owner) return null;
+    if (
+      actor.kind === "agent" &&
+      (owner !== actor.account || !actor.ops.includes("update"))
+    )
       return null;
-    if (!current.permanent) return free;
-    const denied = await paid(env, actor.account);
-    return (
-      denied ?? { owner: current.owner, permanent: true, limits: proLimits }
-    );
+    const pro: Scope = { owner, permanent: true, limits: proLimits };
+    if (current.permanent) return (await paid(env, owner)) ?? pro;
+    // A Plop that waits for its payment changes when the payment ends.
+    return current.hold === null &&
+      (await coverage(env, owner)).plan.state === "active"
+      ? pro
+      : free;
   }
-  if (!actor.ops.includes("publish")) return null;
+  if (actor.kind === "key" || !actor.ops.includes("publish")) return null;
   const pro = (await coverage(env, actor.account)).plan.state === "active";
   return {
     owner: actor.account,
     permanent: pro,
     limits: pro ? proLimits : limits,
   };
+}
+
+/**
+ * Makes a temporary Plop of an account permanent. The caller made sure that
+ * the account has Pro. A Plop that expired, that a takedown hid, or that
+ * waits for its payment stays as it is. True when the Plop is permanent.
+ */
+export async function persist(env: Env, row: Version) {
+  if (row.permanent) return true;
+  const { meta } = await env.DB.prepare(
+    "UPDATE plops SET permanent=1 WHERE id=? AND owner=? AND hold IS NULL AND expires>?",
+  )
+    .bind(row.id, row.owner, Date.now())
+    .run();
+  // An open viewer reads that the Plop does not expire.
+  if (meta.changes) await env.ROOM.getByName(row.id).notify(row.version);
+  return meta.changes === 1;
 }
 
 export async function publish(
@@ -368,6 +393,7 @@ export async function publish(
     entry === current.entry &&
     name === current.title
   ) {
+    if (scope.permanent && !(await persist(env, current))) return missing();
     const url = env.APP_ORIGIN + "/" + current.slug;
     return noStoreJson({
       status: "ready",
@@ -377,6 +403,7 @@ export async function publish(
       verify_url: await listing(env, url, current),
       version: current.version,
       ...state,
+      expires_at: scope.permanent ? null : expiresAt(current),
       write_token: undefined,
       write_token_note: current?.owner
         ? "Not sent. A Plop of an account has no write token. Use the credential of the account or an update key."
@@ -572,7 +599,10 @@ export async function publish(
       );
     if (current)
       statements.push(
-        env.DB.prepare("UPDATE plops SET updated=? WHERE id=?").bind(now, resource),
+        // A takedown sets `expires` to 0. A version does not bring it back.
+        env.DB.prepare(
+          "UPDATE plops SET updated=?, permanent=CASE WHEN expires>0 THEN ? ELSE permanent END WHERE id=?",
+        ).bind(now, Number(scope.permanent), resource),
       );
     statements.push(
       env.DB.prepare(

@@ -234,7 +234,7 @@ test("the list shows each Plop of the account, the latest change first, with its
   );
   // Each action is there. Delete asks first.
   expect(fresh).toContain(
-    `<div class="acts"><a class="act" href="/${slugOf(brief)}">Open</a><button type="button" class="act" data-copy="${root}/${slugOf(brief)}">Copy link</button><a class="act" href="${at}/export">Download</a><a class="act" href="${at}">Manage</a>`,
+    `<div class="acts"><a class="act" href="/${slugOf(brief)}">Open</a><button type="button" class="act" data-copy="${root}/${slugOf(brief)}">Copy link</button><a class="act" href="${at}/export">Download</a><form method="post" action="${at}/keep"><input type="hidden" name="csrf" value="${token_}"><button class="act">Keep</button></form><a class="act" href="${at}">Manage</a>`,
   );
   expect(fresh).toContain(
     `<details><summary class="danger act">Delete</summary><div class="ask"><p>This removes every version and every file of the Plop for good. Download it first if you want a copy.</p><form method="post" action="${at}/delete"><input type="hidden" name="csrf" value="${token_}"><button class="danger">Delete this Plop</button></form></div></details>`,
@@ -534,6 +534,30 @@ test("Delete removes a Plop after its confirmation. A Plop that waits for its pa
   const zip = await get(`${waits}/export`, cookie);
   expect(zip.status).toBe(200);
   await zip.arrayBuffer();
+});
+
+test("Keep makes a temporary Plop permanent when the account has Pro", async () => {
+  const made = await make("Dunes", files, "dash-keeper");
+  const at = `/dashboard/plops/${made.id}`;
+  const cookie = await browser("dash-keeper");
+  const keep = async () => where(await send("dash-keeper", at + "/keep"));
+  const button = `action="${at}/keep"`;
+  expect(await page("/dashboard", cookie)).toContain(button);
+  expect(await keep()).toBe(`${at}?note=upgrade`);
+  await plan("dash-keeper", "unknown");
+  expect(await keep()).toBe(`${at}?note=down`);
+  expect(await row(made.id)).toMatchObject({ permanent: 0 });
+  await plan("dash-keeper", "active");
+  expect(await keep()).toBe(`${at}?note=permanent`);
+  expect(await row(made.id)).toMatchObject({ permanent: 1 });
+  const after = await page(at + "?note=permanent", cookie);
+  expect(after).toContain("The Plop is permanent. It stays at its link.");
+  expect(after).not.toContain(button);
+  // A Plop that waits for its payment has no such button.
+  await env.DB.prepare("UPDATE plops SET permanent=0, hold=? WHERE id=?")
+    .bind(Date.now(), made.id)
+    .run();
+  expect(await page(at, cookie)).not.toContain(button);
 });
 
 test("an update key is shown one time, lets an agent update and export, and stops when it is revoked", async () => {

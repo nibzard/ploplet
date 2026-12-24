@@ -53,6 +53,7 @@ const version = (id: unknown) =>
 
 beforeAll(migrate);
 beforeEach(async () => {
+  await env.DB.prepare("DELETE FROM rate_buckets").run();
   await hang("");
   await plan("pro", "active");
   await plan("gate", "active");
@@ -238,6 +239,101 @@ test("an update key changes a Plop of an account, but cannot delete it", async (
   expect(
     (await post({ ...update, id: anon.id, write_token: key })).status,
   ).toBe(404);
+});
+
+/** Adds an update key to a Plop of an account and returns its text. */
+async function keyOf(plop: unknown) {
+  const id = hex(8);
+  await env.DB.prepare("UPDATE plops SET grants=? WHERE id=?")
+    .bind(JSON.stringify([{ id, at: Date.now() }]), plop)
+    .run();
+  return `plp_k_${id}_${await hmac(env.PLOPLET_SECRET, "key:" + plop + ":" + id)}`;
+}
+
+test("an update key follows the plan of the account that made it", async () => {
+  await plan("keyed", "active");
+  const made = await create("keyed");
+  const update = {
+    id: made.id,
+    write_token: await keyOf(made.id),
+    expected_version: 1,
+    files: { "index.html": "By key" },
+  };
+  expect(await post(update).then(read)).toMatchObject({
+    status: "ready",
+    version: 2,
+    retention: "permanent",
+    limits: proLimits,
+  });
+  await plan("keyed", "free");
+  const late = await post({ ...update, expected_version: 2, files });
+  expect(late.status).toBe(402);
+  expect(await read(late)).toMatchObject({ code: "pro_required" });
+  expect(await version(made.id)).toBe(2);
+});
+
+test("an update of a temporary Plop makes it permanent when its account has Pro", async () => {
+  for (const by of ["account", "key"]) {
+    const name = "upgraded-" + by;
+    const made = await create(name);
+    expect(made.retention).toBe("temporary");
+    await plan(name, "active");
+    const update = {
+      id: made.id,
+      write_token: by === "key" ? await keyOf(made.id) : agent(name),
+      expected_version: 1,
+      files,
+    };
+    // The same files make no version, and the Plop is permanent after it.
+    expect(await post(update).then(read)).toMatchObject({
+      version: 1,
+      retention: "permanent",
+      expires_at: null,
+      limits: proLimits,
+    });
+    expect(
+      await row("SELECT permanent FROM plops WHERE id=?", made.id),
+    ).toEqual({ permanent: 1 });
+  }
+  // A version with other files does the same.
+  const made = await create("upgraded-later");
+  await plan("upgraded-later", "active");
+  expect(
+    await post({
+      id: made.id,
+      write_token: agent("upgraded-later"),
+      expected_version: 1,
+      files: { "index.html": "Two" },
+    }).then(read),
+  ).toMatchObject({ version: 2, retention: "permanent", expires_at: null });
+  expect(await row("SELECT permanent FROM plops WHERE id=?", made.id)).toEqual({
+    permanent: 1,
+  });
+});
+
+test("an account with Pro keeps its temporary Plop on request", async () => {
+  const made = await create("asker");
+  const ask = (write_token: string) =>
+    post({ id: made.id, write_token }, "/v1/claim");
+  const early = await ask(agent("asker"));
+  expect(early.status).toBe(402);
+  expect(await read(early)).toMatchObject({ code: "pro_required" });
+  await plan("asker", "active");
+  // Only the account itself decides that. It needs the right to update.
+  expect((await ask(agent("asker", ["status"]))).status).toBe(404);
+  expect((await ask(agent("other"))).status).toBe(404);
+  expect((await ask(await keyOf(made.id))).status).toBe(404);
+  // A repeat gives the same answer.
+  for (let i = 0; i < 2; i++) {
+    const kept = await ask(agent("asker")).then(read);
+    expect(kept).toEqual({
+      status: "kept",
+      id: made.id,
+      url: made.url,
+      version: 1,
+      expires_at: null,
+    });
+  }
 });
 
 test("the version limit counts the versions that a Plop keeps", async () => {

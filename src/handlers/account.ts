@@ -113,18 +113,22 @@ export async function coverage(
 }
 
 /**
- * The answer to an update of a permanent Plop. Null when the account has
- * Pro. Without a confirmed plan, no new version of a permanent Plop is
+ * The answer to an update of a permanent Plop. `why` replaces its message
+ * for another action that needs Pro. Null when the account has Pro. Without a confirmed plan, no new version of a permanent Plop is
  * stored, and the Plop stays as it is.
  */
-export async function paid(env: Env, account: string) {
+export async function paid(
+  env: Env,
+  account: string,
+  why = "This Plop is permanent. An update needs a Pro plan.",
+) {
   const { state } = (await coverage(env, account)).plan;
   if (state === "active") return null;
   if (state === "free")
     return error(
       402,
       "pro_required",
-      "This Plop is permanent. An update needs a Pro plan.",
+      why,
       "Renew Pro on the dashboard, or publish the files as a new temporary Plop.",
     );
   if (state === "pending")

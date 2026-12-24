@@ -17,6 +17,7 @@ import {
   message,
   offline,
   onward,
+  paid,
   price,
   show,
   viewer,
@@ -28,6 +29,7 @@ import {
   owned,
   rateLimited,
   read,
+  persist,
   type Version,
 } from "./publish";
 
@@ -59,7 +61,7 @@ const byClaim = (env: Env, code: string) =>
 /**
  * Starts the claim of an anonymous Plop, or asks about a claim that
  * started. `id` and `write_token` give a claim link, which one account can
- * use once. `ticket` gives `waiting` until the account has Pro. Then it
+ * use once. The credential of an account keeps a Plop that it owns at once. `ticket` gives `waiting` until the account has Pro. Then it
  * gives the update key of the Plop one time.
  */
 export async function claim(
@@ -75,6 +77,9 @@ export async function claim(
       return rateLimited("Too many requests.");
     return poll(env, ticket, note);
   }
+  // An account that is signed in at a command line owns its Plops already.
+  if (String(input.write_token).startsWith("lwa_"))
+    return own(env, input, note);
   const current = await owned(env, input);
   if (!current || current instanceof Response) return current ?? missing();
   if (current.permanent) return missing();
@@ -98,6 +103,39 @@ export async function claim(
     url: env.APP_ORIGIN + "/claim/" + code,
     expires_at: new Date(until).toISOString(),
     plop_expires_at: expiresAt(current),
+  });
+}
+
+/** Keeps a temporary Plop of the account that asks. It needs Pro. A repeat gives the same answer. */
+async function own(
+  env: Env,
+  input: Record<string, unknown>,
+  note: (m: Mark) => Promise<void>,
+) {
+  const row = await owned(env, input, "update");
+  if (!row || row instanceof Response) return row ?? missing();
+  if (!row.permanent) {
+    const denied = await paid(
+      env,
+      row.owner!,
+      "This Plop is temporary. A permanent Plop needs a Pro plan.",
+    );
+    if (denied) return denied;
+    if (!(await persist(env, row))) return missing();
+    await note({
+      event: "keep",
+      code: "pro",
+      account: row.owner!,
+      plop: row.id,
+      plan: "pro",
+    });
+  }
+  return noStoreJson({
+    status: "kept",
+    id: row.id,
+    url: env.APP_ORIGIN + "/" + row.slug,
+    version: row.version,
+    expires_at: null,
   });
 }
 

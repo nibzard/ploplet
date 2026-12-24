@@ -14,7 +14,7 @@ import {
 } from "./handlers/publish";
 import cli from "../cli/package.json";
 import { asset, view } from "./handlers/view";
-import { handle as account } from "./handlers/account";
+import { accounts, handle as account } from "./handlers/account";
 import { claim, claimPage } from "./handlers/keep";
 import { exportPlop } from "./handlers/export";
 import {
@@ -23,6 +23,7 @@ import {
   lockPage,
   locked,
   opened,
+  pass as newPass,
   unlock,
 } from "./handlers/lock";
 import { proLimits } from "./core/ax";
@@ -491,12 +492,16 @@ export async function route(req: Request, env: Env): Promise<Response> {
       publish: "/v1/publish",
       extend: "/v1/extend",
       delete: "/v1/delete",
+      claim: "/v1/claim",
+      export: "/v1/export",
+      // The command line signs in there. Null when accounts are off.
+      account: accounts(env)?.origin ?? null,
       skill: "/SKILL.md",
       mcp: "/mcp",
       api_catalog: "/.well-known/api-catalog",
       mcp_server_card: "/.well-known/mcp/server-card.json",
       search: "/.well-known/search?q={query}",
-      limits,
+      limits: offers,
     });
   if (path === "/.well-known/search") {
     const query = url.searchParams.get("q")?.trim();
@@ -741,6 +746,13 @@ export async function route(req: Request, env: Env): Promise<Response> {
   let pass: string | null = null;
   if (row.lock) {
     pass = await opened(env, req, row, !!format);
+    // A client that may change the Plop reads it without the password.
+    const bearer = req.headers.get("Authorization")?.match(/^Bearer (\S+)$/);
+    if (!pass && format && bearer) {
+      const own = await owned(env, { id: row.id, write_token: bearer[1] });
+      if (own instanceof Response) return own;
+      if (own) pass = await newPass(env, own);
+    }
     if (!pass)
       return match[3]
         ? missing()
