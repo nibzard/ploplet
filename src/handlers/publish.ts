@@ -1,9 +1,21 @@
+// ABOUTME: Publishes, extends and deletes a Plop, stores its files, and
+// ABOUTME: decides which credential may change it and which limits apply.
+import { call } from "../core/account";
 import { newSlug } from "../core/links";
 import type { Env } from "../index";
 import type { Event } from "../metrics";
-import { error, missing, noStoreJson, title, limits } from "../core/ax";
+import {
+  error,
+  missing,
+  noStoreJson,
+  title,
+  limits,
+  proLimits,
+  type Limits,
+} from "../core/ax";
 import { hash, hmac, matches, network } from "../core/auth";
 import { program, snapshot } from "../core/r2";
+import { accounts, coverage, paid } from "./account";
 
 /** Called once for each change that a request made. */
 type Done = (event: Event, id: string) => Promise<void>;
@@ -67,15 +79,136 @@ export function readLink(env: Env, slug: string, version?: number) {
     .first<Version>();
 }
 
-/** Reads the newest version of a Plop if `write_token` belongs to it. */
-export async function owned(env: Env, input: Record<string, unknown>) {
-  const { id, write_token } = input;
-  const current = typeof id === "string" ? await read(env, id) : null;
-  return current &&
-    typeof write_token === "string" &&
-    matches(await hash(write_token), current.write_hash)
-    ? current
+/** An operation that a credential gives on a Plop. */
+export type Op =
+  "publish" | "update" | "status" | "extend" | "delete" | "export";
+export type Actor =
+  /** The token of the first publish of a Plop that nobody kept. */
+  | { kind: "write" }
+  /** An update key that the owner of a Plop made. */
+  | { kind: "key" }
+  /** A credential of an account, which the account Worker confirms. */
+  | { kind: "agent"; account: string; ops: Op[] };
+const keyOps: Op[] = ["update", "status", "extend", "export"];
+const allOps: Op[] = ["publish", ...keyOps, "delete"];
+
+/** The update keys of a Plop. Each has an identifier and the time of its making. */
+const keys = (row: Version) =>
+  JSON.parse(row.grants || "[]") as { id: string }[];
+
+/**
+ * Reads the credential of a request. The write token (`plp_w_`) and an
+ * update key (`plp_k_`) belong to one Plop. An agent credential (`lwa_`)
+ * belongs to an account. Null when the credential gives nothing. `"down"`
+ * when the account Worker did not answer.
+ */
+export async function access(
+  env: Env,
+  input: Record<string, unknown>,
+  row: Version | null,
+): Promise<Actor | null | "down"> {
+  const token = input.write_token;
+  if (typeof token !== "string" || token.length > 256) return null;
+  if (token.startsWith("lwa_")) {
+    const a = accounts(env);
+    if (!a) return null;
+    const res = await call<{ account: unknown; ops: unknown }>(a, "agent", {
+      token,
+    });
+    if (!res.ok) return res.status >= 500 ? "down" : null;
+    return typeof res.value.account === "string" && Array.isArray(res.value.ops)
+      ? {
+          kind: "agent",
+          account: res.value.account,
+          ops: res.value.ops.filter((op): op is Op => allOps.includes(op)),
+        }
+      : null;
+  }
+  const key = token.match(/^plp_k_([a-f0-9]{16})_([a-f0-9]{64})$/);
+  if (key) {
+    if (!row || !keys(row).some((k) => k.id === key[1])) return null;
+    return matches(
+      key[2],
+      await hmac(env.PLOPLET_SECRET, "key:" + row.id + ":" + key[1]),
+    )
+      ? { kind: "key" }
+      : null;
+  }
+  return row && matches(await hash(token), row.write_hash)
+    ? { kind: "write" }
     : null;
+}
+
+/** The answer when the account Worker did not confirm a credential. */
+export const away = () =>
+  error(
+    503,
+    "account_unavailable",
+    "The account service does not answer now.",
+    "Try again later.",
+  );
+
+/** Tells whether an actor may do one operation on a Plop. */
+const may = (actor: Actor, row: Version | null, op: Op) =>
+  actor.kind === "write"
+    ? row !== null
+    : actor.kind === "key"
+      ? !!row?.owner && keyOps.includes(op)
+      : !!row?.owner && row.owner === actor.account && actor.ops.includes(op);
+
+/**
+ * Reads the newest version of a Plop when `write_token` may do `op` on it.
+ * A 503 answer stands in place of the row when the account Worker did not
+ * confirm the credential.
+ */
+export async function owned(
+  env: Env,
+  input: Record<string, unknown>,
+  op: Op = "status",
+): Promise<Version | Response | null> {
+  const { id } = input;
+  const current = typeof id === "string" ? await read(env, id) : null;
+  const actor = current && (await access(env, input, current));
+  if (actor === "down") return away();
+  return current && actor && may(actor, current, op) ? current : null;
+}
+
+type Scope = { owner: string | null; permanent: boolean; limits: Limits };
+
+/**
+ * Names the owner of a new version and its limits. A publish with an agent
+ * credential makes a Plop of that account. The Plop is permanent when the
+ * account has Pro. An update of a permanent Plop needs Pro. Null when the
+ * actor may not publish on this Plop.
+ */
+async function scopeOf(
+  env: Env,
+  actor: Actor,
+  current: Version | null,
+): Promise<Scope | Response | null> {
+  const free: Scope = {
+    owner: current?.owner ?? null,
+    permanent: !!current?.permanent,
+    limits,
+  };
+  if (actor.kind !== "agent")
+    return actor.kind === "key" && !current ? null : free;
+  if (current) {
+    if (current.owner !== actor.account || !actor.ops.includes("update"))
+      return null;
+    if (!current.permanent) return free;
+    const denied = await paid(env, actor.account);
+    return (
+      denied ?? { owner: current.owner, permanent: true, limits: proLimits }
+    );
+  }
+  if (!actor.ops.includes("publish")) return null;
+  const pro = (await coverage(env, actor.account)).plan.state === "active";
+  return {
+    owner: actor.account,
+    permanent: pro,
+    limits: pro ? proLimits : limits,
+  };
 }
 
 export async function publish(
@@ -100,13 +233,23 @@ export async function publish(
     .first<Version>();
   const updating = id !== undefined;
   const current = typeof id === "string" ? await read(env, id) : null;
-  if (
-    updating &&
-    (!current ||
-      typeof write_token !== "string" ||
-      !matches(await hash(write_token), current.write_hash))
-  )
-    return missing();
+  // A create without a credential is anonymous. Each other request proves
+  // its credential before it gets any information about the Plop.
+  const actor =
+    updating || write_token !== undefined
+      ? await access(env, input, current)
+      : ({ kind: "write" } as Actor);
+  if (actor === "down") return away();
+  if (!actor || (updating && !current)) return missing();
+  const scope = await scopeOf(env, actor, current);
+  if (!scope) return missing();
+  if (scope instanceof Response) return scope;
+  const state = {
+    retention: scope.permanent
+      ? ("permanent" as const)
+      : ("temporary" as const),
+    limits: scope.limits,
+  };
   const version = current ? Number(expected_version) + 1 : 1;
   if (!old && current && current.version !== expected_version)
     return noStoreJson(
@@ -161,11 +304,11 @@ export async function publish(
       "Inline content is limited to 30,720 bytes.",
       "Send larger files as { sha256, size }, upload them, then repeat the request.",
     );
-  if (data.total > limits.version_bytes)
+  if (data.total > scope.limits.version_bytes)
     return error(
       413,
       "too_large",
-      "A version is limited to 20 MiB.",
+      `A version is limited to ${scope.limits.version_bytes / 1048576} MiB.`,
       "Reduce the bundle.",
     );
   const paths = data.assets.map((a) => a.path);
@@ -202,24 +345,44 @@ export async function publish(
       url,
       verify_url: url + ".json",
       version: current.version,
-      expires_at: expiresAt(current),
+      ...state,
       write_token: undefined,
-      write_token_note:
-        "Not sent again. Keep using the write_token from the first publish. It stays valid for every later version.",
+      write_token_note: current?.owner
+        ? "Not sent. A Plop of an account has no write token. Use the credential of the account or an update key."
+        : "Not sent again. Keep using the write_token from the first publish. It stays valid for every later version.",
       files: data.assets,
     });
   }
-  if (version > limits.versions)
-    return error(409, "full", "Version limit reached.", "Create another item.");
+  // The version number grows with each publish. The limit applies to the
+  // versions that the Plop keeps, so a removed version makes room for one.
+  // Up to the limit, the number of a version is its count.
+  if (version > scope.limits.versions) {
+    const kept = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM plop_versions WHERE id=?",
+    )
+      .bind(current!.id)
+      .first<number>("n");
+    if ((kept ?? 0) >= scope.limits.versions)
+      return error(
+        409,
+        "full",
+        "Version limit reached.",
+        scope.owner
+          ? "Export the Plop, or remove an old version on the dashboard, then publish again."
+          : "Create another item.",
+      );
+  }
   const secret = env.PLOPLET_SECRET;
   // A new Plop takes its id from the retry key, so the pending call and
   // the commit after the uploads refer to the same storage prefix. The
   // secret keeps a client from computing the id or the token offline.
   const resource = current?.id ?? old?.id ?? (await derivedId(secret, key));
   const slug = current ? current.slug : old ? old.slug : newSlug();
-  let token = current
-    ? undefined
-    : "plp_w_" + (await hmac(secret, "write:" + key));
+  // A Plop of an account has no write token. Its hash then matches no token.
+  let token =
+    current || scope.owner
+      ? undefined
+      : "plp_w_" + (await hmac(secret, "write:" + key));
   const expires =
     current?.expires ?? old?.expires ?? Date.now() + limits.hours * 3600000;
   if (old) {
@@ -292,8 +455,8 @@ export async function publish(
         .first<{ files: number; bytes: number }>();
       if (
         !pending ||
-        pending.files > limits.staged_files ||
-        pending.bytes > limits.staged_bytes
+        pending.files > scope.limits.staged_files ||
+        pending.bytes > scope.limits.staged_bytes
       )
         return error(
           413,
@@ -358,11 +521,21 @@ export async function publish(
       if (staleRetry) await purge(env, staleRetry.id, now);
     }
     const statements = [];
-    if (token)
+    // A Plop of an account gets no write token. Its hash then matches none.
+    if (!current)
       statements.push(
         env.DB.prepare(
-          "INSERT INTO plops(id,write_hash,expires,slug,created,updated) VALUES(?,?,?,?,?,?)",
-        ).bind(resource, await hash(token), expires, slug, now, now),
+          "INSERT INTO plops(id,write_hash,expires,slug,created,updated,owner,permanent) VALUES(?,?,?,?,?,?,?,?)",
+        ).bind(
+          resource,
+          await hash(token ?? crypto.randomUUID()),
+          expires,
+          slug,
+          now,
+          now,
+          scope.owner,
+          Number(scope.permanent),
+        ),
       );
     if (current)
       statements.push(
@@ -409,6 +582,8 @@ export async function publish(
     : current
       ? "Not sent again. Keep using the write_token from the first publish. It stays valid for every later version."
       : "Not sent again, because the first publish was more than 15 minutes ago. Keep using the write_token from the first answer.";
+  const ownedNote =
+    "Not sent. A Plop of an account has no write token. Update it with the credential of the account, or with an update key from the dashboard.";
   return noStoreJson({
     status: "ready",
     id: resource,
@@ -418,25 +593,26 @@ export async function publish(
     // its upload without a browser.
     verify_url: url + ".json",
     version,
-    expires_at: current?.permanent ? null : new Date(expires).toISOString(),
+    ...state,
+    expires_at: scope.permanent ? null : new Date(expires).toISOString(),
     write_token: token,
-    write_token_note: note,
+    write_token_note: token ? note : scope.owner ? ownedNote : note,
     files: data.assets,
   });
 }
 
 /**
- * Moves the expiry of a Plop to now plus the usual lifetime. The write
- * token is the only key. No Plop lives longer than `max_days` after its
- * first publish.
+ * Moves the expiry of a Plop to now plus the usual lifetime. A permanent
+ * Plop stays as it is. No other Plop lives longer than `max_days` after
+ * its first publish.
  */
 export async function extend(
   env: Env,
   input: Record<string, unknown>,
   done: Done,
 ) {
-  const current = await owned(env, input);
-  if (!current) return missing();
+  const current = await owned(env, input, "extend");
+  if (!current || current instanceof Response) return current ?? missing();
   const url = env.APP_ORIGIN + "/" + current.slug;
   if (current.permanent)
     return noStoreJson({
@@ -488,15 +664,15 @@ export async function extend(
 
 /**
  * Deletes a Plop now: every version, every stored file and every pending
- * upload. The write token is the only key.
+ * upload. The write token or the account of the Plop is the key.
  */
 export async function remove(
   env: Env,
   input: Record<string, unknown>,
   done: Done,
 ) {
-  const current = await owned(env, input);
-  if (!current) return missing();
+  const current = await owned(env, input, "delete");
+  if (!current || current instanceof Response) return current ?? missing();
   // Hide first. If a later step fails, the Plop stays hidden and the
   // cleanup job finishes the work.
   const hidden = await env.DB.prepare(
@@ -519,9 +695,10 @@ export async function remove(
 export async function purge(env: Env, id: string, now: number) {
   const expired = () =>
     env.DB.prepare(
-      "SELECT 1 FROM plops WHERE id=? AND permanent=0 AND expires<=?",
+      // A claim that waits for its payment holds the Plop until `claim_until`.
+      "SELECT 1 FROM plops WHERE id=? AND permanent=0 AND expires<=? AND (claim_until IS NULL OR claim_until<=?)",
     )
-      .bind(id, now)
+      .bind(id, now, now)
       .first();
   if (!(await expired())) return;
   // The upload rows go before the files. An upload that ends after this

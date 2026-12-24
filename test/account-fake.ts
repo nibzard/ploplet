@@ -1,0 +1,136 @@
+// ABOUTME: A stand-in for the account Worker in the Worker tests. A test sets
+// ABOUTME: the plan of an account through the same binding that the Worker uses.
+
+/** A plan of the stand-in: a contract state, or a condition of a test. */
+export type Plan =
+  "free" | "pending" | "active" | "unknown" | "down" | "revoked" | "nobilling";
+
+/** The product token that the tests put in the binding `ACCOUNT_TOKEN`. */
+export const token = "test-product-token";
+
+const all = ["publish", "update", "status", "extend", "delete", "export"];
+const prices = [
+  {
+    price: "pro-year",
+    product: "pro",
+    amount: 36,
+    currency: "usd",
+    interval: "year",
+  },
+];
+const plans = new Map<string, Plan>();
+const hangs = new Set<string>();
+const used = new Set<string>();
+
+const pack = (value: object) =>
+  btoa(JSON.stringify(value))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replaceAll("=", "");
+const unpack = (value: string) =>
+  JSON.parse(
+    atob(value.slice(4).replaceAll("-", "+").replaceAll("_", "/")),
+  ) as { a: string; o?: string[] };
+const json = (value: unknown, status = 200) =>
+  new Response(JSON.stringify(value), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+
+/** An agent credential of an account. `ops` limits its operations. */
+export const agent = (a: string, ops?: string[]) =>
+  "lwa_" + pack({ a, ...(ops && { o: ops }) });
+/** The sign-in code that the account Worker gives to a browser. */
+export const code = (a: string) => "lwc_" + pack({ a });
+/** The session token that the stand-in gives to that browser. */
+export const session = (a: string) => "lws_" + pack({ a });
+
+/** Answers like the account Worker does. */
+export async function fake(request: Request): Promise<Response> {
+  const call = new URL(request.url).pathname.slice(4);
+  const body = (await request.json().catch(() => ({}))) as Record<
+    string,
+    string
+  >;
+  if (call === "__plan") {
+    plans.set(body.account, body.plan as Plan);
+    return json({});
+  }
+  if (call === "__hang") {
+    // An empty name lets every call answer again.
+    if (body.call) hangs.add(body.call);
+    else hangs.clear();
+    return json({});
+  }
+  if (request.headers.get("Authorization") !== "Bearer " + token)
+    return json({ code: "unknown_product" }, 401);
+  if (hangs.has(call))
+    return new Promise(() => {
+      /* The call never answers. */
+    });
+  let who: { a: string; o?: string[] };
+  try {
+    who =
+      (body.token ?? body.code ?? body.session)
+        ? unpack(body.token ?? body.code ?? (body.session as string))
+        : { a: body.account };
+  } catch {
+    return json({ code: "invalid_credential" }, 401);
+  }
+  const { a, o } = who;
+  const state = () => plans.get(a) ?? "free";
+  const plan = () => ({
+    state: state(),
+    price: state() === "active" ? "pro-year" : null,
+    start: null,
+    end: null,
+    renew: true,
+    revision: 1,
+    checked_at: Date.now(),
+    history: [],
+  });
+  if (state() === "down") return json({ code: "unavailable" }, 503);
+  switch (call) {
+    case "token":
+      // A code of a sign-in works once.
+      if (!body.code || used.has(body.code))
+        return json({ code: "invalid_code" }, 400);
+      used.add(body.code);
+      return json({
+        account: a,
+        session: "lws_" + pack({ a }),
+        email: a + "@example.test",
+      });
+    case "session":
+      return state() === "revoked"
+        ? json({ code: "revoked" }, 401)
+        : json({ account: a, email: a + "@example.test" });
+    case "session/end":
+      return json({ ended: true });
+    case "agent":
+      return json({ account: a, ops: o ?? all, resources: ["*"] });
+    case "coverage":
+      return json({ plan: plan(), prices });
+    case "checkout":
+      return state() === "nobilling"
+        ? json({ code: "provider_unavailable" }, 503)
+        : state() === "active"
+          ? json({ code: "already_active" }, 409)
+          : body.price === "pro-year"
+            ? json({
+                url: "https://polar.test/checkout/" + a,
+                expires_at: Date.now() + 86400000,
+              })
+            : json({ code: "unknown_price" }, 400);
+    case "portal":
+      return state() === "free"
+        ? json({ code: "no_customer" }, 409)
+        : json({ url: "https://polar.test/portal/" + a });
+    case "cancel":
+    case "resume":
+      return state() === "free"
+        ? json({ code: "not_active" }, 409)
+        : json({ plan: plan() });
+  }
+  return json({ code: "unknown_call" }, 404);
+}

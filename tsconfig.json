@@ -3,6 +3,7 @@
     "target": "ES2023",
     "module": "ESNext",
     "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "lib": ["ES2023"],
     "types": ["@cloudflare/workers-types"],
@@ -10,5 +11,19 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src/**/*.ts"]
+  "include": [
+    "src/**/*.ts",
+    "test/*.workers.test.ts",
+    "test/account-fake.ts",
+    "test/env.d.ts",
+    "test/migrate.ts",
+    "vitest.workers.config.ts"
+  ],
+  "exclude": [
+    // These tests read each answer as untyped JSON. Each new test file is
+    // type-checked.
+    "test/discovery.workers.test.ts",
+    "test/publish.workers.test.ts",
+    "test/security.workers.test.ts"
+  ]
 }

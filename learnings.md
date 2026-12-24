@@ -547,3 +547,37 @@ The [website](https://ploplet.xyz/#pricing) defines the waitlist offer. The [pai
   this work: 14 `disconnected`, 4 `console warning`, 2 `client
   disconnected`, 2 `Network connection lost` and 1 `ended prematurely`.
   Compare a new run with these counts.
+
+## 2026-12-24 — Account Worker, credentials and Pro
+
+- The account Worker is in the Letware repository, in `account/`. Ploplet
+  reaches it through a service binding. Local development needs both
+  `npm run dev` sessions: the dev registry links `letware-account-dev`.
+  Wrangler does not copy `[[services]]` into an environment, so
+  production repeats it.
+- In a Worker test, a Node function replaces a service binding. Set
+  `miniflare.serviceBindings` in the options of `cloudflareTest`. It takes
+  precedence over the binding of `wrangler.toml`. `test/account-fake.ts`
+  is that stand-in. A test sets the plan of an account through the same
+  binding.
+- `AbortSignal.timeout(5000)` ends a service-binding call that hangs. The
+  call then throws `TimeoutError`. One test waits five seconds for that
+  reason.
+- An agent credential (`lwa_`) costs one call to the account Worker on
+  each request. An anonymous publish makes no call. A slow account Worker
+  delays only the requests that need it.
+- An account Worker that does not answer gives `503 account_unavailable`.
+  An account Worker that refuses the credential gives `404`, the same
+  answer as a missing Plop.
+- The version limit counts the rows of `plop_versions`. The number of a
+  version only grows, so read the count when the new number is above the
+  limit.
+- `npm run build` now type-checks each Worker test file. Three tests read
+  their answers as untyped JSON, so `tsconfig.json` excludes them. Put a
+  new test in a new file.
+- Prettier is not a gate here. Do not run it on a file that was not
+  formatted before. `src/routes.ts` alone changes 190 lines. Format only
+  a new file.
+- Locally, both Workers use `127.0.0.1`. A cookie ignores the port, so
+  the browser sends the cookie of the account Worker to Ploplet too.
+  Ploplet ignores it. Live, the two hosts differ.

@@ -35,3 +35,10 @@
   publish and update kept the same link and expiry. Each showed one
   confirmation line, a blank line and the link. The list showed the
   update command and the saved identifier.
+
+## 2026-12-24 account Worker and credentials
+
+- Ran the account Worker (`npm run dev`, port 8789) and Ploplet (port 8787) from their worktrees. `GET /login` sent the browser to the sign-in page of the account Worker. The dev registry linked the two local Workers.
+- Signed in with a test address. The local mail message was a file in `.wrangler/tmp/email` of the account project. The confirmation form, the callback of Ploplet and its session cookie worked. Ploplet then sent the browser to `/dashboard`, which did not exist at that point.
+- Sent a publish with an unknown agent credential. Ploplet answered `404` in 41 ms, so the binding reached the real account Worker.
+- Not run: a paid plan in the local account Worker, Polar, and the live deployment.

@@ -1,3 +1,5 @@
+// ABOUTME: Is the Worker of Ploplet: the live room of a viewer, the entry
+// ABOUTME: of each request, and the cleanup job of expired Plops.
 import { DurableObject } from "cloudflare:workers";
 import { route } from "./routes";
 import { error } from "./core/ax";
@@ -21,6 +23,12 @@ export interface Env {
   WEBMCP_TOKEN?: string;
   /** Usage events. Without the binding, the Worker records nothing. */
   METRICS?: AnalyticsEngineDataset;
+  /** The Letware account Worker. Without it, accounts and Pro are off. */
+  ACCOUNT?: Fetcher;
+  /** The address of the account Worker for a browser. */
+  ACCOUNT_ORIGIN?: string;
+  /** The token that names Ploplet in its calls to the account Worker. */
+  ACCOUNT_TOKEN?: string;
 }
 const maxRoomSockets = 100;
 export class LiveRoom extends DurableObject<Env> {
@@ -121,9 +129,10 @@ export async function sweep(env: Env, deadline: number) {
   const failed = new Set<string>();
   for (let i = 0; i < plopBatches && Date.now() < deadline; i++) {
     const rows = await env.DB.prepare(
-      "SELECT id FROM plops WHERE permanent=0 AND expires<=? LIMIT ?",
+      // A claim that waits for its payment holds its Plop until `claim_until`.
+      "SELECT id FROM plops WHERE permanent=0 AND expires<=? AND (claim_until IS NULL OR claim_until<=?) LIMIT ?",
     )
-      .bind(now, plopBatch)
+      .bind(now, now, plopBatch)
       .all<{ id: string }>();
     let progressed = false;
     for (const { id } of rows.results) {

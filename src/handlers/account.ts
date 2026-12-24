@@ -1,0 +1,347 @@
+// ABOUTME: Connects Ploplet to the account Worker: the Pro coverage of an
+// ABOUTME: account, the browser session, and the pages that sign in and out.
+import {
+  baked,
+  call,
+  checked,
+  csrf,
+  finish,
+  session,
+  sessionCookie,
+  signIn,
+  type Accounts,
+  type Session,
+} from "../core/account";
+import { error, missing } from "../core/ax";
+import { page } from "../core/ui";
+import type { Env } from "../index";
+import { brand } from "../brand";
+
+/** The account Worker of this deployment. Null when accounts are off. */
+export function accounts(env: Env): Accounts | null {
+  const { ACCOUNT, ACCOUNT_ORIGIN, ACCOUNT_TOKEN } = env;
+  return ACCOUNT && ACCOUNT_ORIGIN && ACCOUNT_TOKEN
+    ? {
+        service: ACCOUNT,
+        origin: ACCOUNT_ORIGIN,
+        token: ACCOUNT_TOKEN,
+        secret: env.PLOPLET_SECRET,
+        sessionCookie: "ploplet_session",
+        signingCookie: "ploplet_signin",
+      }
+    : null;
+}
+
+const product = (env: Env) => ({
+  id: "ploplet",
+  callback: env.APP_ORIGIN + "/auth/callback",
+});
+
+export type State =
+  | "free"
+  | "pending"
+  | "active"
+  | "unknown"
+  /** The account Worker did not answer. */
+  | "down";
+export type Change = {
+  at: number;
+  event: string;
+  state: string;
+  price: string | null;
+  start: number | null;
+  end: number | null;
+};
+export type Plan = {
+  state: State;
+  price: string | null;
+  start: number | null;
+  end: number | null;
+  /** A next charge is scheduled. */
+  renew: boolean;
+  revision: number;
+  checked_at: number;
+  history: Change[];
+};
+export type Offer = {
+  price: string;
+  product: string;
+  amount: number | null;
+  currency: string | null;
+  interval: string | null;
+};
+export type Coverage = { plan: Plan; prices: Offer[] };
+
+const states: State[] = ["free", "pending", "active", "unknown"];
+const noPlan = (state: State): Plan => ({
+  state,
+  price: null,
+  start: null,
+  end: null,
+  renew: false,
+  revision: 0,
+  checked_at: 0,
+  history: [],
+});
+
+/**
+ * Reads the plan of an account and the prices. A Worker that refuses or
+ * does not answer gives the state `down`. `refresh` asks Polar for the
+ * current state, which a checkout and a return from Polar need.
+ */
+export async function coverage(
+  env: Env,
+  account: string,
+  refresh = false,
+): Promise<Coverage> {
+  const a = accounts(env);
+  const res = a
+    ? await call<Coverage>(a, "coverage", {
+        account,
+        ...(refresh && { refresh: true }),
+      })
+    : null;
+  const plan = res?.ok ? res.value.plan : undefined;
+  return {
+    plan:
+      !plan || !states.includes(plan.state)
+        ? noPlan("down")
+        : { ...noPlan(plan.state), ...plan, history: plan.history ?? [] },
+    prices: res?.ok && Array.isArray(res.value.prices) ? res.value.prices : [],
+  };
+}
+
+/**
+ * The answer to an update of a permanent Plop. Null when the account has
+ * Pro. Without a confirmed plan, no new version of a permanent Plop is
+ * stored, and the Plop stays as it is.
+ */
+export async function paid(env: Env, account: string) {
+  const { state } = (await coverage(env, account)).plan;
+  if (state === "active") return null;
+  if (state === "free")
+    return error(
+      402,
+      "pro_required",
+      "This Plop is permanent. An update needs a Pro plan.",
+      "Renew Pro on the dashboard, or publish the files as a new temporary Plop.",
+    );
+  if (state === "pending")
+    return error(
+      402,
+      "payment_pending",
+      "The Pro payment is not confirmed yet.",
+      "Try again in a few minutes.",
+    );
+  return error(
+    503,
+    "account_unavailable",
+    "The account service does not answer now. The Plop is unchanged.",
+    "Try again later.",
+  );
+}
+
+export type Viewer =
+  | { state: "out" }
+  /** The account Worker did not answer, so account pages wait. */
+  | { state: "paused" }
+  | { state: "live"; session: Session };
+
+/** Reads the session of a browser request and checks it when its last check is old. */
+export async function viewer(
+  env: Env,
+  req: Request,
+  force = false,
+): Promise<Viewer> {
+  const a = accounts(env);
+  const current = a && (await session(a, req.headers.get("Cookie")));
+  if (!a || !current) return { state: "out" };
+  const result = await checked(a, current, force);
+  return result.state === "live"
+    ? result
+    : result.state === "ended"
+      ? { state: "out" }
+      : { state: "paused" };
+}
+
+const https = (env: Env) => env.APP_ORIGIN.startsWith("https:");
+
+/** A redirect with new cookies. Each cookie is one header value. */
+export function go(
+  env: Env,
+  where: string,
+  cookies: string[],
+  status: 303 | 302 = 303,
+) {
+  return new Response(null, {
+    status,
+    headers: [
+      ["Location", where],
+      ["Cache-Control", "no-store"],
+      ...cookies.map((c) => ["Set-Cookie", c]),
+    ],
+  });
+}
+
+/** The cookie of a session, as a request made it current. */
+export const fresh = (env: Env, current: Session) =>
+  sessionCookie(accounts(env)!, current, https(env));
+
+/**
+ * Reads a form that a page of this site sent. Null when another site sent
+ * it, or when its form token is not the token of the session.
+ */
+export async function form(
+  env: Env,
+  req: Request,
+  live: Session,
+): Promise<Record<string, string> | null> {
+  if (req.headers.get("Origin") !== env.APP_ORIGIN) return null;
+  if (
+    !req.headers
+      .get("Content-Type")
+      ?.startsWith("application/x-www-form-urlencoded")
+  )
+    return null;
+  const data = await req.formData();
+  if (data.get("csrf") !== (await csrf(accounts(env)!, live.sid))) return null;
+  return Object.fromEntries(
+    [...data].flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : [])),
+  );
+}
+
+/** A path of this site that a sign-in may continue on. */
+export const safe = (path: string) =>
+  path === "/dashboard" || /^\/claim\/[A-Za-z0-9_-]{22}$/.test(path);
+
+const nav = `<a href="/#pricing">Pricing</a><a href="/SKILL.md">Agent instructions <span aria-hidden="true">↗</span></a>`;
+
+// The pages of an account use one sheet: a plan card and one list.
+const style = `
+.sheet{width:min(1100px,100% - 48px);margin-inline:auto;padding-block:clamp(20px,4vh,44px) 72px}
+.sheet h1{font-size:clamp(36px,4.6vw,54px)}
+.sheet h2{font-size:24px;margin-bottom:12px}
+.head{display:flex;align-items:end;justify-content:space-between;gap:12px 24px;flex-wrap:wrap}
+.notice{margin-top:20px;padding:16px 22px;border-radius:18px;background:var(--card);border:1px solid var(--line)}
+.plan{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 24px;align-items:center;margin-top:28px;padding:24px 28px;border-radius:24px}
+.plan p{color:var(--muted);font-size:15px}
+.plan ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:4px;font-size:15px;color:var(--muted)}
+.plops{list-style:none;margin:40px 0 0;padding:0;border-top:1px solid var(--line)}
+.plop{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 24px;padding:22px 0;border-bottom:1px solid var(--line)}
+.plop h3{font-size:21px;overflow-wrap:anywhere}
+.plop h3 a{color:var(--ink);text-decoration:none}
+.plop h3 a:hover{text-decoration:underline}
+.meta{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:14px;color:var(--muted)}
+.meta b{font-weight:600;color:var(--accent)}
+.acts{display:flex;flex-wrap:wrap;align-content:start;gap:2px;justify-content:flex-end}
+.acts form{display:contents}
+.acts button,.acts a,.acts summary{min-height:44px;display:inline-flex;align-items:center;padding-inline:12px;font-size:14px;font-weight:550;color:var(--ink);text-decoration:none;border-radius:12px;cursor:pointer;list-style:none}
+.acts summary::-webkit-details-marker{display:none}
+.acts button:hover,.acts a:hover,.acts summary:hover{background:var(--soft)}
+.acts .danger{color:var(--accent)}
+.ask{display:grid;gap:10px;padding:14px 18px;border-radius:18px;background:var(--soft)}
+.ask label{display:grid;gap:4px;font-size:14px;font-weight:600}
+.ask input{font:inherit;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.acts .ask button,.acts .ask a{background:var(--card);border:1px solid var(--line)}
+.empty{margin-top:40px;padding:36px 32px;border:1px dashed var(--line);border-radius:26px}
+.empty p{color:var(--muted)}
+.empty code{overflow-wrap:anywhere}
+.page{display:flex;gap:8px;justify-content:center;margin-top:36px}
+.page span,.page a{min-height:44px;display:inline-flex;align-items:center;padding-inline:14px;border-radius:12px;color:var(--ink);text-decoration:none;font-size:15px}
+.page a:hover{background:var(--soft)}
+.sheet .btn{font-size:15px}
+@media(max-width:720px){.sheet{width:calc(100% - 32px)}.plop,.plan{grid-template-columns:1fr}.acts{justify-content:flex-start}}
+`;
+
+/** A page of an account: the site header and footer around one sheet. */
+export function sheet(
+  title: string,
+  body: string,
+  status?: number,
+  script = "",
+) {
+  return page(brand, {
+    status,
+    title,
+    nav,
+    style,
+    body: `<div class="sheet">${body}</div>`,
+    script,
+  });
+}
+
+/** Sends a browser to the account Worker. A browser that is signed in goes on at once. */
+async function login(env: Env, req: Request, url: URL) {
+  const a = accounts(env)!;
+  const next = url.searchParams.get("next") ?? "/dashboard";
+  const where = env.APP_ORIGIN + (safe(next) ? next : "/dashboard");
+  if ((await viewer(env, req)).state === "live") return go(env, where, []);
+  const start = await signIn(
+    a,
+    product(env),
+    safe(next) ? next : "/dashboard",
+    https(env),
+  );
+  return go(env, start.url, [start.cookie]);
+}
+
+/** Ends the sign-in that the account Worker sent back. The redirect alone grants nothing. */
+async function callback(env: Env, req: Request, url: URL) {
+  const a = accounts(env)!;
+  const done = await finish(
+    a,
+    product(env),
+    url.searchParams.get("code"),
+    url.searchParams.get("state"),
+    req.headers.get("Cookie"),
+    safe,
+  );
+  const secure = https(env);
+  if (!done) {
+    const res = sheet(
+      "Sign-in did not complete",
+      `<h1>That sign-in did not complete.</h1><p class="lede">The link is old, or it was used already. Start again.</p><p class="row" style="margin-top:28px"><a class="btn primary" href="/login">Sign in again</a></p>`,
+      403,
+    );
+    res.headers.append("Set-Cookie", baked(a.signingCookie, "", 0, secure));
+    return res;
+  }
+  return go(env, env.APP_ORIGIN + done.next, [
+    await sessionCookie(a, done.session, secure),
+    baked(a.signingCookie, "", 0, secure),
+  ]);
+}
+
+/** Ends the session here and at the account Worker. */
+async function signOut(env: Env, req: Request) {
+  const a = accounts(env)!;
+  const secure = https(env);
+  const state = await viewer(env, req);
+  if (state.state !== "live")
+    return go(env, env.APP_ORIGIN + "/", [
+      baked(a.sessionCookie, "", 0, secure),
+    ]);
+  const data = await form(env, req, state.session);
+  if (!data) return missing();
+  await call(a, "session/end", { session: state.session.sid });
+  return go(env, env.APP_ORIGIN + "/", [baked(a.sessionCookie, "", 0, secure)]);
+}
+
+/**
+ * The pages of a signed-in browser. Null when the address is not one of
+ * them. Without the account Worker, each of these addresses is unknown.
+ */
+export async function handle(
+  req: Request,
+  env: Env,
+  url: URL,
+): Promise<Response | null> {
+  const { pathname: path } = url;
+  const mine = ["/login", "/auth/callback", "/logout"].includes(path);
+  if (!accounts(env)) return mine ? missing() : null;
+  if (req.method === "GET" && path === "/login") return login(env, req, url);
+  if (req.method === "GET" && path === "/auth/callback")
+    return callback(env, req, url);
+  if (req.method === "POST" && path === "/logout") return signOut(env, req);
+  return null;
+}

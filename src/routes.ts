@@ -11,7 +11,11 @@ import {
   limited,
 } from "./handlers/publish";
 import cli from "../cli/package.json";
+// ABOUTME: Sends each request of the site to its page or its API, and gives
+// ABOUTME: the agent documents: skill, HTTP guide and discovery files.
 import { asset, view } from "./handlers/view";
+import { handle as account } from "./handlers/account";
+import { proLimits } from "./core/ax";
 import { count, pageEvents, track, type Event } from "./metrics";
 import { waitlist, confirm, confirmPage } from "./handlers/waitlist";
 import { escape, page, webTools } from "./core/ui";
@@ -55,6 +59,15 @@ const credentials = {
   type: "object",
   required: ["id", "write_token"],
   properties: { id: { type: "string" }, write_token: { type: "string" } },
+};
+// The limits of a Free Plop, and the three that Pro changes.
+const offers = {
+  ...limits,
+  pro: {
+    version_bytes: proLimits.version_bytes,
+    versions: proLimits.versions,
+    staged_bytes: proLimits.staged_bytes,
+  },
 };
 const jsonBody = (s: object) => ({
   content: { "application/json": { schema: s } },
@@ -169,6 +182,9 @@ export async function route(req: Request, env: Env): Promise<Response> {
     return asset(env, row, name, req);
   }
   if (!localPage && origin !== env.APP_ORIGIN) return missing();
+  // Sign-in, sign-out and the pages of an account.
+  const mine = await account(req, env, url);
+  if (mine) return mine;
   if (req.method === "GET" && /^\/ploplet(?:-\d+\.\d+\.\d+)?\.tgz$/.test(path))
     return env.ASSETS.fetch(req);
   // Fonts and images for the site pages. Plop files never come from here.
@@ -303,13 +319,14 @@ export async function route(req: Request, env: Env): Promise<Response> {
           inputSchema: credentials,
           run: async (args) => {
             const row = await owned(env, args);
-            return row
-              ? Response.json({
-                  status: "ready",
-                  version: row.version,
-                  expires_at: expiresAt(row),
-                })
-              : missing();
+            if (!row || row instanceof Response) return row ?? missing();
+            return Response.json({
+              status: "ready",
+              version: row.version,
+              expires_at: expiresAt(row),
+              retention: row.permanent ? "permanent" : "temporary",
+              limits: row.permanent ? proLimits : limits,
+            });
           },
         },
       ],
@@ -419,7 +436,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
       ...confirmPage,
     });
   if (path === "/health") return Response.json({ ok: true });
-  if (path === "/v1/limits") return Response.json(limits);
+  if (path === "/v1/limits") return Response.json(offers);
   if (path === "/.well-known/ploplet.json")
     return Response.json({
       publish: "/v1/publish",

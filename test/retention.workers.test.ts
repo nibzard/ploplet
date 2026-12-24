@@ -13,11 +13,20 @@ const post = (input: unknown, path = "/v1/publish") =>
     body: JSON.stringify(input),
   });
 const files = { "index.html": "<h1>Hi</h1>" };
+type Answer = {
+  id: string;
+  url: string;
+  write_token?: string;
+  [key: string]: unknown;
+};
+const read = async <T extends object = Answer>(
+  res: Response,
+): Promise<T> => (await res.json()) as T;
 beforeAll(migrate);
 
 /** Makes a Plop whose expiry passed, and that has no expiry any more. */
 async function kept() {
-  const made = await (await post({ files, title: "Kept report" })).json();
+  const made = await read(await post({ files, title: "Kept report" }));
   await env.DB.prepare("UPDATE plops SET permanent=1, expires=? WHERE id=?")
     .bind(Date.now() - 3600000, made.id)
     .run();
@@ -38,9 +47,9 @@ test("a Plop with no expiry stays readable after its old expiry", async () => {
   expect(await (await SELF.fetch(item.url + ".md")).text()).toContain(
     "Does not expire",
   );
-  const meta = await (await SELF.fetch(item.url + ".json")).json();
+  const meta = await read(await SELF.fetch(item.url + ".json"));
   expect(meta).toHaveProperty("expires_at", null);
-  const { src } = meta;
+  const src = String(meta.src);
   expect(
     await (
       await SELF.fetch(src, { headers: { "Sec-Fetch-Dest": "iframe" } })
@@ -54,7 +63,7 @@ test("the API reports no expiry and still accepts an update", async () => {
   const call = async (name: string, args: object) =>
     JSON.parse(
       (
-        await (
+        await read<{ result: { content: { text: string }[] } }>(
           await post(
             {
               jsonrpc: "2.0",
@@ -63,8 +72,8 @@ test("the API reports no expiry and still accepts an update", async () => {
               params: { name, arguments: args },
             },
             "/mcp",
-          )
-        ).json()
+          ),
+        )
       ).result.content[0].text,
     );
   expect(await call("ploplet_status", item.auth)).toMatchObject({
@@ -73,7 +82,7 @@ test("the API reports no expiry and still accepts an update", async () => {
     expires_at: null,
   });
   // The call changes nothing and reports the retention.
-  const extended = await (await post(item.auth, "/v1/extend")).json();
+  const extended = await read(await post(item.auth, "/v1/extend"));
   expect(extended).toMatchObject({
     status: "ready",
     version: 1,
@@ -91,11 +100,11 @@ test("the API reports no expiry and still accepts an update", async () => {
     files: { "index.html": "<h1>V2</h1>" },
     retry_key: crypto.randomUUID(),
   };
-  const second = await (await post(update)).json();
+  const second = await read(await post(update));
   expect(second).toMatchObject({ status: "ready", version: 2 });
   expect(second).toHaveProperty("expires_at", null);
   // A repeated publish returns the same answer.
-  expect(await (await post(update)).json()).toEqual(second);
+  expect(await read(await post(update))).toEqual(second);
   const after = await env.DB.prepare(
     "SELECT expires, permanent, updated FROM plops WHERE id=?",
   )
@@ -107,7 +116,7 @@ test("the API reports no expiry and still accepts an update", async () => {
 
 test("the cleanup sweep keeps a Plop with no expiry and removes an expired one", async () => {
   const item = await kept();
-  const other = await (await post({ files })).json();
+  const other = await read(await post({ files }));
   await env.DB.prepare("UPDATE plops SET expires=0 WHERE id=?")
     .bind(other.id)
     .run();
@@ -165,7 +174,7 @@ test("a takedown and a delete remove a Plop with no expiry", async () => {
     (await env.FILES.list({ prefix: item.id + "/" })).objects,
   ).toHaveLength(0);
   const second = await kept();
-  expect(await (await post(second.auth, "/v1/delete")).json()).toMatchObject({
+  expect(await read(await post(second.auth, "/v1/delete"))).toMatchObject({
     status: "deleted",
   });
   await gone(second.url);
