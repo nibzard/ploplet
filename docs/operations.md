@@ -112,6 +112,14 @@ To replace an example:
 
 To change the files but keep the link, run `node cli/ploplet.mjs examples/<key> --update <id>` on the computer that published the example. `ploplet list` shows the id. An update keeps the expiry.
 
+## Paid service rollout
+
+Follow the [paid plan](../paid-plan.md). During the waitlist, check confirmed choices with `npm run stats`. The table counts addresses by their latest confirmed plan. Its date records the first confirmation. It cannot measure every plan change.
+
+Keep Resend confirmation active. No Polar credentials are needed for reservations. The operator command `npm run keep` sets a date in 2100 for examples. It provides no account ownership or billing record.
+
+Before accepting payment, test the account binding, mail delivery, Polar sandbox, alerts, export, backup recovery and cleanup during an outage. Verify that rollback preserves permanent rows before enabling claims.
+
 ## Not built yet
 
 - Presigned R2 upload URLs. The Worker receives upload bytes today. The upload `url` can change to a presigned URL with no client change.

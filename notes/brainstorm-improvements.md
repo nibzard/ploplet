@@ -3,6 +3,8 @@
 Research date: 2026-12-18. Method: Innovation Lab, quick mode (frame,
 territory, scenarios, opportunities, pressure test, brief).
 
+For launch scope and instrumentation, follow the [paid plan](../paid-plan.md). These ideas are research only.
+
 ## Sources
 
 - [spec.md](../spec.md) and [pitch.md](../pitch.md): ceilings, anti-goals,

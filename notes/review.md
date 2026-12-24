@@ -12,10 +12,10 @@ Reviewed 2026-12-14 against the [spec](../spec.md), [pitch](../pitch.md), [agent
 ## Before launch
 
 - Lines 38, 61 and 69 omit a publish verdict. The guide requires the client to distinguish blocked and failed operations. Define success, pending and failure responses. Return a live link only after commit. A retry after a lost response must recover the same version and creator access.
-- Lines 39 and 47–49 leave the 20 MiB limit ambiguous across versions. Define cumulative storage, version count, expiry after updates, the start of the free 30 days and cancellation behavior. Verify that deleting one snapshot preserves files still referenced by another.
+- Lines 39 and 47–49 leave the 20 MiB limit ambiguous across versions. Define cumulative storage, version count, expiry after updates, the maximum extension from creation and cancellation behavior. Verify that deleting one snapshot preserves files still referenced by another.
 - Line 86 needs a measurement boundary. Report the median time to the first response byte separately from time to a usable preview. Fix the test region, cache state, file count and bundle size. Count database queries for the wrapper and required follow-up requests separately.
 - The [pitch](../pitch.md) promises clean Markdown for every link. Define a bounded summary for binary or large inputs, with file names, types, sizes and authorized download links. Label extracted text as untrusted content.
 
-## Open question
+## Retention decision, 2026-12-24
 
-Does a free claim guarantee an additional 30 days from claim time? Give the creator an exact expiry date before and after claiming.
+Free extensions stop 30 days after creation. Show the exact expiry. A Pro claim preserves the link permanently under the [paid plan](../paid-plan.md).
