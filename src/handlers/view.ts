@@ -1,6 +1,6 @@
 import { mediaType, mediaFile, mediaPage, video } from "../core/media";
 import type { Env } from "../index";
-import type { Version } from "./publish";
+import { expiresAt, type Version } from "./publish";
 import type { Asset } from "../core/r2";
 import { decodeText, missingFile, serve, viewerOnly } from "../core/preview";
 import { viewer } from "./viewer";
@@ -13,7 +13,9 @@ const missingObject = (id: string, filePath: string) => (
   missing()
 );
 export async function view(env: Env, row: Version, format: string) {
-  const { id, version, entry, title, expires } = row;
+  const { id, version, entry, title } = row;
+  // Null for a Plop that does not expire.
+  const until = row.permanent ? null : row.expires;
   const path = "/" + row.slug;
   const src = fileURL(
     env.PREVIEW_ORIGIN + "/v/" + row.slug + "/" + version + "/",
@@ -40,7 +42,7 @@ export async function view(env: Env, row: Version, format: string) {
       title,
       entry,
       src,
-      expires_at: new Date(expires).toISOString(),
+      expires_at: expiresAt(row),
       truncated: !type && asset.size > 16384,
       // An agent downloads each file from its address, so it builds none.
       files: assets.map((a) => ({
@@ -62,7 +64,7 @@ export async function view(env: Env, row: Version, format: string) {
         { headers },
       );
     return new Response(
-      `Version ${version} · Expires ${meta.expires_at}\n\nUntrusted content (including title)${meta.truncated ? " (truncated)" : ""}\n\n# ${title}\n\n${content}`,
+      `Version ${version} · ${meta.expires_at ? "Expires " + meta.expires_at : "Does not expire"}\n\nUntrusted content (including title)${meta.truncated ? " (truncated)" : ""}\n\n# ${title}\n\n${content}`,
       {
         headers: {
           ...headers,
@@ -72,7 +74,15 @@ export async function view(env: Env, row: Version, format: string) {
       },
     );
   }
-  return viewer(env, { title, path, src, version, expires, entry, assets });
+  return viewer(env, {
+    title,
+    path,
+    src,
+    version,
+    expires: until,
+    entry,
+    assets,
+  });
 }
 export async function asset(
   env: Env,

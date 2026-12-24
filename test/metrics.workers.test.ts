@@ -4,12 +4,8 @@ import { env } from "cloudflare:test";
 import { beforeAll, expect, test } from "vitest";
 import type { Env } from "../src/index";
 import { route } from "../src/routes";
+import { migrate } from "./migrate";
 
-const migrations = import.meta.glob("../migrations/*.sql", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-}) as Record<string, string>;
 const root = "http://127.0.0.1:8787";
 const ip = "203.0.113.77";
 type Point = { indexes: string[]; blobs: string[] };
@@ -37,12 +33,7 @@ const open = (url: string, headers: Record<string, string>) =>
   route(new Request(url, { headers }), recorded);
 const events = () => points.map((point) => point.blobs[0]);
 
-beforeAll(async () => {
-  for (const name of Object.keys(migrations).sort())
-    for (const statement of migrations[name].split(";"))
-      if (statement.replace(/--.*/g, "").trim())
-        await env.DB.prepare(statement).run();
-});
+beforeAll(migrate);
 
 test("records each change once, with codes and no private data", async () => {
   points = [];

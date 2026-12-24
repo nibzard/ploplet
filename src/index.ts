@@ -31,7 +31,8 @@ export class LiveRoom extends DurableObject<Env> {
       return error(429, "limited", "Too many live viewers.", "Try again later.");
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
-    await this.ctx.storage.setAlarm(Number(request.headers.get("Expires-At")));
+    const until = request.headers.get("Expires-At");
+    if (until !== null) await this.ctx.storage.setAlarm(Number(until));
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
   async notify(version: number) {
@@ -120,7 +121,7 @@ export async function sweep(env: Env, deadline: number) {
   const failed = new Set<string>();
   for (let i = 0; i < plopBatches && Date.now() < deadline; i++) {
     const rows = await env.DB.prepare(
-      "SELECT id FROM plops WHERE expires<=? LIMIT ?",
+      "SELECT id FROM plops WHERE permanent=0 AND expires<=? LIMIT ?",
     )
       .bind(now, plopBatch)
       .all<{ id: string }>();

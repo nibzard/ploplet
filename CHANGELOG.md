@@ -4,6 +4,17 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 
 ## [Unreleased]
 
+### Added
+
+- Schema for ownership and retention (`migrations/0008_ownership.sql`): `plops.owner`, `permanent`, `updated`, `lock`, `grants`, `claim`, `claim_until` and `hold`. Existing Plops stay anonymous. Apply the migration before the deploy of this release.
+- A Plop that does not expire (`permanent`) stays readable in every view, accepts updates and live connections, and the cleanup job keeps it. The viewer, `.json`, `.md` and `ploplet_status` return no expiry. No product path creates such a Plop yet.
+- `npm run takedown` also removes the state that has no expiry. `npm run keep` leaves such a Plop unchanged.
+
+### Changed
+
+- `plop_versions` no longer caps the version number in its schema. The Worker checks the limit.
+- The worker tests apply every migration through `test/migrate.ts`.
+
 ## [0.0.8] - 2026-12-23
 
 ### Added

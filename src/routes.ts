@@ -4,6 +4,7 @@ import {
   owned,
   readLink,
   publish,
+  expiresAt,
   extend,
   remove,
   upload,
@@ -306,7 +307,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
               ? Response.json({
                   status: "ready",
                   version: row.version,
-                  expires_at: new Date(row.expires).toISOString(),
+                  expires_at: expiresAt(row),
                 })
               : missing();
           },
@@ -592,7 +593,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
             requestBody: jsonBody(credentials),
             responses: {
               200: {
-                description: `Ready. The Plop now expires ${limits.hours} hours from now, or at max_expires_at if that is sooner. Returns url, version, expires_at and max_expires_at.`,
+                description: `Ready. The Plop now expires ${limits.hours} hours from now, or at max_expires_at if that is sooner. Returns url, version, expires_at and max_expires_at. A Plop that does not expire returns expires_at null and retention "permanent".`,
               },
               409: {
                 description: `max_lifetime: the Plop already expires at max_expires_at, ${limits.max_days} days after its first publish.`,
@@ -666,7 +667,8 @@ export async function route(req: Request, env: Env): Promise<Response> {
     if (await limited(env, ip, "live", 120))
       return error(429, "limited", "Live connection limit reached.", "Try again later.");
     const headers = new Headers(req.headers);
-    headers.set("Expires-At", String(row.expires));
+    // A live connection to a Plop that does not expire needs no alarm.
+    if (!row.permanent) headers.set("Expires-At", String(row.expires));
     return env.ROOM.getByName(row.id).fetch(new Request(req, { headers }));
   }
   const format = match[2] ?? (markdown ? "md" : "");

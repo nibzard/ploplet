@@ -6,13 +6,21 @@
 //
 // Takedown sets `expires` to 0. That hides every version at once, because
 // all reads filter on expiry and responses use `Cache-Control: no-store`.
-// The owner cannot update it again. The hourly cron deletes the rows and
+// The owner cannot update it again. The cleanup cron deletes the rows and
 // the R2 bytes. Keep is for the home page examples. Durable Object alarms
-// reject dates after 2189, so keep uses 2100-01-01.
+// reject dates after 2189, so keep uses 2100-01-01. A Plop that does not
+// expire loses that state only through a takedown.
 import { execFileSync } from "node:child_process";
 
 const [mode, input] = process.argv.slice(2);
 const expires = { takedown: 0, keep: Date.UTC(2100, 0, 1) }[mode];
+// A takedown ends a Plop that has no expiry. Keep leaves such a Plop
+// unchanged.
+const set = `expires=${expires}${mode === "takedown" ? ", permanent=0" : ""}`;
+const live =
+  mode === "keep"
+    ? `permanent=0 AND expires>${Date.now()}`
+    : "(permanent=1 OR expires>0)";
 if (expires === undefined || !input) {
   console.error("Usage: npm run takedown|keep -- <link-or-id> [--local]");
   process.exit(1);
@@ -49,7 +57,7 @@ try {
       ...target,
       "--json",
       "--command",
-      `UPDATE plops SET expires=${expires} WHERE ${where} AND expires>${mode === "keep" ? Date.now() : 0} RETURNING id`,
+      `UPDATE plops SET ${set} WHERE ${where} AND ${live} RETURNING id`,
     ],
     { encoding: "utf8", env: { ...process.env, WRANGLER_HIDE_BANNER: "true" } },
   );

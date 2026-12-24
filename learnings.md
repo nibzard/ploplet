@@ -529,3 +529,21 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
 ## 2026-12-24 — Paid plan
 
 The [website](https://ploplet.xyz/#pricing) defines the waitlist offer. The [paid plan](paid-plan.md) records the launch scope. The [staging limit](src/core/ax.ts) is 40 MiB. Test 100 MiB through the full upload path. The [CLI export command](cli/README.md) returns credentials. Give account content export a separate action.
+
+## 2026-12-24 — Retention without an expiry
+
+- A Plop that does not expire keeps its `expires` value and sets
+  `permanent=1`. Every read uses `(permanent=1 OR expires>?)`. A column
+  that permits `NULL` in `expires` needs a rebuild of `plops`, and that
+  rebuild risks the rows of `plop_versions` that reference it.
+- SQLite cannot drop a `CHECK` constraint. To count retained versions in
+  the Worker, migration `0008` rebuilds `plop_versions`. The foreign key
+  with `ON DELETE CASCADE` survives the rebuild. Check that in real D1
+  with `wrangler d1 migrations apply DB --local --persist-to <dir>`, not
+  only in `better-sqlite3`.
+- `Number(null)` is `0`. A live connection without an `Expires-At` header
+  set an alarm at once, so read the header before you set an alarm.
+- The Worker test output holds workerd stream warnings at `0.0.8` without
+  this work: 14 `disconnected`, 4 `console warning`, 2 `client
+  disconnected`, 2 `Network connection lost` and 1 `ended prematurely`.
+  Compare a new run with these counts.

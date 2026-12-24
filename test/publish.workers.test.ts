@@ -1,11 +1,6 @@
-import links from "../migrations/0002_links.sql?raw";
-import uploads from "../migrations/0003_uploads.sql?raw";
-import created from "../migrations/0004_extend.sql?raw";
-import committed from "../migrations/0005_versions.sql?raw";
-import waitlistSql from "../migrations/0006_waitlist.sql?raw";
 import { env, SELF } from "cloudflare:test";
+import { migrate } from "./migrate";
 import { beforeAll, test, expect } from "vitest";
-import sql from "../migrations/0001_publish.sql?raw";
 const root = "http://127.0.0.1:8787";
 const preview = "http://localhost:8787";
 const post = (input: unknown, path = "/v1/publish") =>
@@ -15,12 +10,7 @@ const post = (input: unknown, path = "/v1/publish") =>
     body: JSON.stringify(input),
   });
 const files = { "index.html": "<h1>Hi</h1>", "a.css": "p{color:red}" };
-beforeAll(async () => {
-  for (const statement of (sql + links + uploads + created + committed + waitlistSql)
-    .split(";")
-    .filter((s: string) => s.trim()))
-    await env.DB.prepare(statement).run();
-});
+beforeAll(migrate);
 test("private retries, version checks, stable viewer and immutable assets", async () => {
   const input = {
     files,

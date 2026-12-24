@@ -1,10 +1,5 @@
-import sql from "../migrations/0001_publish.sql?raw";
-import links from "../migrations/0002_links.sql?raw";
-import uploads from "../migrations/0003_uploads.sql?raw";
-import created from "../migrations/0004_extend.sql?raw";
-import committed from "../migrations/0005_versions.sql?raw";
-import waitlistSql from "../migrations/0006_waitlist.sql?raw";
 import { env, SELF } from "cloudflare:test";
+import { migrate } from "./migrate";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { limits } from "../src/core/ax";
 import { network } from "../src/core/auth";
@@ -37,12 +32,7 @@ const slugOf = (url: string) => new URL(url).pathname.slice(1);
 // A fake digest for a file whose bytes the test never uploads.
 const fake = (n: number) => n.toString(16).padStart(64, "0");
 
-beforeAll(async () => {
-  for (const statement of (sql + links + uploads + created + committed + waitlistSql)
-    .split(";")
-    .filter((s: string) => s.trim()))
-    await env.DB.prepare(statement).run();
-});
+beforeAll(migrate);
 beforeEach(() => env.DB.prepare("DELETE FROM rate_buckets").run());
 
 test("a known retry key does not give the token or the id", async () => {

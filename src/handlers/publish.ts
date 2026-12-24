@@ -20,7 +20,21 @@ export type Version = {
   write_hash: string;
   retry_hash: string;
   committed: number;
+  /** 1 for a Plop that has no expiry. `expires` then has no meaning. */
+  permanent: number;
+  owner: string | null;
+  updated: number;
+  lock: string | null;
+  grants: string;
+  claim: string | null;
+  claim_until: number | null;
+  hold: number | null;
 };
+// A live Plop is permanent, or its expiry is in the future.
+const alive = "(permanent=1 OR expires>?)";
+/** The expiry of a Plop as an API gives it. Null when it is permanent. */
+export const expiresAt = (row: { permanent: number; expires: number }) =>
+  row.permanent ? null : new Date(row.expires).toISOString();
 // An open viewer can still load an older version for this long after a
 // newer one commits. After that, only the newest version serves.
 export const supersededMs = 5 * 60000;
@@ -28,8 +42,7 @@ export const supersededMs = 5 * 60000;
 // publish. A lost answer comes back within minutes. A later repeat can
 // come from someone who guessed the retry key.
 const replayMs = 15 * 60000;
-const select =
-  "SELECT * FROM plops JOIN plop_versions USING(id) WHERE expires>? AND ";
+const select = `SELECT * FROM plops JOIN plop_versions USING(id) WHERE ${alive} AND `;
 export function read(env: Env, id: string) {
   return env.DB.prepare(select + "id=? ORDER BY version DESC LIMIT 1")
     .bind(Date.now(), id)
@@ -189,7 +202,7 @@ export async function publish(
       url,
       verify_url: url + ".json",
       version: current.version,
-      expires_at: new Date(current.expires).toISOString(),
+      expires_at: expiresAt(current),
       write_token: undefined,
       write_token_note:
         "Not sent again. Keep using the write_token from the first publish. It stays valid for every later version.",
@@ -338,7 +351,7 @@ export async function publish(
     // purge it now so the create can proceed instead of looping on 409.
     if (!current) {
       const staleRetry = await env.DB.prepare(
-        "SELECT plops.id FROM plops JOIN plop_versions USING(id) WHERE retry_hash=? AND expires<=?",
+        "SELECT plops.id FROM plops JOIN plop_versions USING(id) WHERE retry_hash=? AND permanent=0 AND expires<=?",
       )
         .bind(retry, now)
         .first<{ id: string }>();
@@ -348,8 +361,12 @@ export async function publish(
     if (token)
       statements.push(
         env.DB.prepare(
-          "INSERT INTO plops(id,write_hash,expires,slug,created) VALUES(?,?,?,?,?)",
-        ).bind(resource, await hash(token), expires, slug, now),
+          "INSERT INTO plops(id,write_hash,expires,slug,created,updated) VALUES(?,?,?,?,?,?)",
+        ).bind(resource, await hash(token), expires, slug, now, now),
+      );
+    if (current)
+      statements.push(
+        env.DB.prepare("UPDATE plops SET updated=? WHERE id=?").bind(now, resource),
       );
     statements.push(
       env.DB.prepare(
@@ -401,7 +418,7 @@ export async function publish(
     // its upload without a browser.
     verify_url: url + ".json",
     version,
-    expires_at: new Date(expires).toISOString(),
+    expires_at: current?.permanent ? null : new Date(expires).toISOString(),
     write_token: token,
     write_token_note: note,
     files: data.assets,
@@ -420,6 +437,16 @@ export async function extend(
 ) {
   const current = await owned(env, input);
   if (!current) return missing();
+  const url = env.APP_ORIGIN + "/" + current.slug;
+  if (current.permanent)
+    return noStoreJson({
+      status: "ready",
+      id: current.id,
+      url,
+      version: current.version,
+      expires_at: null,
+      retention: "permanent",
+    });
   const now = Date.now();
   const limit = current.created + limits.max_days * 86400000;
   const expires = Math.min(now + limits.hours * 3600000, limit);
@@ -441,7 +468,7 @@ export async function extend(
     );
   // The condition keeps a takedown or a concurrent expiry in place.
   const changed = await env.DB.prepare(
-    "UPDATE plops SET expires=? WHERE id=? AND expires=? RETURNING id",
+    "UPDATE plops SET expires=? WHERE id=? AND expires=? AND permanent=0 RETURNING id",
   )
     .bind(expires, current.id, current.expires)
     .first();
@@ -473,7 +500,7 @@ export async function remove(
   // Hide first. If a later step fails, the Plop stays hidden and the
   // cleanup job finishes the work.
   const hidden = await env.DB.prepare(
-    "UPDATE plops SET expires=0 WHERE id=? AND expires>0 RETURNING id",
+    "UPDATE plops SET expires=0, permanent=0 WHERE id=? AND (permanent=1 OR expires>0) RETURNING id",
   )
     .bind(current.id)
     .first();
@@ -491,7 +518,9 @@ export async function remove(
 /** Deletes the files and rows of a Plop that expired at or before `now`. */
 export async function purge(env: Env, id: string, now: number) {
   const expired = () =>
-    env.DB.prepare("SELECT 1 FROM plops WHERE id=? AND expires<=?")
+    env.DB.prepare(
+      "SELECT 1 FROM plops WHERE id=? AND permanent=0 AND expires<=?",
+    )
       .bind(id, now)
       .first();
   if (!(await expired())) return;
@@ -507,18 +536,20 @@ export async function purge(env: Env, id: string, now: number) {
   if (!(await expired())) return;
   await env.DB.batch([
     env.DB.prepare("DELETE FROM plop_versions WHERE id=?").bind(id),
-    env.DB.prepare("DELETE FROM plops WHERE id=? AND expires<=?").bind(id, now),
+    env.DB.prepare(
+      "DELETE FROM plops WHERE id=? AND permanent=0 AND expires<=?",
+    ).bind(id, now),
   ]);
 }
 
 /** Deletes inline files that a publish wrote if its Plop is not live. */
 async function dropIfGone(env: Env, id: string, digests: string[]) {
-  const live = await env.DB.prepare(
-    "SELECT 1 FROM plops WHERE id=? AND expires>?",
+  const row = await env.DB.prepare(
+    `SELECT 1 FROM plops WHERE id=? AND ${alive}`,
   )
     .bind(id, Date.now())
     .first();
-  if (live) return false;
+  if (row) return false;
   if (digests.length) await env.FILES.delete(digests.map((d) => id + "/" + d));
   return true;
 }
@@ -630,7 +661,7 @@ export async function upload(env: Env, ticket: string, req: Request) {
   const now = Date.now();
   const needed = await env.DB.prepare(
     `SELECT 1 WHERE EXISTS(SELECT 1 FROM uploads WHERE id=?1 AND digest=?2 AND expires>?3)
-      OR EXISTS(SELECT 1 FROM plops JOIN plop_versions USING(id) WHERE id=?1 AND expires>?3 AND instr(manifest,'"digest":"'||?2||'"')>0)`,
+      OR EXISTS(SELECT 1 FROM plops JOIN plop_versions USING(id) WHERE id=?1 AND (permanent=1 OR expires>?3) AND instr(manifest,'"digest":"'||?2||'"')>0)`,
   )
     .bind(row.id, row.digest, now)
     .first();
