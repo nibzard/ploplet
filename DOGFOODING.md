@@ -36,6 +36,19 @@
   confirmation line, a blank line and the link. The list showed the
   update command and the saved identifier.
 
+## 2026-12-24 fuzzing
+
+The fuzzing of the Worker is in `notes/fuzzing-2026-12-24.md`. The checks here were manual, in Chrome, against the local dev server.
+
+- Opened `/markdown-viewer` with 86 hostile files. There was no page error and no console output.
+- Sent 24 damaged server answers to the drop page, and loaded the page with a corrupt saved state. There was no page error. Some damaged answers show the text of a `TypeError`, for example `n.uploads is not iterable`.
+- Published from the drop page with the names `constructor.md`, `%25#?.md`, `dir/name with spaces & <tags> "q' '.md`, `.md` and `A.MD`. The page sent `%25#?.md` as `-25--.md`: it removes `%`, and it changes `#` and `?` to `-`. After the limit of 10 publishes per hour, the page shows `No link. Creation limit reached. Try again next hour.` Delete removed the link, and the page forgot the saved record.
+- Opened a second file on the drop page during an upload. The page deleted the first upload and showed `Only you see this file. It is not uploaded.`
+- Published a Plop with a hostile title and files with hostile names, among them `constructor`, `toString`, `__proto__` and `hasOwnProperty`. Opened each file, and used the keyboard, clean mode and the theme control. Live reload showed versions 2 to 7. There was no page error and no console output.
+- Deleted a Plop while a viewer tab was open on it. The tab showed the 404 page `Link unavailable`.
+- Opened 17 site pages with odd addresses, for example a query with script tags and a hash with an image handler. There was no page error and no console output. `/pricing` shows the 404 page.
+- Sent 10 requests with a broken body to the local dev server: an upload with missing bytes, a publish with half of the JSON, a chunk with an invalid size, and so on. The server continued each time. An upload ticket still worked after the requests. The log of the dev server shows an error for each body that stops early.
+
 ## 2026-12-24 account Worker and credentials
 
 - Ran the account Worker (`npm run dev`, port 8789) and Ploplet (port 8787) from their worktrees. `GET /login` sent the browser to the sign-in page of the account Worker. The dev registry linked the two local Workers.

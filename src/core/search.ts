@@ -36,7 +36,9 @@ export function sections(url: string, markdown: string): Section[] {
   return [
     { title: name, url, text: intro.replace(/^# .+\n/, "").trim() },
     ...rest.map((part) => {
-      const end = part.indexOf("\n");
+      // A heading at the end of a document has no newline after it.
+      const stop = part.indexOf("\n");
+      const end = stop === -1 ? part.length : stop;
       return {
         title: `${name}: ${part.slice(0, end)}`,
         url,

@@ -73,6 +73,8 @@ type Fault = {
   dropGets?: number;
   /** Closes the connection of the next uploads. */
   dropUploads?: number;
+  /** Waits this many milliseconds before the answer of each upload. */
+  uploadDelay?: number;
   /** Runs after the server commits a version and before it answers. */
   onReady?: (ready: Data) => Promise<void> | void;
 };
@@ -97,6 +99,7 @@ async function setup() {
   >();
   const calls: Call[] = [];
   const fault: Fault = {};
+  const uploading = { now: 0, most: 0 };
   let root = "";
   const refuse = (code: string, message: string): Data => ({
     code,
@@ -270,6 +273,11 @@ async function setup() {
     const upload = pathname.match(/^\/v1\/uploads\/([0-9a-f]{64})$/);
     if (req.method === "PUT" && upload) {
       calls.push({ method: "PUT", path: pathname, body: {}, bytes: body });
+      if (fault.uploadDelay) {
+        uploading.most = Math.max(uploading.most, ++uploading.now);
+        await new Promise((done) => setTimeout(done, fault.uploadDelay));
+        uploading.now--;
+      }
       const row = tickets.get(upload[1]);
       if (!row || body.length !== row.size || sha256(body) !== row.digest)
         return json(
@@ -393,6 +401,7 @@ async function setup() {
     work,
     calls,
     fault,
+    uploading,
     plops,
     run,
     stop,
@@ -495,6 +504,31 @@ test("publishes one file with its own name as the path", async () => {
   expect(Object.keys(site.calls[0].body.files as Data)).toEqual(["report.md"]);
 });
 
+test("publishes a file whose name is a property of Object.prototype without ./", async () => {
+  const site = await setup();
+  // A name without ./ is a path in the current folder.
+  const start = process.cwd();
+  process.chdir(site.work);
+  try {
+    for (const name of [
+      "constructor",
+      "toString",
+      "__proto__",
+      "hasOwnProperty",
+    ]) {
+      await writeFile(join(site.work, name), `# ${name}`);
+      const result = await site.run([name]);
+      expect(result.code, result.err).toBe(0);
+      expect(result.out).toMatch(link(site));
+      expect(result.err).toContain(verified(1, 1));
+      const sent = site.calls.filter((c) => c.path === "/v1/publish");
+      expect(Object.keys(sent.at(-1)!.body.files as Data)).toEqual([name]);
+    }
+  } finally {
+    process.chdir(start);
+  }
+});
+
 test("uploads large files, then checks sizes and digests", async () => {
   const site = await setup();
   const big = "<h1>Big</h1>" + "x".repeat(40000);
@@ -528,6 +562,35 @@ test("uploads large files, then checks sizes and digests", async () => {
     method: "GET",
     path: new URL(result.out.trim()).pathname + ".json",
   });
+});
+
+test("gives a large publish more time than one short request", async () => {
+  const site = await setup();
+  // Time runs 20 times faster, so the 30 seconds of a request are 1.5.
+  // The upload takes 3, which is one minute of real time.
+  site.fault.uploadDelay = 3000;
+  const clock =
+    "const t=AbortSignal.timeout.bind(AbortSignal);AbortSignal.timeout=(ms)=>t(Math.ceil(ms/20))";
+  const report = await site.folder({
+    "index.html": "<h1>Hi</h1>",
+    "clip.mp4": Buffer.alloc(19 * 1048576, 7),
+  });
+  const result = await site.run([report], {
+    NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(clock)}`,
+  });
+  expect(result.code, result.err).toBe(0);
+  // One upload for each file, so no request stopped and started again.
+  expect(site.calls.filter((c) => c.method === "PUT")).toHaveLength(2);
+});
+
+test("keeps twelve uploads open at one time", async () => {
+  const site = await setup();
+  site.fault.uploadDelay = 300;
+  const files: Record<string, string> = { "index.html": "<h1>Hi</h1>" };
+  for (let i = 0; i < 20; i++) files[`${i}.txt`] = `${i}`.repeat(20000);
+  const result = await site.run([await site.folder(files)]);
+  expect(result.code, result.err).toBe(0);
+  expect(site.uploading.most).toBe(12);
 });
 
 test("sends small text and images inline and uploads other small binaries", async () => {
@@ -1439,6 +1502,54 @@ test("explains an update that the server refuses, with a way back", async () => 
     `Update of ${id} failed: Resource unavailable. [not_found] The Plop may have expired (the saved expiry is ${before.expires_at}), or the saved token is not valid for it. \`ploplet list\` shows the saved Plops and their expiry.\n`,
   );
   expect((await site.record(id)).version).toBe(2);
+});
+
+test("an answer with a code or a message that is not a string prints no object", async () => {
+  const site = await setup();
+  const report = await site.folder({ "index.html": "Hi" });
+  const url = (await site.run([report])).out.trim();
+  const id = await site.idOf(url);
+  // The contract has a string code and a string message. Another server
+  // can send another type, and the message must stay readable.
+  const odd = [
+    [{ code: { why: 1 }, message: "Try later." }, "Try later.\n"],
+    [{ code: 7, message: "Try later." }, "Try later.\n"],
+    [{ code: ["a", "b"], message: "Try later." }, "Try later.\n"],
+    [{ code: "busy", message: { text: "Try later." } }, ""],
+  ];
+  for (const [fields, text] of odd) {
+    site.fault.answer = (path) =>
+      path === "/v1/publish" ? [409, fields] : null;
+    const refused = await site.run([report, "--update", id]);
+    expect(refused.code, refused.err).toBe(1);
+    expect(refused.out).toBe("");
+    // A message that is not a string gives the line for the status.
+    expect(refused.err).toBe(
+      text ? `Update of ${id} failed: ${text}` : `Update of ${id} failed: the server answered 409 at ${site.root}.\n`,
+    );
+  }
+  // The extend route repeats the message of the server after its own text.
+  const limit = new Date(Date.now() + 3600000).toISOString();
+  site.fault.answer = (path) =>
+    path === "/v1/extend"
+      ? [409, { code: "max_lifetime", expires_at: limit, message: ["busy"] }]
+      : null;
+  const full = await site.run(["extend", url]);
+  expect(full.code, full.err).toBe(1);
+  expect(full.err).toMatch(
+    new RegExp(
+      `^${url} already expires at .+\\. That is the latest expiry: To share the files after that, publish them again for a new link\\.\\n$`,
+    ),
+  );
+  site.fault.answer = (path) =>
+    path === "/v1/extend"
+      ? [409, { code: "max_lifetime", expires_at: limit, message: "It is full." }]
+      : null;
+  const said = await site.run(["extend", url]);
+  expect(said.code).toBe(1);
+  expect(said.err).toContain(
+    "That is the latest expiry: It is full. To share the files after that,",
+  );
 });
 
 test("sends no write token of one server to another server", async () => {

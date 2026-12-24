@@ -426,12 +426,15 @@ async function exportToken(dir, root, ref, asJson) {
   console.log(record.write_token);
 }
 
-/** Sends an HTTP request with one automatic network retry and parses JSON. */
-async function request(url, init) {
+/**
+ * Sends an HTTP request with one automatic network retry and parses JSON.
+ * The time limit is 30 seconds, plus 1 second for each 100 KB in `size`.
+ */
+async function request(url, init, size = 0) {
   const send = () =>
     fetch(url, {
       redirect: "error",
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(30000 + Math.ceil(size / 100)),
       ...init,
     });
   const response = await send()
@@ -517,8 +520,12 @@ async function extend(dir, root, ref, asJson, envToken) {
       await store(location, { ...previous, expires_at: data.expires_at }).catch(
         () => {},
       );
+    const said =
+      typeof data.message === "string" && data.message
+        ? ` ${data.message}`
+        : "";
     throw Error(
-      `${name} already expires at ${formatExpiry(data.expires_at)}. That is the latest expiry: ${data.message ?? ""} To share the files after that, publish them again for a new link.`,
+      `${name} already expires at ${formatExpiry(data.expires_at)}. That is the latest expiry:${said} To share the files after that, publish them again for a new link.`,
     );
   }
   if (!isReadyExtend(response, data, id)) {
@@ -573,7 +580,8 @@ function parse(args) {
   const options = {};
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg in boolFlags) {
+    // An own property only: `constructor` and `toString` are file names too.
+    if (Object.hasOwn(boolFlags, arg)) {
       options[boolFlags[arg]] = true;
       continue;
     }
@@ -922,14 +930,17 @@ async function publish(job, files) {
         );
       return { item, file };
     });
+    // The open uploads share one line, so each gets the time for all of them.
+    const size = queue.reduce((sum, { file }) => sum + file.bytes.length, 0);
     let next = 0;
     const worker = async () => {
       while (next < queue.length) {
         const { item, file } = queue[next++];
-        const { response: sent, data: err } = await request(item.url, {
-          method: "PUT",
-          body: file.bytes,
-        });
+        const { response: sent, data: err } = await request(
+          item.url,
+          { method: "PUT", body: file.bytes },
+          size,
+        );
         // An upload address holds a ticket, so the message shows its server
         // part only.
         if (!sent?.ok)
@@ -943,7 +954,7 @@ async function publish(job, files) {
       }
     };
     await Promise.all(
-      Array.from({ length: Math.min(5, queue.length) }, worker),
+      Array.from({ length: Math.min(12, queue.length) }, worker),
     );
     ({ response, data } = await send());
   }
@@ -979,7 +990,11 @@ function reason(data, status, where) {
       typeof data.next_action === "string" && data.next_action
         ? ` ${data.next_action}`
         : "";
-    const text = `${data.message}${data.code ? ` [${data.code}]` : ""}${step}`;
+    // The code and the next step are strings in the contract. Another
+    // type prints as an object, so only a string goes in the message.
+    const code =
+      typeof data.code === "string" && data.code ? ` [${data.code}]` : "";
+    const text = `${data.message}${code}${step}`;
     return /[.!?\]]$/.test(text) ? text : `${text}.`;
   }
   return status === undefined

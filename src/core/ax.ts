@@ -36,12 +36,25 @@ export function error(
   );
 }
 export const missing = () => error(404, "not_found", "Resource unavailable.");
+/**
+ * Cleans a title. The storage keeps UTF-8, which changes one half of a
+ * character. The link card draws the title as XML, which refuses two
+ * characters. The title has at most 120 characters and does not divide one.
+ */
+const cleanTitle = (text: string) => {
+  const cut = text
+    .normalize("NFC")
+    .toWellFormed()
+    .replace(/[\p{Cc}\p{Cf}\ufffe\uffff]/gu, " ")
+    .trim()
+    .slice(0, 120);
+  // The cut can divide a character, and it can leave a space at the end.
+  const name = /[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut;
+  return name.trimEnd();
+};
+/** Gives the cleaned title, or the cleaned fallback when there is no text. */
 export function title(input: unknown, fallback: string) {
   return (
-    (typeof input === "string" ? input : "")
-      .normalize("NFC")
-      .replace(/[\p{Cc}\p{Cf}]/gu, " ")
-      .trim()
-      .slice(0, 120) || fallback
+    cleanTitle(typeof input === "string" ? input : "") || cleanTitle(fallback)
   );
 }

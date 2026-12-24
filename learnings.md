@@ -530,6 +530,57 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
 
 The [website](https://ploplet.xyz/#pricing) defines the waitlist offer. The [paid plan](paid-plan.md) records the launch scope. The [staging limit](src/core/ax.ts) is 40 MiB. Test 100 MiB through the full upload path. The [CLI export command](cli/README.md) returns credentials. Give account content export a separate action.
 
+## 2026-12-24 Performance audit
+
+- The [performance audit](notes/performance-audit-2026-12-23.md) lists the
+  gains, the costs at Breakout and the open decisions.
+- Chrome 157 does not reuse a cached script in a sandboxed frame without an
+  origin. Cache headers on PDF.js do not stop the repeat download.
+  Firefox and Safari are not tested.
+- The bytes of an upload stay as long as its row in `uploads`, also after the
+  ticket expires. A publish can skip the storage check only without a row.
+- Open uploads share one line. Base their time limit on the bytes of the whole
+  publish, not on one file.
+
+## 2026-12-24 Fuzzing
+
+The [fuzzing note](notes/fuzzing-2026-12-24.md) lists the crashes, the
+fixes and the harness in `fuzz/`.
+
+- A lookup in a plain object must use `Object.hasOwn`. The operators `in`
+  and `[key]` also find `constructor`, `toString` and `__proto__`. The
+  fuzzers found this two times: in the type table of `serve()` and in the
+  option parser of the CLI.
+- Make a title well-formed before you store it. D1 changes half of a
+  character, so two answers of one retry key showed different titles.
+  `toWellFormed()` needs `ES2024.String` in `lib` of `tsconfig.json`.
+- The body limit of 256 KiB permits JSON with 5000 levels. Refuse such a
+  value before `JSON.stringify` builds the answer.
+- `HEAD` is a copy of `GET`. Start the copy from the address and the
+  headers. A `HEAD` request can have a body, and a `GET` request can not.
+- The Workers test runtime prints `disconnected: reader canceled` and
+  `disconnected: pump canceled` when the Worker does not read a body. The
+  lines are not output of the Worker. An upload that the Worker refuses
+  makes more noise in a direct call, so the fuzz harness sends each upload
+  through `SELF.fetch`.
+- `wrangler dev --local` accepts a `CF-Connecting-IP` header from the
+  client, and it treats a foreign `Host` as the preview origin. Send
+  `Host: 127.0.0.1:8787` when the server runs on another port.
+- Vitest hides the console output of a test that passes. Use
+  `--silent=false` for a fuzzer.
+- `fuzz/` is not part of `npm test`. Run the fuzzers after a change of a
+  parser, of the publish flow or of the CLI. The stateful fuzzer compares
+  each answer with `fuzz/model.ts`. Change the model when the publish
+  contract changes, or the run reports a false finding.
+- A fuzzer must treat its own errors as findings. The hostile server
+  of the CLI fuzzer failed on its own deep JSON, and the run still
+  reported 0 findings with exit code 0. A passing run prints no
+  traceback.
+- A fuzzer must exit with code 1 on a finding, and it must remove its
+  files from the temporary directory. Both CLI fuzzers failed these
+  rules. `fuzz/test_cli_fuzzers.py` forces the rare paths and checks
+  the rules. Run it after a change of the fuzzers.
+
 ## 2026-12-24 — Retention without an expiry
 
 - A Plop that does not expire keeps its `expires` value and sets

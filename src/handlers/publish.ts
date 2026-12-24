@@ -1,5 +1,6 @@
 // ABOUTME: Publishes, extends and deletes a Plop, stores its files, and
 // ABOUTME: decides which credential may change it and which limits apply.
+import { waitUntil } from "cloudflare:workers";
 import { call } from "../core/account";
 import { newSlug } from "../core/links";
 import type { Env } from "../index";
@@ -14,7 +15,7 @@ import {
   type Limits,
 } from "../core/ax";
 import { hash, hmac, matches, network } from "../core/auth";
-import { program, snapshot } from "../core/r2";
+import { program, snapshot, type Asset } from "../core/r2";
 import { accounts, coverage, paid } from "./account";
 import { pass } from "./lock";
 
@@ -56,11 +57,12 @@ export const supersededMs = 5 * 60000;
 // come from someone who guessed the retry key.
 const replayMs = 15 * 60000;
 const select = `SELECT * FROM plops JOIN plop_versions USING(id) WHERE ${alive} AND `;
-export function read(env: Env, id: string) {
-  return env.DB.prepare(select + "id=? ORDER BY version DESC LIMIT 1")
-    .bind(Date.now(), id)
-    .first<Version>();
-}
+const newest = (env: Env, id: string) =>
+  env.DB.prepare(select + "id=? ORDER BY version DESC LIMIT 1").bind(
+    Date.now(),
+    id,
+  );
+export const read = (env: Env, id: string) => newest(env, id).first<Version>();
 
 /**
  * Reads the newest version of a link, or one numbered version. A numbered
@@ -226,14 +228,42 @@ export async function publish(
   const key = input.retry_key ?? crypto.randomUUID();
   if (typeof key !== "string" || !/^[a-zA-Z0-9_-]{32,128}$/.test(key))
     return error(400, "invalid_key", "Use a private random UUID as retry_key.");
-  if (await limited(env, ip, "write", limits.writes_per_hour))
-    return rateLimited("Publish limit reached.");
+  const secret = env.PLOPLET_SECRET;
   const retry = await hash("retry:" + key);
-  const old = await env.DB.prepare(select + "retry_hash=?")
-    .bind(Date.now(), retry)
-    .first<Version>();
+  // A new Plop takes its id from the retry key, so the pending call and
+  // the commit after the uploads refer to the same storage prefix. The
+  // secret keeps a client from computing the id or the token offline.
+  const derived = await derivedId(secret, key);
+  const started = Date.now();
+  // One call reads all that the checks need. An update needs its newest
+  // version. A new Plop needs the tickets of its uploads.
+  const [hit, used, found] = await env.DB.batch<unknown>([
+    await countStatement(
+      env,
+      "write:" + network(ip),
+      limits.writes_per_hour,
+      3600000,
+    ),
+    env.DB.prepare(
+      "SELECT * FROM plops JOIN plop_versions USING(id) WHERE retry_hash=?",
+    ).bind(retry),
+    typeof id === "string"
+      ? newest(env, id)
+      : env.DB.prepare(
+          "SELECT token_hash,expires FROM uploads WHERE id=?",
+        ).bind(derived),
+  ]);
+  if (!hit.results.length) return rateLimited("Publish limit reached.");
+  const holder = used.results[0] as Version | undefined;
+  const old =
+    holder && (holder.permanent || holder.expires > started)
+      ? holder
+      : undefined;
   const updating = id !== undefined;
-  const current = typeof id === "string" ? await read(env, id) : null;
+  const current =
+    typeof id === "string"
+      ? ((found.results[0] as Version | undefined) ?? null)
+      : null;
   // A create without a credential is anonymous. Each other request proves
   // its credential before it gets any information about the Plop.
   const actor =
@@ -373,11 +403,7 @@ export async function publish(
           : "Create another item.",
       );
   }
-  const secret = env.PLOPLET_SECRET;
-  // A new Plop takes its id from the retry key, so the pending call and
-  // the commit after the uploads refer to the same storage prefix. The
-  // secret keeps a client from computing the id or the token offline.
-  const resource = current?.id ?? old?.id ?? (await derivedId(secret, key));
+  const resource = current?.id ?? old?.id ?? derived;
   const slug = current ? current.slug : old ? old.slug : newSlug();
   // A Plop of an account has no write token. Its hash then matches no token.
   let token =
@@ -409,34 +435,50 @@ export async function publish(
     const ticketFor = (digest: string) =>
       hmac(secret, `upload:${key}:${entry}:${name}:${manifest}:${digest}`);
     const stagedNow = Date.now();
-    const liveUploads = await env.DB.prepare(
-      "SELECT token_hash FROM uploads WHERE id=? AND expires>?",
-    )
-      .bind(resource, stagedNow)
-      .all<{ token_hash: string }>();
-    const staging = liveUploads.results.length > 0;
-    if (!current && staging) {
+    // An expired Plop can still hold this retry key, before the cleanup job
+    // deletes it. Its files have the same prefix, so delete them before this
+    // publish stores any file.
+    if (!current && holder) {
+      // A claim can still save an expired Plop, so its files stay.
+      if ((holder.claim_until ?? 0) > stagedNow)
+        return error(
+          409,
+          "retry_conflict",
+          "Retry key already used for a different request.",
+          "Send the request again with a new retry_key.",
+        );
+      await purge(env, holder.id, stagedNow);
+    }
+    const tickets = current
+      ? []
+      : (found.results as { token_hash: string; expires: number }[]);
+    const live = tickets.filter((t) => t.expires > stagedNow);
+    const staging = live.length > 0;
+    if (staging) {
       const expected = new Set(
         await Promise.all(
           data.staged.map(async (a) => hash(await ticketFor(a.digest))),
         ),
       );
-      if (liveUploads.results.some((r) => !expected.has(r.token_hash)))
+      if (live.some((r) => !expected.has(r.token_hash)))
         return error(
           409,
           "retry_conflict",
           "Retry key already used for a different request.",
         );
     }
-    const absent = [];
-    for (let i = 0; i < data.staged.length; i += 5) {
-      const chunk = data.staged.slice(i, i + 5);
-      const heads = await Promise.all(
-        chunk.map((asset) => env.FILES.head(resource + "/" + asset.digest)),
-      );
-      for (let j = 0; j < chunk.length; j++)
-        if (heads[j]?.size !== chunk[j].size) absent.push(chunk[j]);
-    }
+    // The files of the current version stay until the Plop expires.
+    const stored = new Map<string, number>();
+    if (current)
+      for (const a of JSON.parse(current.manifest) as Asset[])
+        stored.set(a.digest, a.size);
+    const lacking = () =>
+      data.staged.filter((a) => stored.get(a.digest) !== a.size);
+    // A new Plop without a ticket has no stored file. An expired ticket stays
+    // until the cleanup job deletes it together with its file.
+    if ((current || tickets.length) && lacking().length)
+      await addStored(env, resource, stored);
+    const absent = lacking();
     if (
       !current &&
       !staging &&
@@ -511,16 +553,6 @@ export async function publish(
           .map(([digest, body]) => env.FILES.put(resource + "/" + digest, body)),
       );
     const now = Date.now();
-    // If an expired Plop still holds this retry_hash (before cron cleans it),
-    // purge it now so the create can proceed instead of looping on 409.
-    if (!current) {
-      const staleRetry = await env.DB.prepare(
-        "SELECT plops.id FROM plops JOIN plop_versions USING(id) WHERE retry_hash=? AND permanent=0 AND expires<=?",
-      )
-        .bind(retry, now)
-        .first<{ id: string }>();
-      if (staleRetry) await purge(env, staleRetry.id, now);
-    }
     const statements = [];
     // A Plop of an account gets no write token. Its hash then matches none.
     if (!current)
@@ -568,11 +600,19 @@ export async function publish(
         );
       throw e;
     }
-    // A delete can run between the first read and the commit.
-    if (await dropIfGone(env, resource, [...data.bodies.keys()]))
+    // A delete can run between the first read and the commit of an update.
+    // A new Plop has no version to delete before its first commit.
+    if (current && (await dropIfGone(env, resource, [...data.bodies.keys()])))
       return missing();
   }
-  if (current && !old) await env.ROOM.getByName(resource).notify(version);
+  // The version is committed, so a failure here does not fail the publish.
+  // A viewer that misses the message reads the version when it reconnects.
+  if (current && !old)
+    waitUntil(
+      env.ROOM.getByName(resource)
+        .notify(version)
+        .catch((err) => console.error("Notify failed:", resource, err)),
+    );
   // A repeated request changes nothing, so it does not count.
   if (!old) await done(current ? "update" : "create", resource);
   const url = env.APP_ORIGIN + "/" + slug;
@@ -737,6 +777,18 @@ export async function purge(env: Env, id: string, now: number) {
   ]);
 }
 
+/** Adds the digest and the size of each stored file of a Plop to `sizes`. */
+async function addStored(env: Env, id: string, sizes: Map<string, number>) {
+  const prefix = id + "/";
+  let cursor: string | undefined;
+  do {
+    const page = await env.FILES.list({ prefix, cursor });
+    for (const { key, size } of page.objects)
+      sizes.set(key.slice(prefix.length), size);
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+}
+
 /** Deletes inline files that a publish wrote if its Plop is not live. */
 async function dropIfGone(env: Env, id: string, digests: string[]) {
   const row = await env.DB.prepare(
@@ -783,15 +835,22 @@ export async function counted(
   period: number,
 ) {
   if (max <= 0) return true;
+  return !(await (await countStatement(env, key, max, period)).first("hits"));
+}
+
+/** Counts one use of `key`. It returns no row when `max` is reached. */
+async function countStatement(
+  env: Env,
+  key: string,
+  max: number,
+  period: number,
+) {
   const slot = Math.floor(Date.now() / period);
   // The secret keeps a reader of the table from finding the addresses.
   const bucket = await hmac(env.PLOPLET_SECRET, key + ":" + slot);
-  const hits = await env.DB.prepare(
+  return env.DB.prepare(
     "INSERT INTO rate_buckets VALUES (?,1,?) ON CONFLICT(bucket) DO UPDATE SET hits=hits+1 WHERE hits<? RETURNING hits",
-  )
-    .bind(bucket, (slot + 1) * period, max)
-    .first<number>("hits");
-  return !hits;
+  ).bind(bucket, (slot + 1) * period, max);
 }
 
 /** Releases one slot counted by `counted` in the current period. */

@@ -331,7 +331,9 @@ export async function route(req: Request, env: Env): Promise<Response> {
       const event = pageEvents.find((name) => name === data.event);
       if (!event || !Object.hasOwn(landings, String(data.page)))
         return error(400, "event", "Unknown event.");
-      count(env, event, data.page);
+      if (await limited(env, ip, "count", 60))
+        return error(429, "limited", "Too many events.", "Try again next hour.");
+      count(env, event, String(data.page));
       return new Response(null, { status: 204 });
     }
     if (path === "/v1/waitlist") return waitlist(env, ip, data);

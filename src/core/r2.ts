@@ -4,7 +4,7 @@ export type Asset = { path: string; digest: string; size: number };
 export function validPath(path: string) {
   return (
     path.length <= 512 &&
-    !/[\\?#%\p{Cc}\p{Cf}]/u.test(path) &&
+    !/[\\?#%\p{Cc}\p{Cf}\p{Cs}]/u.test(path) &&
     path.split("/").every((p) => p && p !== "." && p !== "..")
   );
 }

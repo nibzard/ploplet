@@ -15,6 +15,34 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 - `plop_versions` no longer caps the version number in its schema. The Worker checks the limit.
 - The worker tests apply every migration through `test/migrate.ts`.
 
+### Fixed
+
+- A publish that repeats the retry key of an expired Plop with an open claim answers `409 retry_conflict`. Before, it deleted files that the claim still needed.
+
+## [0.0.9] - 2026-12-24
+
+### Changed
+
+- The CLI keeps 12 uploads open at one time, not 5.
+- A publish makes fewer D1 and R2 calls. A new Plop with inline files makes 3 D1 calls, not 7. An update checks only the files that the current version lacks.
+- An update does not wait for the message to open viewers. A failed message no longer fails a committed update.
+- `/v1/count` accepts 60 events an hour from each network.
+
+### Fixed
+
+- The CLI gives uploads 1 more second for each 100 KB of the publish. Before, an upload that took longer than 30 seconds failed.
+- A publish that reuses the retry key of an expired Plop keeps its files. Before, the server deleted the expired Plop after it stored the new files, and both had the same storage prefix.
+- A `HEAD` request with a body answers like a `HEAD` request. Before, it caused a `500`.
+- A JSON-RPC request with an `id` that is not a text, a number or `null` gets `-32600 Invalid request`. Before, an `id` with 5000 or more levels of nesting caused a `500`.
+- A publish with a file name that has half of a character gives `400 invalid_path`. Before, the publish answered `200`, and the view page answered `500`.
+- A title with the character `U+FFFE` or `U+FFFF` no longer causes a `500` on the image of the link card. Titles are complete text in NFC.
+- A malformed `CF-Connecting-IP` header no longer causes a `500`.
+- A file with the extension `constructor` or `__proto__` gets the media type `text/plain`. Before, the `Content-Type` header held the text of an internal function or `[object Object]`.
+- The CLI accepts a file with a name such as `constructor` or `toString`. Before, it read the name as an option and found no file.
+- The CLI prints no `[object Object]` when an error answer has a code or a message that is not a text.
+- The document search keeps the last character of a heading that ends a document.
+- `/v1/count` always sends a text page name to the metrics.
+
 ## [0.0.8] - 2026-12-23
 
 ### Added
@@ -178,10 +206,11 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 - `--update`, `--dry-run` and `list`.
 - The command saves update credentials on your computer.
 
-[Unreleased]: https://github.com/nibzard/ploplet/compare/v0.0.8...HEAD
-[0.0.8]: https://github.com/nibzard/ploplet/compare/v0.0.7...v0.0.8
-[0.0.7]: https://github.com/nibzard/ploplet/compare/v0.0.6...v0.0.7
-[0.0.6]: https://github.com/nibzard/ploplet/compare/v0.0.5...v0.0.6
+[Unreleased]: https://github.com/nibzard/ploplet/compare/cli-v0.0.9...HEAD
+[0.0.9]: https://github.com/nibzard/ploplet/compare/cli-v0.0.8...cli-v0.0.9
+[0.0.8]: https://github.com/nibzard/ploplet/compare/cli-v0.0.7...cli-v0.0.8
+[0.0.7]: https://github.com/nibzard/ploplet/compare/cli-v0.0.6...cli-v0.0.7
+[0.0.6]: https://github.com/nibzard/ploplet/compare/v0.0.5...cli-v0.0.6
 [0.0.5]: https://github.com/nibzard/ploplet/compare/v0.0.4...v0.0.5
 [0.0.4]: https://github.com/nibzard/ploplet/compare/v0.0.3...v0.0.4
 [0.0.3]: https://github.com/nibzard/ploplet/compare/v0.0.2...v0.0.3

@@ -404,6 +404,28 @@ test("cleanup leaves a held Plop alone after it expired, until its hold ends", a
   expect(await row(other.made.id)).toBeNull();
 });
 
+test("a repeated publish does not touch the files of a held Plop that expired", async () => {
+  const sent = { files, title: "Dunes", retry_key: crypto.randomUUID() };
+  const made = (await post(sent, "/v1/publish").then(read)) as Made;
+  await change(
+    "UPDATE plops SET owner=?, hold=? WHERE id=?",
+    made.id,
+    "late",
+    Date.now(),
+  );
+  await change(
+    "UPDATE plops SET expires=1, claim_until=? WHERE id=?",
+    made.id,
+    Date.now() + 3600000,
+  );
+  const again = await post(sent, "/v1/publish");
+  const stored = await env.FILES.list({ prefix: made.id + "/" });
+  expect(stored.objects).toHaveLength(1);
+  expect(again.status).toBe(409);
+  expect(await read(again)).toMatchObject({ code: "retry_conflict" });
+  expect(await row(made.id)).not.toBeNull();
+});
+
 test("a checkout that does not start gives the Plop back as it was", async () => {
   await plan("closed", "closed");
   const { made, path } = await linked();
