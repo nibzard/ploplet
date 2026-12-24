@@ -4,6 +4,18 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 
 ## [Unreleased]
 
+### Changed
+
+- The CLI keeps 12 uploads open at one time, not 5.
+- A publish makes fewer D1 and R2 calls. A new Plop with inline files makes 3 D1 calls, not 7. An update checks only the files that the current version lacks.
+- An update does not wait for the message to open viewers. A failed message no longer fails a committed update.
+- `/v1/count` accepts 60 events an hour from each network.
+
+### Fixed
+
+- The CLI gives uploads 1 more second for each 100 KB of the publish. Before, an upload that took longer than 30 seconds failed.
+- A publish that reuses the retry key of an expired Plop keeps its files. Before, the server deleted the expired Plop after it stored the new files, and both had the same storage prefix.
+
 ## [0.0.8] - 2026-12-23
 
 ### Added

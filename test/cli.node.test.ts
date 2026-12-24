@@ -73,6 +73,8 @@ type Fault = {
   dropGets?: number;
   /** Closes the connection of the next uploads. */
   dropUploads?: number;
+  /** Waits this many milliseconds before the answer of each upload. */
+  uploadDelay?: number;
   /** Runs after the server commits a version and before it answers. */
   onReady?: (ready: Data) => Promise<void> | void;
 };
@@ -97,6 +99,7 @@ async function setup() {
   >();
   const calls: Call[] = [];
   const fault: Fault = {};
+  const uploading = { now: 0, most: 0 };
   let root = "";
   const refuse = (code: string, message: string): Data => ({
     code,
@@ -270,6 +273,11 @@ async function setup() {
     const upload = pathname.match(/^\/v1\/uploads\/([0-9a-f]{64})$/);
     if (req.method === "PUT" && upload) {
       calls.push({ method: "PUT", path: pathname, body: {}, bytes: body });
+      if (fault.uploadDelay) {
+        uploading.most = Math.max(uploading.most, ++uploading.now);
+        await new Promise((done) => setTimeout(done, fault.uploadDelay));
+        uploading.now--;
+      }
       const row = tickets.get(upload[1]);
       if (!row || body.length !== row.size || sha256(body) !== row.digest)
         return json(
@@ -393,6 +401,7 @@ async function setup() {
     work,
     calls,
     fault,
+    uploading,
     plops,
     run,
     stop,
@@ -528,6 +537,35 @@ test("uploads large files, then checks sizes and digests", async () => {
     method: "GET",
     path: new URL(result.out.trim()).pathname + ".json",
   });
+});
+
+test("gives a large publish more time than one short request", async () => {
+  const site = await setup();
+  // Time runs 20 times faster, so the 30 seconds of a request are 1.5.
+  // The upload takes 3, which is one minute of real time.
+  site.fault.uploadDelay = 3000;
+  const clock =
+    "const t=AbortSignal.timeout.bind(AbortSignal);AbortSignal.timeout=(ms)=>t(Math.ceil(ms/20))";
+  const report = await site.folder({
+    "index.html": "<h1>Hi</h1>",
+    "clip.mp4": Buffer.alloc(19 * 1048576, 7),
+  });
+  const result = await site.run([report], {
+    NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(clock)}`,
+  });
+  expect(result.code, result.err).toBe(0);
+  // One upload for each file, so no request stopped and started again.
+  expect(site.calls.filter((c) => c.method === "PUT")).toHaveLength(2);
+});
+
+test("keeps twelve uploads open at one time", async () => {
+  const site = await setup();
+  site.fault.uploadDelay = 300;
+  const files: Record<string, string> = { "index.html": "<h1>Hi</h1>" };
+  for (let i = 0; i < 20; i++) files[`${i}.txt`] = `${i}`.repeat(20000);
+  const result = await site.run([await site.folder(files)]);
+  expect(result.code, result.err).toBe(0);
+  expect(site.uploading.most).toBe(12);
 });
 
 test("sends small text and images inline and uploads other small binaries", async () => {

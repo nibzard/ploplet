@@ -525,3 +525,15 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
   later deploy can break the viewer.
 - Codex continued a five-file Plop from the Remix prompt alone. The other
   four files stayed identical.
+
+## 2026-12-24 Performance audit
+
+- The [performance audit](notes/performance-audit-2026-12-23.md) lists the
+  gains, the costs at Breakout and the open decisions.
+- Chrome 157 does not reuse a cached script in a sandboxed frame without an
+  origin. Cache headers on PDF.js do not stop the repeat download.
+  Firefox and Safari are not tested.
+- The bytes of an upload stay as long as its row in `uploads`, also after the
+  ticket expires. A publish can skip the storage check only without a row.
+- Open uploads share one line. Base their time limit on the bytes of the whole
+  publish, not on one file.

@@ -267,6 +267,8 @@ export async function route(req: Request, env: Env): Promise<Response> {
       const event = pageEvents.find((name) => name === data.event);
       if (!event || !Object.hasOwn(landings, String(data.page)))
         return error(400, "event", "Unknown event.");
+      if (await limited(env, ip, "count", 60))
+        return error(429, "limited", "Too many events.", "Try again next hour.");
       count(env, event, data.page);
       return new Response(null, { status: 204 });
     }
