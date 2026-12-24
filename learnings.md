@@ -608,3 +608,32 @@ version `2026-10`, read on 2026-12-24).
 - The local mail of the account Worker is a file for each message. The
   name of the file is the address of the mail link token, not of the
   reader. Read the newest file.
+
+## 2026-12-24 — Export
+
+Sources: the limits page of Workers
+(<https://developers.cloudflare.com/workers/platform/limits/>, read on
+2026-12-24), the Worker tests (`test/export.workers.test.ts`) and the
+local dev server.
+
+- Workers Paid permits 10,000 subrequests in one request by default.
+  A read from R2 or D1 is a subrequest. Workers Free permits 1,000 reads
+  from internal services. An export reads each file one time, so it stops
+  at 9,000 files and Plops in all, before its first byte.
+- Workers Paid permits 30 seconds of CPU time in one request by default,
+  and 5 minutes through `limits.cpu_ms`. Workers Free permits 10 ms. The
+  CRC-32 of the ZIP writer runs at about 280 MB per second in V8 (256 MiB
+  in 913 ms, Node 24). An export near 4 GiB needs about 15 seconds.
+- A response body that ends with an error makes no log line on the HTTP
+  path of `wrangler dev`. The client gets a short file. In the Worker
+  tests, the same error through `SELF.fetch` prints three lines
+  `uncaught exception`. They come from the test runner. A direct call of
+  the handler prints none, so test a stream that fails through a direct
+  call.
+- A metric that is written at the end of a response body needs
+  `waitUntil` from `cloudflare:workers`. The request can end before an
+  `await` in the metric completes. `waitUntil` throws nothing when a test
+  calls it outside a request.
+- A `ReadableStream` with a `pull` function reads one block more than the
+  reader took. A test that counts the calls of a lazy source must read
+  three blocks before it asserts.

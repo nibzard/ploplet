@@ -16,6 +16,7 @@ import cli from "../cli/package.json";
 import { asset, view } from "./handlers/view";
 import { handle as account } from "./handlers/account";
 import { claim, claimPage } from "./handlers/keep";
+import { exportPlop } from "./handlers/export";
 import { proLimits } from "./core/ax";
 import { count, mark, pageEvents, track, type Event } from "./metrics";
 import { waitlist, confirm, confirmPage } from "./handlers/waitlist";
@@ -250,6 +251,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
       "/v1/extend",
       "/v1/delete",
       "/v1/claim",
+      "/v1/export",
       "/v1/waitlist",
       "/v1/waitlist/confirm",
       "/v1/count",
@@ -288,6 +290,8 @@ export async function route(req: Request, env: Env): Promise<Response> {
     if (path === "/v1/extend") return extend(env, data, done);
     if (path === "/v1/delete") return remove(env, data, done);
     if (path === "/v1/claim") return claim(env, ip, data, (m) => mark(env, req, m));
+    if (path === "/v1/export")
+      return exportPlop(env, ip, data, (m) => mark(env, req, m));
     if (path === "/v1/count") {
       if (req.headers.get("Origin") !== origin) return missing();
       const event = pageEvents.find((name) => name === data.event);

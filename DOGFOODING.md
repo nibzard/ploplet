@@ -56,3 +56,20 @@
   again, and the viewer still answered `200`.
 - Not run: a checkout at Polar, a paid plan in a browser, and the live
   deployment.
+
+## 2026-12-24 export
+
+- Published an anonymous Plop on the local Ploplet Worker (port 8787) with
+  `curl`. `POST /v1/export` with the write token gave an archive of 1,225
+  bytes in 30 ms. `unzip -t` found no error. The archive held
+  `manifest.json` and `v/1/index.html` with the published bytes.
+- The test archive of the ZIP writer (`test/zip.node.test.ts`) also opened
+  with `unzip -t`, `unzip -l` and the `zipfile` module of Python. A name
+  with `é`, an empty file and a 3 MiB file in 64 KiB blocks came back with
+  the correct check and the correct bytes.
+- Removed the stored file of the Plop from the local R2 folder, then
+  exported again. The answer began with `200` and stopped after 1,012
+  bytes. `curl` reported error 18. The log of the Worker held no exception.
+- Not run: a download in a browser, an export of an account with real
+  data, a large export on the deployed Worker, and the CPU time of an
+  export with many GiB.

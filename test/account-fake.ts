@@ -38,6 +38,8 @@ const prices = [
   },
 ];
 const plans = new Map<string, Plan>();
+/** Fields of a plan that a test sets, such as its start, its end and its history. */
+const details = new Map<string, object>();
 /** The accounts that have an open checkout. */
 const checking = new Set<string>();
 const hangs = new Set<string>();
@@ -75,6 +77,7 @@ export async function fake(request: Request): Promise<Response> {
   >;
   if (call === "__plan") {
     plans.set(body.account, body.plan as Plan);
+    details.set(body.account, (body.details as unknown as object) ?? {});
     checking.delete(body.account);
     return json({});
   }
@@ -112,6 +115,7 @@ export async function fake(request: Request): Promise<Response> {
     revision: 1,
     checked_at: Date.now(),
     history: [],
+    ...details.get(a),
   });
   if (state() === "down") return json({ code: "unavailable" }, 503);
   switch (call) {

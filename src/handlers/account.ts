@@ -13,6 +13,7 @@ import {
   type Session,
 } from "../core/account";
 import { error, missing } from "../core/ax";
+import { handle as dashboard } from "./dashboard";
 import { escape, page } from "../core/ui";
 import type { Env } from "../index";
 import { brand } from "../brand";
@@ -356,8 +357,9 @@ async function signOut(env: Env, req: Request) {
 }
 
 /**
- * The pages of a signed-in browser. Null when the address is not one of
- * them. Without the account Worker, each of these addresses is unknown.
+ * The pages of a signed-in browser, and after them the dashboard. Null
+ * when the address is not one of them. Without the account Worker, each of
+ * these addresses is unknown.
  */
 export async function handle(
   req: Request,
@@ -371,5 +373,5 @@ export async function handle(
   if (req.method === "GET" && path === "/auth/callback")
     return callback(env, req, url);
   if (req.method === "POST" && path === "/logout") return signOut(env, req);
-  return null;
+  return dashboard(req, env, url);
 }
