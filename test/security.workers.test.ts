@@ -394,22 +394,27 @@ test("media loads by address, and other sites cannot embed it", async () => {
       })
     ).status,
   ).toBe(404);
-  expect((await load("chart.png", { "Sec-Fetch-Dest": "image" })).status).toBe(
-    200,
-  );
+  // Each answer is read to the end. A body that nothing reads makes the test
+  // runtime print an error that does not come from the Worker.
+  const imageBytes = async (headers: Record<string, string>) => {
+    const res = await load("chart.png", headers);
+    return { status: res.status, bytes: (await res.arrayBuffer()).byteLength };
+  };
+  expect(await imageBytes({ "Sec-Fetch-Dest": "image" })).toEqual({
+    status: 200,
+    bytes: image.length,
+  });
   for (const referer of ["https://example.org/page", "not a url"])
     expect(
-      (await load("chart.png", { "Sec-Fetch-Dest": "image", Referer: referer }))
+      (await imageBytes({ "Sec-Fetch-Dest": "image", Referer: referer }))
         .status,
     ).toBe(404);
   expect(
-    (
-      await load("chart.png", {
-        "Sec-Fetch-Dest": "image",
-        Referer: preview + "/v/x/1/index.html",
-      })
-    ).status,
-  ).toBe(200);
+    await imageBytes({
+      "Sec-Fetch-Dest": "image",
+      Referer: preview + "/v/x/1/index.html",
+    }),
+  ).toEqual({ status: 200, bytes: image.length });
   expect(
     (
       await SELF.fetch(base + "chart.png?download=1", {
