@@ -95,6 +95,8 @@ test("publish calls are limited for each IPv6 /64 network", async () => {
   expect(network("2001:db8:1:2:aaaa:bbbb:cccc:dddd")).toBe("2001:db8:1:2::/64");
   expect(network("::ffff:192.0.2.1")).toBe("192.0.2.1");
   expect(network("192.0.2.1")).toBe("192.0.2.1");
+  // An address with more than eight groups is its own key.
+  expect(network("1:2:3:4:5:6:7:8::9:10")).toBe("1:2:3:4:5:6:7:8::9:10");
   // An empty file map is refused, but the call still counts.
   const call = (ip: string) =>
     post({ files: {}, retry_key: crypto.randomUUID() }, "/v1/publish", ip);
@@ -471,13 +473,11 @@ test("an upload with a wrong length or digest stores nothing", async () => {
   const big = "w".repeat(50000);
   const { first, url } = await pendingUpdate(big);
   const before = await stored(first.id);
-  // A stream sends no Content-Length, so the byte count decides.
+  // The request takes the HTTP path, as a client sends it. A direct call
+  // with a wrong length makes the test runtime print errors that do not
+  // come from the Worker.
   const send = (text: string) =>
-    upload(
-      env,
-      url.split("/").pop()!,
-      new Request(url, { method: "PUT", body: new Blob([text]).stream() }),
-    );
+    SELF.fetch(url, { method: "PUT", body: text });
   for (const [text, code] of [
     [big.slice(1), "size_mismatch"],
     [big + "w", "size_mismatch"],
@@ -757,6 +757,72 @@ test("missing R2 object for a live Plop logs console.error", async () => {
     expect(errSpy).toHaveBeenCalledTimes(2);
     expect(String(errSpy.mock.calls[0].join(" "))).toContain(made.id);
     expect(String(errSpy.mock.calls[1].join(" "))).toContain(made.id);
+  } finally {
+    errSpy.mockRestore();
+  }
+});
+
+test("a HEAD request with a body answers like HEAD", async () => {
+  // The pool sends no body with HEAD, so the test changes the method of a
+  // request that has one.
+  const request = new Request(root, { method: "POST", body: "x" });
+  Object.defineProperty(request, "method", { value: "HEAD" });
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const res = await worker.fetch(request, env, {} as ExecutionContext);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("");
+    expect(errSpy).not.toHaveBeenCalled();
+  } finally {
+    errSpy.mockRestore();
+  }
+});
+
+test("an MCP id that is not a text or a number is an invalid request", async () => {
+  // The answer sends the id back. A deep one does not fit the call stack.
+  const id = JSON.parse("[".repeat(5000) + "]".repeat(5000));
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const res = await post({ jsonrpc: "2.0", id, method: "ping" }, "/mcp");
+    expect(await res.json()).toEqual({
+      jsonrpc: "2.0",
+      id: null,
+      error: { code: -32600, message: "Invalid request" },
+    });
+    expect(errSpy).not.toHaveBeenCalled();
+  } finally {
+    errSpy.mockRestore();
+  }
+});
+
+test("broken characters in a file name or a title cause no failure", async () => {
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    // The half of a character can not be a file address.
+    const res = await post({
+      files: { "index.html": "<h1>Hi</h1>", "a\ud800b.txt": "hi" },
+    });
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("invalid_path");
+    // The stored title is the title that the answer gives, so the same
+    // request again is the same Plop.
+    const input = {
+      files: { "a.md": "hi" },
+      title: "x\ud800y",
+      retry_key: crypto.randomUUID(),
+    };
+    const first = await (await post(input)).json();
+    expect(first.title).toBe("x\ufffdy");
+    expect(await (await post(input)).json()).toMatchObject({
+      version: 1,
+      title: "x\ufffdy",
+    });
+    // The link card draws the title as XML, which refuses some characters.
+    const card = await (await post({ files, title: "a\uffffb" })).json();
+    const og = await SELF.fetch(card.url + "/og.png");
+    expect(og.status).toBe(200);
+    expect(og.headers.get("Content-Type")).toBe("image/png");
+    expect(errSpy).not.toHaveBeenCalled();
   } finally {
     errSpy.mockRestore();
   }

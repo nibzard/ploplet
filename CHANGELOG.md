@@ -15,6 +15,16 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 
 - The CLI gives uploads 1 more second for each 100 KB of the publish. Before, an upload that took longer than 30 seconds failed.
 - A publish that reuses the retry key of an expired Plop keeps its files. Before, the server deleted the expired Plop after it stored the new files, and both had the same storage prefix.
+- A `HEAD` request with a body answers like a `HEAD` request. Before, it caused a `500`.
+- A JSON-RPC request with an `id` that is not a text, a number or `null` gets `-32600 Invalid request`. Before, an `id` with 5000 or more levels of nesting caused a `500`.
+- A publish with a file name that has half of a character gives `400 invalid_path`. Before, the publish answered `200`, and the view page answered `500`.
+- A title with the character `U+FFFE` or `U+FFFF` no longer causes a `500` on the image of the link card. Titles are complete text in NFC.
+- A malformed `CF-Connecting-IP` header no longer causes a `500`.
+- A file with the extension `constructor` or `__proto__` gets the media type `text/plain`. Before, the `Content-Type` header held the text of an internal function or `[object Object]`.
+- The CLI accepts a file with a name such as `constructor` or `toString`. Before, it read the name as an option and found no file.
+- The CLI prints no `[object Object]` when an error answer has a code or a message that is not a text.
+- The document search keeps the last character of a heading that ends a document.
+- `/v1/count` always sends a text page name to the metrics.
 
 ## [0.0.8] - 2026-12-23
 

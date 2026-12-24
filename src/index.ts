@@ -70,7 +70,14 @@ export default {
               "Try again later.",
             ))
           : await route(
-              isHead ? new Request(request, { method: "GET" }) : request,
+              // A request with a body can not be the base of a GET request, so
+              // the copy starts from the address and takes the headers.
+              isHead
+                ? new Request(request.url, {
+                    method: "GET",
+                    headers: request.headers,
+                  })
+                : request,
               env,
             );
       if (isHead && response.status !== 101)

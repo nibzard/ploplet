@@ -67,7 +67,8 @@ export async function serve(
     md: "text/plain",
   };
   const ext = path.split(".").pop()?.toLowerCase() ?? "";
-  const type = types[ext] ?? "text/plain";
+  // An own property only: `constructor` and `__proto__` are file names too.
+  const type = Object.hasOwn(types, ext) ? types[ext] : "text/plain";
   const html = type === "text/html";
   if (dest === "document" || (html && dest !== "iframe")) {
     await file.body.cancel();

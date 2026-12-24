@@ -537,3 +537,34 @@ Local examples need to redirect from the preview hostname to the app. Keep examp
   ticket expires. A publish can skip the storage check only without a row.
 - Open uploads share one line. Base their time limit on the bytes of the whole
   publish, not on one file.
+
+## 2026-12-24 Fuzzing
+
+The [fuzzing note](notes/fuzzing-2026-12-24.md) lists the crashes, the
+fixes and the harness in `fuzz/`.
+
+- A lookup in a plain object must use `Object.hasOwn`. The operators `in`
+  and `[key]` also find `constructor`, `toString` and `__proto__`. The
+  fuzzers found this two times: in the type table of `serve()` and in the
+  option parser of the CLI.
+- Make a title well-formed before you store it. D1 changes half of a
+  character, so two answers of one retry key showed different titles.
+  `toWellFormed()` needs `ES2024.String` in `lib` of `tsconfig.json`.
+- The body limit of 256 KiB permits JSON with 5000 levels. Refuse such a
+  value before `JSON.stringify` builds the answer.
+- `HEAD` is a copy of `GET`. Start the copy from the address and the
+  headers. A `HEAD` request can have a body, and a `GET` request can not.
+- The Workers test runtime prints `disconnected: reader canceled` and
+  `disconnected: pump canceled` when the Worker does not read a body. The
+  lines are not output of the Worker. An upload that the Worker refuses
+  makes more noise in a direct call, so the fuzz harness sends each upload
+  through `SELF.fetch`.
+- `wrangler dev --local` accepts a `CF-Connecting-IP` header from the
+  client, and it treats a foreign `Host` as the preview origin. Send
+  `Host: 127.0.0.1:8787` when the server runs on another port.
+- Vitest hides the console output of a test that passes. Use
+  `--silent=false` for a fuzzer.
+- `fuzz/` is not part of `npm test`. Run the fuzzers after a change of a
+  parser, of the publish flow or of the CLI. The stateful fuzzer compares
+  each answer with `fuzz/model.ts`. Change the model when the publish
+  contract changes, or the run reports a false finding.

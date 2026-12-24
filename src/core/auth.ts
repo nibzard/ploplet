@@ -39,6 +39,8 @@ export function network(ip: string) {
   const [head, tail] = ip.split("::");
   const left = head ? head.split(":") : [];
   const right = tail ? tail.split(":") : [];
+  // An address with more than eight groups is not IPv6, so it is its own key.
+  if (left.length + right.length > 8) return ip;
   const groups =
     tail === undefined
       ? left

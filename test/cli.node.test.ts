@@ -504,6 +504,31 @@ test("publishes one file with its own name as the path", async () => {
   expect(Object.keys(site.calls[0].body.files as Data)).toEqual(["report.md"]);
 });
 
+test("publishes a file whose name is a property of Object.prototype without ./", async () => {
+  const site = await setup();
+  // A name without ./ is a path in the current folder.
+  const start = process.cwd();
+  process.chdir(site.work);
+  try {
+    for (const name of [
+      "constructor",
+      "toString",
+      "__proto__",
+      "hasOwnProperty",
+    ]) {
+      await writeFile(join(site.work, name), `# ${name}`);
+      const result = await site.run([name]);
+      expect(result.code, result.err).toBe(0);
+      expect(result.out).toMatch(link(site));
+      expect(result.err).toContain(verified(1, 1));
+      const sent = site.calls.filter((c) => c.path === "/v1/publish");
+      expect(Object.keys(sent.at(-1)!.body.files as Data)).toEqual([name]);
+    }
+  } finally {
+    process.chdir(start);
+  }
+});
+
 test("uploads large files, then checks sizes and digests", async () => {
   const site = await setup();
   const big = "<h1>Big</h1>" + "x".repeat(40000);
@@ -1477,6 +1502,54 @@ test("explains an update that the server refuses, with a way back", async () => 
     `Update of ${id} failed: Resource unavailable. [not_found] The Plop may have expired (the saved expiry is ${before.expires_at}), or the saved token is not valid for it. \`ploplet list\` shows the saved Plops and their expiry.\n`,
   );
   expect((await site.record(id)).version).toBe(2);
+});
+
+test("an answer with a code or a message that is not a string prints no object", async () => {
+  const site = await setup();
+  const report = await site.folder({ "index.html": "Hi" });
+  const url = (await site.run([report])).out.trim();
+  const id = await site.idOf(url);
+  // The contract has a string code and a string message. Another server
+  // can send another type, and the message must stay readable.
+  const odd = [
+    [{ code: { why: 1 }, message: "Try later." }, "Try later.\n"],
+    [{ code: 7, message: "Try later." }, "Try later.\n"],
+    [{ code: ["a", "b"], message: "Try later." }, "Try later.\n"],
+    [{ code: "busy", message: { text: "Try later." } }, ""],
+  ];
+  for (const [fields, text] of odd) {
+    site.fault.answer = (path) =>
+      path === "/v1/publish" ? [409, fields] : null;
+    const refused = await site.run([report, "--update", id]);
+    expect(refused.code, refused.err).toBe(1);
+    expect(refused.out).toBe("");
+    // A message that is not a string gives the line for the status.
+    expect(refused.err).toBe(
+      text ? `Update of ${id} failed: ${text}` : `Update of ${id} failed: the server answered 409 at ${site.root}.\n`,
+    );
+  }
+  // The extend route repeats the message of the server after its own text.
+  const limit = new Date(Date.now() + 3600000).toISOString();
+  site.fault.answer = (path) =>
+    path === "/v1/extend"
+      ? [409, { code: "max_lifetime", expires_at: limit, message: ["busy"] }]
+      : null;
+  const full = await site.run(["extend", url]);
+  expect(full.code, full.err).toBe(1);
+  expect(full.err).toMatch(
+    new RegExp(
+      `^${url} already expires at .+\\. That is the latest expiry: To share the files after that, publish them again for a new link\\.\\n$`,
+    ),
+  );
+  site.fault.answer = (path) =>
+    path === "/v1/extend"
+      ? [409, { code: "max_lifetime", expires_at: limit, message: "It is full." }]
+      : null;
+  const said = await site.run(["extend", url]);
+  expect(said.code).toBe(1);
+  expect(said.err).toContain(
+    "That is the latest expiry: It is full. To share the files after that,",
+  );
 });
 
 test("sends no write token of one server to another server", async () => {

@@ -269,7 +269,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
         return error(400, "event", "Unknown event.");
       if (await limited(env, ip, "count", 60))
         return error(429, "limited", "Too many events.", "Try again next hour.");
-      count(env, event, data.page);
+      count(env, event, String(data.page));
       return new Response(null, { status: 204 });
     }
     if (path === "/v1/waitlist") return waitlist(env, ip, data);

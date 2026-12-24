@@ -520,8 +520,12 @@ async function extend(dir, root, ref, asJson, envToken) {
       await store(location, { ...previous, expires_at: data.expires_at }).catch(
         () => {},
       );
+    const said =
+      typeof data.message === "string" && data.message
+        ? ` ${data.message}`
+        : "";
     throw Error(
-      `${name} already expires at ${formatExpiry(data.expires_at)}. That is the latest expiry: ${data.message ?? ""} To share the files after that, publish them again for a new link.`,
+      `${name} already expires at ${formatExpiry(data.expires_at)}. That is the latest expiry:${said} To share the files after that, publish them again for a new link.`,
     );
   }
   if (!isReadyExtend(response, data, id)) {
@@ -576,7 +580,8 @@ function parse(args) {
   const options = {};
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg in boolFlags) {
+    // An own property only: `constructor` and `toString` are file names too.
+    if (Object.hasOwn(boolFlags, arg)) {
       options[boolFlags[arg]] = true;
       continue;
     }
@@ -985,7 +990,11 @@ function reason(data, status, where) {
       typeof data.next_action === "string" && data.next_action
         ? ` ${data.next_action}`
         : "";
-    const text = `${data.message}${data.code ? ` [${data.code}]` : ""}${step}`;
+    // The code and the next step are strings in the contract. Another
+    // type prints as an object, so only a string goes in the message.
+    const code =
+      typeof data.code === "string" && data.code ? ` [${data.code}]` : "";
+    const text = `${data.message}${code}${step}`;
     return /[.!?\]]$/.test(text) ? text : `${text}.`;
   }
   return status === undefined

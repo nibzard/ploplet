@@ -11,14 +11,21 @@ export async function rpc(
   version = "0.0.1",
 ) {
   const { id, method } = body;
+  // JSON-RPC permits a text, a number or null. Any other value goes back to
+  // the client in the answer, so the answer names no request.
+  const named = typeof id === "string" || typeof id === "number" ? id : null;
   const send = (result: unknown) =>
     Response.json(
-      { jsonrpc: "2.0", id, result },
+      { jsonrpc: "2.0", id: named, result },
       { headers: { "Cache-Control": "no-store" } },
     );
   const fail = (code: number, message: string) =>
-    Response.json({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
-  if (body.jsonrpc !== "2.0" || typeof method !== "string")
+    Response.json({ jsonrpc: "2.0", id: named, error: { code, message } });
+  if (
+    body.jsonrpc !== "2.0" ||
+    typeof method !== "string" ||
+    (id !== undefined && id !== null && named === null)
+  )
     return fail(-32600, "Invalid request");
   if (id === undefined) return new Response(null, { status: 202 });
   if (method === "initialize")
