@@ -5,6 +5,7 @@ import { route } from "./routes";
 import { error } from "./core/ax";
 import { settleHolds } from "./handlers/keep";
 import { purge } from "./handlers/publish";
+import { mark } from "./metrics";
 
 export interface Env {
   ASSETS: Fetcher;
@@ -125,9 +126,22 @@ export default {
   },
   async scheduled(_, env) {
     // Holds end before the sweep, so that a released Plop can go at once.
-    await settleHolds(env, Date.now() + 15000);
-    await sweep(env, Date.now() + 25000);
-    await orphans(env, Date.now() - 3600000);
+    // A step that fails does not stop the next one. The run then fails at
+    // its end, so that Cloudflare shows it.
+    let failure: unknown;
+    for (const [code, step] of [
+      ["holds", () => settleHolds(env, Date.now() + 15000)],
+      ["expired", () => sweep(env, Date.now() + 25000)],
+      ["orphans", () => orphans(env, Date.now() - 3600000)],
+    ] as const)
+      try {
+        await step();
+      } catch (err) {
+        console.error("Cleanup failed:", code, err);
+        await mark(env, null, { event: "cleanup", ok: false, code });
+        failure ??= err;
+      }
+    if (failure) throw failure;
   },
 } satisfies ExportedHandler<Env>;
 
@@ -138,10 +152,14 @@ const plopBatches = 4;
 const uploadBatch = 200;
 const uploadBatches = 5;
 
-/** Deletes expired Plops, abandoned uploads and old rate buckets. */
+/**
+ * Deletes expired Plops, abandoned uploads and old rate buckets. It records
+ * how many Plops went and whether each delete worked.
+ */
 export async function sweep(env: Env, deadline: number) {
   const now = Date.now();
   const failed = new Set<string>();
+  let gone = 0;
   for (let i = 0; i < plopBatches && Date.now() < deadline; i++) {
     const rows = await env.DB.prepare(
       // A claim that waits for its payment holds its Plop until `claim_until`.
@@ -156,6 +174,7 @@ export async function sweep(env: Env, deadline: number) {
       try {
         await purge(env, id, now);
         progressed = true;
+        gone++;
       } catch (err) {
         failed.add(id);
         console.error("Purge failed:", id, err);
@@ -196,6 +215,13 @@ export async function sweep(env: Env, deadline: number) {
   await env.DB.prepare("DELETE FROM rate_buckets WHERE expires<=?")
     .bind(now)
     .run();
+  await mark(env, null, {
+    event: "cleanup",
+    ok: !failed.size,
+    code: "expired",
+    n: failed.size || gone,
+    ms: Date.now() - now,
+  });
 }
 
 /**
@@ -228,4 +254,6 @@ export async function orphans(env: Env, before: number) {
   // R2 deletes at most 1,000 keys in one call.
   for (let i = 0; i < keys.length; i += 1000)
     await env.FILES.delete(keys.slice(i, i + 1000));
+  if (keys.length)
+    await mark(env, null, { event: "cleanup", code: "orphans", n: keys.length });
 }

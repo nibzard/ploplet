@@ -532,7 +532,17 @@ test("the usage event says how an export ended, and nothing private", async () =
     { path: "a.txt", digest: "0".repeat(64), size: zipBytes },
   ]);
   expect((await send(ask)).status).toBe(413);
-  await expect.poll(() => points.length).toBe(3);
+  await expect.poll(() => points.length).toBe(4);
+  // The refused call has its own event, which names no Plop.
+  const refused = points.findIndex((p) => p.blobs[0] === "refused");
+  expect(points.splice(refused, 1)[0]!.blobs.slice(0, 6)).toEqual([
+    "refused",
+    "no",
+    "export.export_too_large",
+    "",
+    "",
+    "",
+  ]);
   // The event names the outcome, the plan and the time. It holds a keyed
   // hash in place of each identifier.
   expect(points.map((p) => p.blobs.slice(0, 4))).toEqual([

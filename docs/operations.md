@@ -68,11 +68,18 @@ Run `npm run stats`. It uses your Wrangler login and prints:
 - New Plops, updates and views, each with the previous period.
 - The new Plops that somebody opened in a browser.
 - Weekly retention, the publish channels and the waitlist by plan.
+- The paid plan by week: plan selections, reservations, sign-ins, checkouts, paid, renewed and canceled plans, keeps, unlocks, exports and active accounts.
+- **Needs a look**: failures by week, and Plops whose payment or data needs a check. Each value except the last one is 0 in a healthy service.
+- Refused calls by action and error code, the publish time by channel and size, and the storage by kind of Plop.
 
-The Worker writes the events to the Analytics Engine dataset `ploplet_events` ([src/metrics.ts](../src/metrics.ts)). Cloudflare keeps them for three months. Know the limits of the numbers:
+The Worker writes the events to the Analytics Engine dataset `ploplet_events` ([src/metrics.ts](../src/metrics.ts)). The account Worker writes to `letware_account_events`. Cloudflare keeps both for three months. The report prints no email address and no link. Know the limits of the numbers:
 
-- Ploplet has no accounts. A publisher is one network address, so an office counts once and a cloud agent can count many times.
+- A publisher is one network address, also for an account. So an office counts once and a cloud agent can count many times.
 - Your own publishes count too.
+- An account count is the number of accounts with an event on the dashboard, a keep, an export or a key. A publish does not count there.
+- Letware counts sign-ins for all products together when an event names no product.
+- The report covers what Ploplet and the account Worker saw. Polar has the exact amounts, refunds and disputes.
+- `npm run stats` sends no alert. Run it each week, and each day during the pilot.
 - The `cli` channel includes other Node.js clients, because they send the same `User-Agent`.
 - A new `PLOPLET_SECRET` changes every code, so all publishers look new.
 

@@ -920,7 +920,7 @@ test("the dashboard records its events under pseudonyms only", async () => {
     // A random name of one request links its events, and a duration goes with each one.
     expect(p.indexes).toHaveLength(1);
     expect(p.indexes[0]).toMatch(/^[0-9a-f]{16}$/);
-    expect(p.doubles).toEqual([expect.any(Number)]);
+    expect(p.doubles).toEqual([expect.any(Number), -1]);
   }
   // No point holds an account, an identifier, a title or a file name.
   const all = JSON.stringify(points);

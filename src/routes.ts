@@ -28,8 +28,16 @@ import {
   unlockLife,
 } from "./handlers/lock";
 import { proLimits } from "./core/ax";
-import { count, mark, pageEvents, track, type Event } from "./metrics";
-import { waitlist, confirm, confirmPage } from "./handlers/waitlist";
+import {
+  count,
+  judged,
+  mark,
+  track,
+  type Event,
+  type PageEvent,
+  type Stored,
+} from "./metrics";
+import { waitlist, confirm, confirmPage, plans } from "./handlers/waitlist";
 import { escape, page, webTools } from "./core/ui";
 import { linkSeal, markFile } from "./core/seal";
 import { brand } from "./brand";
@@ -333,26 +341,52 @@ export async function route(req: Request, env: Env): Promise<Response> {
     if (!data || typeof data !== "object" || Array.isArray(data))
       return error(400, "body", "Supply a JSON object.");
     const ip = req.headers.get("CF-Connecting-IP") ?? "local";
-    const done = (event: Event, id: string) => track(env, req, event, id);
-    const run = (args: Record<string, unknown>) => publish(env, ip, args, done);
+    const began = Date.now();
+    const done = (event: Event, id: string, stored?: Stored) =>
+      track(env, req, event, id, Date.now() - began, stored);
+    const told = (action: string, work: Promise<Response>) =>
+      judged(env, req, action, work);
+    type Args = Record<string, unknown>;
+    const run = (args: Args) =>
+      told("publish", publish(env, ip, args, done));
+    const longer = (args: Args) => told("extend", extend(env, args, done));
+    const drop = (args: Args) => told("delete", remove(env, args, done));
     if (path === "/v1/publish") return run(data);
-    if (path === "/v1/extend") return extend(env, data, done);
-    if (path === "/v1/delete") return remove(env, data, done);
-    if (path === "/v1/claim") return claim(env, ip, data, (m) => mark(env, req, m));
+    if (path === "/v1/extend") return longer(data);
+    if (path === "/v1/delete") return drop(data);
+    if (path === "/v1/claim")
+      return told("claim", claim(env, ip, data, (m) => mark(env, req, m)));
     if (path === "/v1/export")
-      return exportPlop(env, ip, data, (m) => mark(env, req, m));
+      return told("export", exportPlop(env, ip, data, (m) => mark(env, req, m)));
     if (path === "/v1/count") {
       if (req.headers.get("Origin") !== origin) return missing();
-      const event = pageEvents.find((name) => name === data.event);
-      if (!event || !Object.hasOwn(landings, String(data.page)))
-        return error(400, "event", "Unknown event.");
+      const { event } = data;
+      const page = String(data.page);
+      const known =
+        event === "plan"
+          ? plans.has(page)
+          : (event === "open" || event === "prompt") &&
+            Object.hasOwn(landings, page);
+      if (!known) return error(400, "event", "Unknown event.");
       if (await limited(env, ip, "count", 60))
         return error(429, "limited", "Too many events.", "Try again next hour.");
-      count(env, event, String(data.page));
+      count(env, event as PageEvent, page);
       return new Response(null, { status: 204 });
     }
-    if (path === "/v1/waitlist") return waitlist(env, ip, data);
-    if (path === "/v1/waitlist/confirm") return confirm(env, ip, data);
+    if (path === "/v1/waitlist" || path === "/v1/waitlist/confirm") {
+      const asks = path === "/v1/waitlist";
+      const res = await told(
+        "waitlist",
+        asks ? waitlist(env, ip, data) : confirm(env, ip, data),
+      );
+      if (res.ok)
+        await mark(env, req, {
+          event: "waitlist",
+          code: asks ? "asked" : "confirmed",
+          plan: (await res.clone().json<{ plan: string }>()).plan,
+        });
+      return res;
+    }
     return rpc(
       data,
       "ploplet",
@@ -367,14 +401,14 @@ export async function route(req: Request, env: Env): Promise<Response> {
           name: "ploplet_extend",
           description: `Move the expiry of a Plop to ${limits.hours} hours from now. Needs the id and the write_token of the first publish, or an update key. A Plop expires at most ${limits.max_days} days after its first publish. A permanent Plop has no expiry, and this changes nothing.`,
           inputSchema: credentials,
-          run: (args) => extend(env, args, done),
+          run: longer,
         },
         {
           name: "ploplet_delete",
           description:
             "Delete a Plop now: every version and every file. Needs the id and the write_token of the first publish. An update key cannot delete. The link stops working at once.",
           inputSchema: credentials,
-          run: (args) => remove(env, args, done),
+          run: drop,
         },
         {
           name: "ploplet_status",
@@ -400,7 +434,12 @@ export async function route(req: Request, env: Env): Promise<Response> {
   if (req.method === "PUT" && path.startsWith("/v1/uploads/")) {
     if (req.headers.has("Origin") && req.headers.get("Origin") !== origin)
       return missing();
-    return upload(env, path.slice("/v1/uploads/".length), req);
+    return judged(
+      env,
+      req,
+      "upload",
+      upload(env, path.slice("/v1/uploads/".length), req),
+    );
   }
   if (req.method === "GET" && path === "/mcp") {
     const res = error(405, "method", "Use POST for MCP requests.", "Send a JSON-RPC POST request to /mcp.");
@@ -414,7 +453,9 @@ export async function route(req: Request, env: Env): Promise<Response> {
     headers.set("Allow", "GET, HEAD");
     return new Response(res.body, { status: 405, headers });
   }
-  if (path === "/" && !markdown)
+  if (path === "/" && !markdown) {
+    // The price list link of an open Plop has this mark.
+    if (url.searchParams.get("from") === "plop") count(env, "pricing", "plop");
     return page(brand, {
       title: "Share a file from your agent with a single link",
       description:
@@ -431,6 +472,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
         Link: '</.well-known/api-catalog>; rel="api-catalog", </.well-known/ai-catalog.json>; rel="ai-catalog", </openapi.json>; rel="service-desc", </SKILL.md>; rel="service-doc"',
       },
     });
+  }
   if (path === "/terms")
     return page(brand, {
       title: "Terms & Abuse Policy",
@@ -438,7 +480,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
       nav,
       canonical: `${env.APP_ORIGIN}/terms`,
       style: homeStyle,
-      body: `<section class="wrap block" style="max-width:72ch"><h1>Terms of Service</h1><p class="lede">Ploplet lets you publish files to unlisted, temporary links without an account. By using Ploplet, you agree to these terms.</p><h2>Your content</h2><p>You keep ownership of everything you publish. You are responsible for ensuring you have the right to share the files you upload. Anyone with the full link can read a Plop until it expires or is deleted. Do not publish secrets or personal data you do not intend to share.</p><h2>Retention and deletion</h2><p>Free Plops expire after ${limits.hours} hours (extendable up to ${limits.max_days} days). You can delete a Plop at any time using its private write token. Expired and deleted Plops are removed from storage automatically.</p><h2 id="abuse">Abuse policy</h2><p>Do not use Ploplet to host malware, phishing pages, illegal content, harassment, copyright infringement, or automated abuse of our infrastructure. We block common executable, installer, disk image, and macro file names, and we remove abusive Plops without notice. To report a link, email <a href="mailto:abuse@ploplet.xyz">abuse@ploplet.xyz</a> with the URL.</p><h2>Service availability</h2><p>Ploplet is provided as is without warranty. If a paid retention service ever winds down, paid users will receive advance notice and a full export window. Questions? Email <a href="mailto:hi@ploplet.xyz">hi@ploplet.xyz</a>.</p></section>`,
+      body: `<section class="wrap block" style="max-width:72ch"><h1>Terms of Service</h1><p class="lede">Ploplet lets you publish files to unlisted links. You need no account for a temporary link. By using Ploplet, you agree to these terms.</p><h2>Your content</h2><p>You keep ownership of everything you publish. You are responsible for ensuring you have the right to share the files you upload. Anyone with the full link can read a Plop until it expires or is deleted. Do not publish secrets or personal data you do not intend to share.</p><h2>Retention and deletion</h2><p>Free Plops expire after ${limits.hours} hours (extendable up to ${limits.max_days} days). You can delete a Plop at any time using its private write token. Expired and deleted Plops are removed from storage automatically.</p><h2 id="pro">Pro</h2><p>Pro keeps your Plops without an expiry. “Permanent” means for as long as the Ploplet service operates, subject to fair use and the abuse policy. You see the price, the currency and the next charge before you pay. A plan renews until you cancel it, and you can cancel at any time on your dashboard. After a plan ends, your permanent Plops stay live at their links and keep their passwords. You can still export them, delete them and manage their passwords. New permanent Plops and updates of permanent Plops need an active plan. Pro has no fixed number of Plops. If your use puts the service at risk, we contact you before we limit it.</p><h2 id="abuse">Abuse policy</h2><p>Do not use Ploplet to host malware, phishing pages, illegal content, harassment, copyright infringement, or automated abuse of our infrastructure. We block common executable, installer, disk image, and macro file names, and we remove abusive Plops without notice. To report a link, email <a href="mailto:abuse@ploplet.xyz">abuse@ploplet.xyz</a> with the URL.</p><h2>Service availability</h2><p>Ploplet is provided as is without warranty. If a paid retention service ever winds down, we give the owners of permanent Plops advance notice and a full export window. Questions? Email <a href="mailto:hi@ploplet.xyz">hi@ploplet.xyz</a>.</p></section>`,
     });
   if (path === "/privacy")
     return page(brand, {
@@ -447,7 +489,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
       nav,
       canonical: `${env.APP_ORIGIN}/privacy`,
       style: homeStyle,
-      body: `<section class="wrap block" style="max-width:72ch"><h1>Privacy Policy</h1><p class="lede">Ploplet is built to work with no account and minimal data.</p><h2>Published files</h2><p>Files you publish are stored in Cloudflare R2 and indexed in Cloudflare D1 until the Plop expires or is deleted. Plops are unlisted and excluded from search engines.</p><h2>Rate limiting and usage counts</h2><p>To prevent abuse, our rate-limit table stores a keyed cryptographic hash of your network address for up to one hour (and up to 24 hours for waitlist mail limits). Raw IP addresses are not stored in our database. We record aggregate usage events (publish, update, extend, delete, and browser views) in Cloudflare Analytics Engine for up to three months; view events record nothing about the reader, and events never include links, titles, or file contents.</p><h2>Waitlist emails</h2><p>If you reserve a spot on the waitlist, we send a confirmation email via Resend and store your email address and chosen plan in D1 (and our Resend waitlist segment) only after you click the confirmation link. Reply to any email or contact <a href="mailto:hi@ploplet.xyz">hi@ploplet.xyz</a> to remove your address.</p><h2>Security reports</h2><p>Report security issues to <a href="mailto:security@ploplet.xyz">security@ploplet.xyz</a> or via GitHub security advisories.</p></section>`,
+      body: `<section class="wrap block" style="max-width:72ch"><h1>Privacy Policy</h1><p class="lede">Ploplet is built to work with no account and minimal data.</p><h2>Published files</h2><p>Files you publish are stored in Cloudflare R2 and indexed in Cloudflare D1 until the Plop expires or is deleted. A permanent Plop stays until its owner deletes it, or as the <a href="/terms">terms</a> say. Plops are unlisted and excluded from search engines.</p><h2>Accounts and payment</h2><p>An account is optional. The Letware account service signs you in. It stores your email address, your sign-ins, the command lines that you allowed, and the state and history of your plan. Ploplet stores an account code with each Plop that you own. Polar takes the payment and holds your payment details. We never see a card number. Sign-in mail goes out through Cloudflare. You can download every Plop that you own from your dashboard at any time. To close your account, email <a href="mailto:hi@ploplet.xyz">hi@ploplet.xyz</a>.</p><h2>Passwords and cookies</h2><p>For a Plop with a password, we store a salted hash, never the password. A cookie keeps your browser unlocked for ${unlockLife / 3600000} hours after you enter the password. If you sign in, a cookie keeps you signed in. We set no advertising or tracking cookies.</p><h2>Rate limiting and usage counts</h2><p>To prevent abuse, our rate-limit table stores a keyed cryptographic hash of your network address for up to one hour (and up to 24 hours for waitlist mail limits). It also limits wrong passwords in this way. Raw IP addresses are not stored in our database. We record usage events in Cloudflare Analytics Engine for up to three months: publishes, updates, extensions, deletions, browser views, refused requests, plan selections and reservations, dashboard visits, claims, checkouts, keeps, password changes, unlocks and exports. An event can hold a code for the Plop, for the account or for the network address of a publisher, a size range and a duration. We make each code with a secret key. View and unlock events record nothing about the reader. Events never include email addresses, links, titles, file names, passwords or file contents.</p><h2>Waitlist emails</h2><p>If you reserve a spot on the waitlist, we send a confirmation email via Resend and store your email address and chosen plan in D1 (and our Resend waitlist segment) only after you click the confirmation link. Reply to any email or contact <a href="mailto:hi@ploplet.xyz">hi@ploplet.xyz</a> to remove your address.</p><h2>Security reports</h2><p>Report security issues to <a href="mailto:security@ploplet.xyz">security@ploplet.xyz</a> or via GitHub security advisories.</p></section>`,
     });
   const landingPath = path.replace(/\.md$/, "");
   if (Object.hasOwn(landings, landingPath)) {
@@ -1412,7 +1454,7 @@ const faq: Faq = [
   ],
   [
     "What does Ploplet record about me?",
-    "To count use, Ploplet records each publish, update, extension, deletion and browser view. An event has the time, a code for the Plop and, except for a view, the way it was sent and a code made from the network address of the publisher. The codes let us count people who come back. Events never hold the address, the link, the title or the files, and they go away after three months. For rate limiting, a keyed hash of the network address is kept for up to one hour. Views record nothing about the reader. The use case pages also count copied prompts and opened files. These counts hold only the address of the page.",
+    "To count use, Ploplet records each publish, update, extension, deletion and browser view. An event has the time, a code for the Plop and, except for a view, the way it was sent and a code made from the network address of the publisher. Other events count refused requests, plan selections, and what an account does: for example, a keep, an export or a password change. They have a code for the account. The codes let us count people who come back. Events never hold the address, an email address, the link, the title or the files, and they go away after three months. For rate limiting, a keyed hash of the network address is kept for up to one hour. Views record nothing about the reader. The use case pages also count copied prompts and opened files. These counts hold only the address of the page.",
   ],
   [
     "Can I change a Plop after I share it?",
@@ -1458,6 +1500,7 @@ const emailInput=document.getElementById('wl-email');
 const msg=document.getElementById('wl-msg');
 for(const btn of document.querySelectorAll('[data-plan]')){
   btn.addEventListener('click',()=>{
+    navigator.sendBeacon('/v1/count',new Blob([JSON.stringify({event:'plan',page:btn.dataset.plan})],{type:'application/json'}));
     if(planSelect)planSelect.value=btn.dataset.plan;
     form?.scrollIntoView({behavior:'smooth',block:'center'});
     emailInput?.focus();

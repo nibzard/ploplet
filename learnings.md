@@ -787,3 +787,22 @@ Sources: the CLI tests, and a run against both local Workers.
   failed read of Polar leaves such a row active for a time.
 - In a flex or grid row, a `button` centers its text and a link does
   not. Set `justify-content` on both.
+
+## 2026-12-25 — Metrics of the paid plan
+
+Source: the
+[aggregate functions of Analytics Engine](https://developers.cloudflare.com/analytics/analytics-engine/sql-reference/aggregate-functions/),
+read on 2026-12-25.
+
+- The dataset `ploplet_events` holds two shapes of rows. `track` and
+  `count` write one, and `mark` writes the other. `npm run stats` read
+  both as one shape. Each account event would have counted as a publisher
+  with the name `ok` or `no`. The report now selects rows by event name,
+  and a test checks that the two lists share no name.
+- `quantileExactWeighted(q)(column, _sample_interval)` gives a percentile
+  that respects the sampling.
+- Open question: the new queries ran on a local D1 database only. The
+  Analytics Engine queries did not run, because they need the production
+  account.
+- A worker test that takes 3 seconds can pass the default limit of 5
+  seconds on a busy computer. The limit is 20 seconds now.

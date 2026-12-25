@@ -17,5 +17,7 @@ export default defineConfig({
       },
     }),
   ],
-  test: { include: ["test/*.workers.test.ts"] },
+  // A long test takes about 3 seconds. The limit leaves room for a busy
+  // computer.
+  test: { include: ["test/*.workers.test.ts"], testTimeout: 20000 },
 });

@@ -4,7 +4,7 @@ import { hmac, matches } from "../core/auth";
 import { counted, limited, uncount } from "./publish";
 
 // The email names the plan, so the person recognizes the request.
-const plans = new Map([
+export const plans = new Map([
   ["pro_annual", "Ploplet Pro"],
   ["pro_monthly", "Ploplet Pro"],
   ["single_keep", "Ploplet Single Keep"],

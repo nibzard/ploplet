@@ -4,7 +4,7 @@ import { waitUntil } from "cloudflare:workers";
 import { call } from "../core/account";
 import { newSlug } from "../core/links";
 import type { Env } from "../index";
-import type { Event } from "../metrics";
+import type { Event, Stored } from "../metrics";
 import {
   error,
   missing,
@@ -20,7 +20,7 @@ import { accounts, coverage, paid } from "./account";
 import { pass } from "./lock";
 
 /** Called once for each change that a request made. */
-type Done = (event: Event, id: string) => Promise<void>;
+type Done = (event: Event, id: string, stored?: Stored) => Promise<void>;
 
 export type Version = {
   id: string;
@@ -696,7 +696,12 @@ export async function publish(
         .catch((err) => console.error("Notify failed:", resource, err)),
     );
   // A repeated request changes nothing, so it does not count.
-  if (!old) await done(current ? "update" : "create", resource);
+  if (!old)
+    await done(current ? "update" : "create", resource, {
+      bytes: data.total,
+      version,
+      pro: scope.limits === proLimits,
+    });
   const url = env.APP_ORIGIN + "/" + slug;
   // An update repeats no token. The note says where the token is, so a
   // client does not look for a new one in this response.

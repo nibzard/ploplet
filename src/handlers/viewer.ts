@@ -67,7 +67,7 @@ const icon = (d: string) =>
 
 // The reader of a temporary Plop can ask for the paid plans.
 const keepLink =
-  '<a id="keep-link" href="/#pricing">Keep forever · Add password →</a>';
+  '<a id="keep-link" href="/?from=plop#pricing">Keep forever · Add password →</a>';
 type Preview = {
   title: string;
   path: string;
