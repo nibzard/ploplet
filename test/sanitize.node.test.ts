@@ -1,7 +1,7 @@
 // ABOUTME: Tests which file names a publish accepts and how it cleans a
 // ABOUTME: title, so that the storage gives the same text back.
 import { expect, test } from "vitest";
-import { title } from "../src/core/ax";
+import { extractTitle, title } from "../src/core/ax";
 import { validPath } from "../src/core/r2";
 
 const fallback = "a.md";
@@ -65,4 +65,33 @@ test("a file name holds complete Unicode text", () => {
     expect(validPath(name), JSON.stringify(name)).toBe(false);
   for (const name of ["é.txt", "😀.md", "report—final.pdf", "a&b.txt"])
     expect(validPath(name), JSON.stringify(name)).toBe(true);
+});
+
+test("extractTitle reads HTML <title> and first Markdown H1", () => {
+  expect(
+    extractTitle(
+      "index.html",
+      "<!doctype html><html><head><title>Weekend atmosphere — Day &amp; Night</title></head><body><h1>Other</h1></body></html>",
+    ),
+  ).toBe("Weekend atmosphere — Day & Night");
+  expect(
+    extractTitle(
+      "page.htm",
+      "<!-- <title>Ignored</title> --><TITLE lang='en'>  Hello &#39;World&#x21; &amp;lt;  </TITLE>",
+    ),
+  ).toBe("Hello 'World! &lt;");
+  expect(extractTitle("index.html", "<h1>No title tag</h1>")).toBeUndefined();
+  expect(extractTitle("index.html", "<title>   </title>")).toBeUndefined();
+
+  expect(
+    extractTitle(
+      "notes.md",
+      "---\n# yaml comment\ntitle: ignored\n---\n\n```python\n# code comment\n```\n\n## Subheading\n\n# **Q4** *Review* — [snake_case_name](https://example.com) #\n\n# Second",
+    ),
+  ).toBe("Q4 Review — snake_case_name");
+  expect(extractTitle("doc.markdown", "Setext Heading\n===\n")).toBe(
+    "Setext Heading",
+  );
+  expect(extractTitle("notes.md", "## Only H2\n\nBody text")).toBeUndefined();
+  expect(extractTitle("data.csv", "# Not markdown\na,b\n")).toBeUndefined();
 });

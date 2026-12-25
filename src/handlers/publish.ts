@@ -2,8 +2,18 @@ import { waitUntil } from "cloudflare:workers";
 import { newSlug } from "../core/links";
 import type { Env } from "../index";
 import type { Event } from "../metrics";
-import { error, missing, noStoreJson, title, limits } from "../core/ax";
+import {
+  canExtractTitle,
+  cleanTitle,
+  error,
+  extractTitle,
+  missing,
+  noStoreJson,
+  title,
+  limits,
+} from "../core/ax";
 import { hash, hmac, matches, network } from "../core/auth";
+import { decodeText } from "../core/preview";
 import { program, snapshot, type Asset } from "../core/r2";
 
 /** Called once for each change that a request made. */
@@ -193,10 +203,41 @@ export async function publish(
           : null);
   if (typeof entry !== "string" || !paths.includes(entry))
     return error(400, "entry", "Specify an entry file from the bundle.");
-  const name =
+  const explicitTitle =
+    typeof input.title === "string" ? cleanTitle(input.title) : "";
+  const requestedName =
     input.title === undefined && current
       ? current.title
       : title(input.title, entry);
+  const needsExtract =
+    !(input.title === undefined && current) &&
+    !explicitTitle &&
+    canExtractTitle(entry);
+  let name = requestedName;
+  const resolveTitle = async (resourceId: string) => {
+    if (!needsExtract) return requestedName;
+    const asset = data.assets.find((a) => a.path === entry);
+    if (!asset) return requestedName;
+    const maxBytes = 32768;
+    let bytes: Uint8Array | ArrayBuffer | undefined;
+    const inline = data.bodies.get(asset.digest);
+    if (inline) {
+      bytes = inline.subarray(0, maxBytes);
+    } else {
+      const obj = await env.FILES.get(
+        resourceId + "/" + asset.digest,
+        asset.size
+          ? { range: { offset: 0, length: Math.min(asset.size, maxBytes) } }
+          : undefined,
+      );
+      if (obj) bytes = await obj.arrayBuffer();
+    }
+    if (!bytes) return requestedName;
+    return (
+      extractTitle(entry, decodeText(bytes, asset.size > maxBytes)) ??
+      requestedName
+    );
+  };
   const manifest = JSON.stringify(data.assets);
   // An identical republish keeps the current version and inserts nothing.
   if (
@@ -234,10 +275,16 @@ export async function publish(
     if (
       old.id !== resource ||
       old.version !== version ||
-      old.title !== name ||
       old.entry !== entry ||
       old.manifest !== manifest
     )
+      return error(
+        409,
+        "retry_conflict",
+        "Retry key already used for a different request.",
+      );
+    name = await resolveTitle(resource);
+    if (old.title !== name)
       return error(
         409,
         "retry_conflict",
@@ -251,7 +298,10 @@ export async function publish(
       token = undefined;
   } else {
     const ticketFor = (digest: string) =>
-      hmac(secret, `upload:${key}:${entry}:${name}:${manifest}:${digest}`);
+      hmac(
+        secret,
+        `upload:${key}:${entry}:${requestedName}:${manifest}:${digest}`,
+      );
     const stagedNow = Date.now();
     // An expired Plop can still hold this retry key, before the cleanup job
     // deletes it. Its files have the same prefix, so delete them before this
@@ -353,6 +403,7 @@ export async function publish(
         202,
       );
     }
+    name = await resolveTitle(resource);
     const entries = [...data.bodies];
     for (let i = 0; i < entries.length; i += 5)
       await Promise.all(

@@ -459,6 +459,7 @@ test("one concise skill serves every discovery path", async () => {
   expect(at.every((index) => index >= 0)).toBe(true);
   expect([...at].sort((a, b) => a - b)).toEqual(at);
   for (const part of [
+    "--title <text>",
     "--dry-run",
     "--update <link>",
     "--extend",

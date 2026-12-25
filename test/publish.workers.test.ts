@@ -753,9 +753,9 @@ test("OG images render PNGs with mascot and explicit title, cached in R2", async
   const cached = await env.FILES.head(`${titled.id}/og-v1.png`);
   expect(cached?.size).toBe(ogBytes.length);
 
-  // Plop without explicit title keeps generic og:title so filenames never leak.
+  // Plop without explicit title or heading keeps generic og:title so filenames never leak.
   const untitled = await (
-    await post({ files: { "secret-salaries.md": "# Draft" } })
+    await post({ files: { "secret-salaries.md": "Pending review." } })
   ).json();
   const untitledHtml = await (
     await SELF.fetch(untitled.url, { headers: { Accept: "text/html" } })
@@ -764,6 +764,66 @@ test("OG images render PNGs with mascot and explicit title, cached in R2", async
     '<meta property="og:title" content="An unlisted Plop · Ploplet">',
   );
   expect(untitledHtml).not.toContain('content="secret-salaries');
+
+  // Plop without explicit title extracts HTML <title> and Markdown first H1 for og:title.
+  const htmlFallback = await (
+    await post({
+      files: {
+        "index.html":
+          "<!doctype html><title>Weekend atmosphere — Day &amp; Night</title><h1>Body</h1>",
+      },
+    })
+  ).json();
+  expect(htmlFallback.title).toBe("Weekend atmosphere — Day & Night");
+  const htmlFallbackPage = await (
+    await SELF.fetch(htmlFallback.url, { headers: { Accept: "text/html" } })
+  ).text();
+  expect(htmlFallbackPage).toContain(
+    '<meta property="og:title" content="Weekend atmosphere — Day &amp; Night · Ploplet">',
+  );
+
+  const mdFallback = await (
+    await post({
+      files: { "secret-notes.md": "# Q4 Architecture Review\n\nDetails." },
+    })
+  ).json();
+  expect(mdFallback.title).toBe("Q4 Architecture Review");
+  const mdFallbackPage = await (
+    await SELF.fetch(mdFallback.url, { headers: { Accept: "text/html" } })
+  ).text();
+  expect(mdFallbackPage).toContain(
+    '<meta property="og:title" content="Q4 Architecture Review · Ploplet">',
+  );
+  expect(mdFallbackPage).not.toContain('content="secret-notes');
+
+  // Staged upload without explicit title also extracts HTML <title> and replays cleanly.
+  const stagedHtml =
+    "<!doctype html><head><title>Staged &amp; Ready</title></head><body>ok</body>";
+  const stagedBytes = new TextEncoder().encode(stagedHtml);
+  const stagedDigest = await sha256(stagedBytes);
+  const stagedKey = crypto.randomUUID();
+  const stagedReq = {
+    files: {
+      "index.html": { sha256: stagedDigest, size: stagedBytes.byteLength },
+    },
+    retry_key: stagedKey,
+  };
+  const pending = await (await post(stagedReq)).json();
+  expect(pending.status).toBe("pending");
+  const putRes = await SELF.fetch(pending.uploads[0].url, {
+    method: "PUT",
+    body: stagedHtml,
+  });
+  expect(putRes.status).toBe(200);
+  const stagedReady = await (await post(stagedReq)).json();
+  expect(stagedReady.status).toBe("ready");
+  expect(stagedReady.title).toBe("Staged & Ready");
+  const replay = await (await post(stagedReq)).json();
+  expect(replay.id).toBe(stagedReady.id);
+  expect(replay.title).toBe("Staged & Ready");
+  expect(
+    (await post({ ...stagedReq, title: "Different" })).status,
+  ).toBe(409);
 
   // Unknown slug returns 404.
   const missingOg = await SELF.fetch(

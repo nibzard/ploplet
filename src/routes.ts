@@ -90,7 +90,11 @@ const schema = {
         ],
       },
     },
-    title: { type: "string" },
+    title: {
+      type: "string",
+      description:
+        "Short title for the viewer and link preview card. Defaults to HTML <title>, first Markdown # heading, or the entry file name.",
+    },
     entry: { type: "string" },
     id: { type: "string" },
     write_token: { type: "string" },
@@ -795,12 +799,13 @@ npx -y ${pinned} ./report
 
 \`./report\` is a file or folder. It uploads the files and checks the stored copy. Standard output holds only the link; send it to the user and note the ${limits.hours} hours expiry.
 
+- \`--title <text>\` sets the title (default: HTML \`<title>\` or Markdown \`#\`).
 - \`--dry-run\` previews files without sending (combine with \`--json\`).
 - \`--json\` outputs \`id\`, \`url\`, \`version\`, \`expires_at\`.
-- \`--update <link>\` adds a version (keeps the old expiry unless \`--extend\` is passed).
-- \`--retry-key <uuid>\` safely retries an interrupted publish.
+- \`--update <link>\` adds a version (keeps the old expiry unless \`--extend\`).
+- \`--retry-key <uuid>\` retries an interrupted publish.
 - \`npx -y ${pinned} extend <link>\` extends to ${limits.hours} hours from now (up to ${limits.max_days} days total).
-- \`npx -y ${pinned} delete <link>\` deletes every version and file now.
+- \`npx -y ${pinned} delete <link>\` deletes every version and file.
 - \`npx -y ${pinned} list\` lists local Plops; \`export <link>\` prints a private token for \`PLOPLET_WRITE_TOKEN\`.
 
 Sandboxes: make one private directory with \`mktemp -d\`, and set \`npm_config_cache\` and \`PLOPLET_HOME\` to paths inside it. Keep it for updates. Do not use a fixed path in \`/tmp\`. Fallback: \`npx -y ${origin}/ploplet-${cli.version}.tgz ./report\`${tgzSha256 ? ` (sha256 \`${tgzSha256}\`)` : ""}. Without Node.js or behind a proxy, use ${origin}/http.md.
@@ -844,7 +849,7 @@ For a larger total, send the bytes in three requests:
 2. The \`202\` response has \`status: "pending"\` and lists \`uploads\`. Each upload \`url\` holds a private ticket, so do not print it. For each item run \`curl -sS -T <file> <url>\`.
 3. Send the same request again with the same \`retry_key\`.
 
-The default title is the entry file name, so send a short \`title\`. Send \`entry\` to select another entry file. If the files do not link to each other, you can also publish several Plops and send the user each link.
+Without \`title\`, Ploplet uses HTML \`<title>\` or the first Markdown \`#\` heading; otherwise the default title is the entry file name, so send a short \`title\`. Send \`entry\` to select another entry file. If the files do not link to each other, you can also publish several Plops and send the user each link.
 
 ## 2. Check the upload, then share
 

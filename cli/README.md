@@ -53,9 +53,10 @@ before it sends a request.
 npx -y ploplet ./report --title "Quarterly report"
 ```
 
-The viewer and the link preview show the title. Without `--title`, the
-title is the name of the entry file. An update keeps the title of the
-first publish, unless you give `--title` again.
+The viewer and the link preview show the title. Without `--title`,
+Ploplet extracts HTML `<title>` or the first Markdown `#` heading, and
+otherwise falls back to the name of the entry file. An update keeps the
+title of the first publish, unless you give `--title` again.
 
 ## Add a version
 

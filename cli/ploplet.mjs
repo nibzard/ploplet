@@ -24,7 +24,8 @@ const usage = `Usage: ploplet <file-or-folder> [--title <text>] [--update <link>
 Publish a file or folder to an unlisted link. The command then checks
 that the server stores the same files, sizes and SHA-256 digests.
 Standard output holds only the link.
-  --title <text>   Give the Plop a title. Default: the entry file name.
+  --title <text>   Give the Plop a title. Default: HTML <title>, first
+                   Markdown # heading, or the entry file name.
   --update <link>  Add a version to a Plop that this machine published.
                    The version keeps the expiry of the Plop unless
                    --extend is also given. The link, its four names or
