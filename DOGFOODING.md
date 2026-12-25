@@ -149,3 +149,32 @@ The fuzzing of the Worker is in `notes/fuzzing-2026-12-24.md`. The checks here w
   pixels high, and the button 44.
 - Not run: Safari, Firefox, an unlock that ends while the viewer is open,
   and the live deployment.
+
+## 2026-12-25 account commands of the CLI
+
+- Ran the CLI of this branch against both local Workers, with Chrome for
+  Testing 157 as the browser. Polar is not reachable from a local
+  Worker, so a row of the local account database gave the test account
+  Pro. The row went back to Free after the check.
+- `login` opened the mail form. The mail link, the confirmation and the
+  consent page followed, and the command then printed the account. The
+  `account.json` file had mode `600`. No output held a credential.
+- On Free, `keep` refused with `pro_required`. Its advice was to renew
+  Pro or to publish again, which is wrong for an account that never had
+  Pro. It now points to the dashboard.
+- On Pro, a publish was permanent at once. `keep` changed an owned
+  temporary Plop at once, and a second `keep` gave the same answer.
+- `keep --json` printed the limits of Free for a Plop that Pro had just
+  kept. The saved record held them from the publish. `keep` now removes
+  them, and the next update gives the present limits.
+- An anonymous Plop: `keep` printed the private link and waited. **Keep
+  it** in the browser ended the wait. The update key that the command
+  saved then updated the Plop. When the plan ended, the same key got
+  `pro_required`. The key could not delete the Plop, and the message
+  named the page that can.
+- `download` saved a valid zip file with each version, also on Free.
+- **Keep** on the dashboard made a temporary Plop permanent.
+- At 390 pixels, **Keep** stood out of line with the links next to it,
+  and each wrapped line of details started with a dot. Both are fixed,
+  and the page has no horizontal scroll at 390 or 1280 pixels.
+- Not run: a payment at Polar, Safari, Firefox, and the live deployment.

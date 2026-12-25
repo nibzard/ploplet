@@ -113,24 +113,20 @@ export async function coverage(
 }
 
 /**
- * The answer to an update of a permanent Plop. `why` replaces its message
- * for another action that needs Pro. Null when the account has Pro. Without a confirmed plan, no new version of a permanent Plop is
- * stored, and the Plop stays as it is.
+ * The answer to an update of a permanent Plop, or null when the account has
+ * Pro. `why` and `next` replace its text for another action that needs Pro.
+ * Without a confirmed plan, no new version of a permanent Plop is stored, and
+ * the Plop stays as it is.
  */
 export async function paid(
   env: Env,
   account: string,
   why = "This Plop is permanent. An update needs a Pro plan.",
+  next = "Renew Pro on the dashboard, or publish the files as a new temporary Plop.",
 ) {
   const { state } = (await coverage(env, account)).plan;
   if (state === "active") return null;
-  if (state === "free")
-    return error(
-      402,
-      "pro_required",
-      why,
-      "Renew Pro on the dashboard, or publish the files as a new temporary Plop.",
-    );
+  if (state === "free") return error(402, "pro_required", why, next);
   if (state === "pending")
     return error(
       402,
@@ -271,12 +267,13 @@ const style = `
 .plop h3{font-size:21px;overflow-wrap:anywhere}
 .plop h3 a{color:var(--ink);text-decoration:none}
 .plop h3 a:hover{text-decoration:underline}
-.meta{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:14px;color:var(--muted)}
+.meta{display:flex;flex-wrap:wrap;gap:4px 32px;overflow:hidden;margin-top:6px;font-size:14px;color:var(--muted)}
 .meta b{font-weight:600;color:var(--accent)}
-.meta>*+*::before{content:"·";margin-right:14px;opacity:.6}
+.meta>*{position:relative;margin-left:-18px;padding-left:18px}
+.meta>*::before{content:"·";position:absolute;left:0;opacity:.6}
 .acts{display:flex;flex-wrap:wrap;align-content:start;align-items:center;gap:2px;justify-content:flex-end}
 .acts form{display:contents}
-.act{min-height:44px;display:inline-flex;align-items:center;padding-inline:12px;font-size:14px;font-weight:550;color:var(--ink);text-decoration:none;border-radius:12px;cursor:pointer;list-style:none;background:none;border:0;font-family:inherit}
+.act{min-height:44px;display:inline-flex;align-items:center;justify-content:flex-start;padding-inline:12px;font-size:14px;font-weight:550;color:var(--ink);text-decoration:none;border-radius:12px;cursor:pointer;list-style:none;background:none;border:0;font-family:inherit}
 summary.act::-webkit-details-marker{display:none}
 .act:hover{background:var(--soft)}
 .acts .danger{color:var(--accent)}
@@ -304,7 +301,7 @@ summary.act::-webkit-details-marker{display:none}
 .pass button{min-height:44px}
 .acts.start{justify-content:flex-start;margin-top:16px}
 @media(min-width:1001px){.stack{flex-direction:column;align-items:flex-end}.stack details:open{flex-basis:auto}}
-@media(max-width:1000px){.plop,.plan{grid-template-columns:1fr}.plop>.acts,.stack{display:grid;grid-template-columns:repeat(3,minmax(max-content,1fr));justify-content:start}.plop>.acts details:open,.stack details:open{grid-column:1/-1;max-width:none;contain:inline-size}.plan>.acts{justify-content:flex-start}}
+@media(max-width:1000px){.plop,.plan{grid-template-columns:1fr}.plop>.acts,.stack{display:grid;grid-template-columns:repeat(3,minmax(max-content,1fr));justify-content:start;margin-inline-start:-12px}.plop>.acts details:open,.stack details:open{grid-column:1/-1;max-width:none;contain:inline-size}.plan>.acts{justify-content:flex-start}}
 @media(max-width:720px){.sheet{width:calc(100% - 32px)}.pass{grid-template-columns:1fr}}
 `;
 

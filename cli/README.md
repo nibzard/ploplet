@@ -5,7 +5,8 @@
 server and compares it with your files. You need no account.
 
 The link is unlisted, not private. Anyone who has the link can read all
-files. A Plop expires 72 hours after its first publish.
+files. A Plop expires 72 hours after its first publish. With an account
+that has Pro, a Plop is permanent. Refer to [Accounts](#accounts).
 
 ## Requirements
 
@@ -40,9 +41,15 @@ Add `--json` to print one JSON object in the place of the link:
   "id": "…",
   "url": "https://ploplet.xyz/rayuka-kinato-sunaki-oneko",
   "version": 1,
-  "expires_at": "2026-12-23T12:00:00.000Z"
+  "expires_at": "2026-12-23T12:00:00.000Z",
+  "retention": "temporary",
+  "limits": { "versions": 10, "version_bytes": 20971520 }
 }
 ```
+
+`limits` holds the limits that apply to this Plop. The example shows two
+of them. For a permanent Plop, `retention` is `permanent` and
+`expires_at` is `null`.
 
 An empty folder, or a folder without an entry file, stops the command
 before it sends a request.
@@ -96,7 +103,66 @@ The Plop then expires 72 hours from now. You can run the command again
 at any time. A Plop expires at most 30 days after its first publish. At
 that limit, the command fails and tells you to publish a new Plop. Only
 the machine that published the Plop can extend it, because the command
-sends the saved write token. An expired Plop cannot come back.
+sends the saved write token. An expired Plop cannot come back. A
+permanent Plop has no expiry, so the command changes nothing.
+
+## Download a Plop
+
+```sh
+npx -y ploplet download https://ploplet.xyz/rayuka-kinato-sunaki-oneko
+```
+
+The command saves `<four-names>.zip` in the current directory. The file
+holds each version that the server stores, and a manifest. The command
+does not replace a file that exists. A download needs no plan: it also
+works after a Pro plan ends. Add `--json` to
+print `id`, `file` and `bytes`.
+
+`export` is a different command. It prints a private credential and
+saves no files.
+
+## Accounts
+
+You need no account to publish. An account lets you find your Plops on a
+dashboard. An account with Pro keeps them without an expiry.
+
+```sh
+npx -y ploplet login
+```
+
+The command opens a browser and prints the same link. The browser must
+be on the machine that runs the command, because the answer comes back to
+a local address. Enter your email address, open the link in the mail, and
+confirm the access. Then each Plop that you publish from this machine
+belongs to your account.
+
+- With Pro, a Plop that you publish or update is permanent.
+- Without Pro, a Plop expires as usual.
+- A machine without a browser, such as a runner, uses an update key. Make
+  one for a permanent Plop on the dashboard, and set it as
+  `PLOPLET_WRITE_TOKEN`.
+
+`npx -y ploplet logout` ends the access of this machine. Your Plops stay
+in your account.
+
+## Keep a Plop without an expiry
+
+```sh
+npx -y ploplet keep https://ploplet.xyz/rayuka-kinato-sunaki-oneko
+```
+
+The link and all versions stay the same. This needs Pro.
+
+- When you are signed in and the Plop belongs to your account, the
+  command keeps it at once.
+- When the Plop has no owner, the command prints a private link and
+  waits. Open the link, sign in and confirm. Do not share this link: the
+  first account that uses it gets the Plop. The link works for 30
+  minutes.
+
+After an account keeps a Plop, its first write token no longer works.
+The command replaces it with an update key in the saved file. If you stop
+the command before that, run it again.
 
 ## Delete a Plop
 
@@ -151,10 +217,10 @@ A record of another server in the same directory is not in the list. The
 command prints `Skipped <file>` for it on standard error.
 
 Add `--json` to print a JSON array with `id`, `url`, `version`,
-`expires_at`, `expired` and `verified` for each Plop.
+`expires_at`, `permanent`, `expired` and `verified` for each Plop.
 
-To publish a folder that is named `list`, `extend` or `delete`, write
-`./list`, `./extend` or `./delete`.
+To publish a folder that has the name of a command, such as `list`,
+`keep` or `download`, write `./list`, `./keep` or `./download`.
 
 ## Where the command keeps the write token
 
@@ -165,10 +231,15 @@ never prints the token during publish, update, extend, delete or list;
 only `export <link>` prints it when you need to move credentials to
 another machine.
 
+`login` saves the credential of your account in `account.json` in the
+same directory, with the same modes. The command sends it only to the
+server that you signed in to. The record of a Plop that your account
+owns holds no token.
+
 ## Export, `--extend` and `--retry-key`
 
-- `npx -y ploplet export <link>` prints the private write token for a
-  saved Plop so another machine or CI job can update, extend or delete it
+- `npx -y ploplet export <link>` prints the private write token or update
+  key for a saved Plop so another machine or CI job can update, extend or delete it
   by setting `PLOPLET_WRITE_TOKEN`. Add `--json` for `{ id, url, write_token }`.
 - `--extend` (with `--update <link>`) updates the files and moves the
   expiry to 72 hours from now in one step.
@@ -203,9 +274,9 @@ name of the entry file as its title.
   command saves the files directly in it. The default is
   `~/.ploplet/<server host>`, for example `~/.ploplet/ploplet.xyz`. Use
   a directory that only your user can read.
-- `PLOPLET_WRITE_TOKEN` supplies a private write token (from `export`)
-  for `--update`, `extend` or `delete` on a machine without saved
-  credentials.
+- `PLOPLET_WRITE_TOKEN` supplies a private write token (from `export`) or
+  an update key (from the dashboard) for `--update`, `extend`, `delete`,
+  `download` or `keep` on a machine without saved credentials.
 
 Without a saved write token, this machine cannot add a version later. The
 command makes sure that it can save the token before it sends the first
@@ -217,7 +288,8 @@ update the Plop.
 ## Limits
 
 A version holds up to 100 files and 20 MiB in total. A Plop holds up to
-ten versions. Content up to 30,720 bytes goes in one request. Larger
+ten versions. With Pro, a version holds up to 100 MiB, and a Plop holds
+up to 50 versions. Content up to 30,720 bytes goes in one request. Larger
 content uses uploads: the server lists the files that it needs, the
 command uploads them, and then it commits one time. A file that is not
 UTF-8 text and not a png, jpg, jpeg, webp, gif, avif, pdf, mp4 or webm

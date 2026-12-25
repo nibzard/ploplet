@@ -317,7 +317,10 @@ test("an account with Pro keeps its temporary Plop on request", async () => {
     post({ id: made.id, write_token }, "/v1/claim");
   const early = await ask(agent("asker"));
   expect(early.status).toBe(402);
-  expect(await read(early)).toMatchObject({ code: "pro_required" });
+  expect(await read(early)).toMatchObject({
+    code: "pro_required",
+    next_action: `Open ${root}/dashboard to see the plan of the account.`,
+  });
   await plan("asker", "active");
   // Only the account itself decides that. It needs the right to update.
   expect((await ask(agent("asker", ["status"]))).status).toBe(404);

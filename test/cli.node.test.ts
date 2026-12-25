@@ -1965,6 +1965,7 @@ test("--json prints one JSON object with the id, link, version and expiry", asyn
       version: 1,
       expires_at: record.expires_at,
       expired: false,
+      permanent: false,
       verified: true,
     },
   ]);

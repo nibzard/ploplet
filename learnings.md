@@ -767,3 +767,23 @@ read on 2026-12-24), CSP level 3 (<https://www.w3.org/TR/CSP3/>, read on
   `error` listener, and poll `readyState` for `3`.
 - `.text()` on a body with `application/octet-stream` prints a warning in
   the Worker tests. Decode its `arrayBuffer()`.
+
+## 2026-12-25 — Account commands of the CLI
+
+Sources: the CLI tests, and a run against both local Workers.
+
+- `export` printed the write token before this branch, and scripts can
+  depend on it. So the archive has its own command, `download`.
+- The account credential is in one file, `account.json`. The record of an
+  owned Plop names the account only. A sign-out then ends the access of
+  the machine in one place.
+- The CLI saves the claim code before it waits. A run that stops early
+  can then collect the update key later. The server gives this key one
+  time.
+- A saved record keeps the limits of the last publish. A change of the
+  retention makes them wrong, so `keep` removes them.
+- To see a page with Pro locally, set `state`, `price`, `start`, `end`
+  and `renew` of the `billing` row in the local account database. A
+  failed read of Polar leaves such a row active for a time.
+- In a flex or grid row, a `button` centers its text and a link does
+  not. Set `justify-content` on both.

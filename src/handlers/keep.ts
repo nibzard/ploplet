@@ -119,6 +119,7 @@ async function own(
       env,
       row.owner!,
       "This Plop is temporary. A permanent Plop needs a Pro plan.",
+      `Open ${env.APP_ORIGIN}/dashboard to see the plan of the account.`,
     );
     if (denied) return denied;
     if (!(await persist(env, row))) return missing();
