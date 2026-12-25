@@ -806,3 +806,16 @@ read on 2026-12-25.
   account.
 - A worker test that takes 3 seconds can pass the default limit of 5
   seconds on a busy computer. The limit is 20 seconds now.
+
+## 2026-12-25 — Limits and rollback of the paid plan
+
+Sources: a run against the local Worker, `wrangler d1 time-travel --help`,
+and the code of the cleanup job at release 0.0.9.
+
+- The 100 MiB limit is for one version. The plan proposed that reading.
+  50 full versions then hold 5,000 MiB in one Plop.
+- A Worker from before accounts deletes each Plop whose `expires` is in the
+  past. It does not know `permanent`. So a rollback past that release
+  destroys permanent Plops. The runbook has a check for that.
+- D1 can go back in time (30 days with Workers Paid). R2 cannot bring back
+  a deleted file. A restored row can then name a missing file.

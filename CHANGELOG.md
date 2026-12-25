@@ -7,13 +7,26 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 ### Added
 
 - Schema for ownership and retention (`migrations/0008_ownership.sql`): `plops.owner`, `permanent`, `updated`, `lock`, `grants`, `claim`, `claim_until` and `hold`. Existing Plops stay anonymous. Apply the migration before the deploy of this release.
-- A Plop that does not expire (`permanent`) stays readable in every view, accepts updates and live connections, and the cleanup job keeps it. The viewer, `.json`, `.md` and `ploplet_status` return no expiry. No product path creates such a Plop yet.
+- A Plop that does not expire (`permanent`) stays readable in every view, accepts updates and live connections, and the cleanup job keeps it. The viewer, `.json`, `.md` and `ploplet_status` return no expiry.
+- Accounts. Sign in by email through the Letware account Worker. Paid checkout stays closed until its Polar products exist. Anonymous publishing needs no account, as before.
+- Pro limits: 100 MiB for each version and 50 versions. `/v1/limits` names them under `pro`.
+- `POST /v1/claim` moves an anonymous Plop to an account with a private link that works one time. A Plop that waits for its payment stays live.
+- A dashboard at `/dashboard`: each Plop of the account, its versions, password, update keys, export and delete, and the plan.
+- `POST /v1/export` and the dashboard give a zip archive with every version. An export needs no plan.
+- A password for a permanent Plop. It covers the viewer, the files, `.json`, `.md`, the link card and the live connection. An unlock lasts 12 hours.
+- Update keys, which update one Plop from any machine.
+- CLI: `login`, `logout`, `keep <link>` and `download <link>`. `--json` adds `retention` and `limits`, and `list --json` adds `permanent`.
+- Publish, extend and `ploplet_status` return `retention`, `limits` and `next_action`, and `max_expires_at` for a temporary Plop.
+- The skill, `/http.md`, `/auth.md` and the OpenAPI file cover claims, exports, update keys and passwords.
+- `npm run stats` reports the paid plan, failures, publish times and storage. The privacy page and the terms name what Ploplet records and the rules of Pro.
 - `npm run takedown` also removes the state that has no expiry. `npm run keep` leaves such a Plop unchanged.
 
 ### Changed
 
 - `plop_versions` no longer caps the version number in its schema. The Worker checks the limit.
 - The worker tests apply every migration through `test/migrate.ts`.
+- A step of the cleanup job that fails does not stop the next step.
+- `npm run deploy` needs the secret `ACCOUNT_TOKEN` and a deployed account Worker.
 
 ### Fixed
 

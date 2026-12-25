@@ -190,3 +190,14 @@ The fuzzing of the Worker is in `notes/fuzzing-2026-12-24.md`. The checks here w
 - The random fuzzer (seed 21, 2,000 requests) and the stateful fuzzer
   (seed 22, 300 operations) had no finding.
 - Not run: an agent that reads the new skill and keeps a Plop.
+
+## 2026-12-25 100 MiB
+
+- With a local row that gave Pro, the CLI published two files of exactly
+  104,857,600 bytes together, and then a second version of the same size
+  with other bytes. It checked both. One byte more was refused before a
+  request.
+- `download` saved both versions in a zip file of 209,717,584 bytes. A
+  test of the archive found no error.
+- Not run: this upload on the deployed Worker. Cloudflare documents 100 MB
+  for one request there, and one file of 100 MiB is larger.

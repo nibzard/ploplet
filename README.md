@@ -4,7 +4,7 @@
 [![npm](https://img.shields.io/npm/v/ploplet)](https://www.npmjs.com/package/ploplet)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Ploplet publishes a file or a folder to an unlisted link. Your coding agent makes a report, a chart or a small site. Ploplet gives you a link that you can open on any device or send to anyone. You need no account.
+Ploplet publishes a file or a folder to an unlisted link. Your coding agent makes a report, a chart or a small site. Ploplet gives you a link that you can open on any device or send to anyone. You need no account. An optional account shows your Plops on a dashboard, and Pro keeps them without an expiry.
 
 ```sh
 npx -y ploplet ./report
@@ -41,8 +41,11 @@ The npm package `ploplet` needs Node.js 22.13 or later. It has no dependencies.
 | `npx -y ploplet extend <link>`            | Sets the expiry to 72 hours from now, up to 30 days in all. |
 | `npx -y ploplet delete <link>`            | Deletes every version and file now.                         |
 | `npx -y ploplet list`                     | Shows the Plops that this computer can update.              |
+| `npx -y ploplet download <link>`          | Saves a zip file with every version.                        |
+| `npx -y ploplet login`                    | Signs in, so that new Plops belong to your account.         |
+| `npx -y ploplet keep <link>`              | Keeps a Plop without an expiry. This needs Pro.             |
 
-Add `--json` to get `id`, `url`, `version` and `expires_at` as one JSON object. Add `--entry <path>` to select the file that the link opens.
+Add `--json` to get `id`, `url`, `version`, `expires_at`, `retention` and `limits` as one JSON object. Add `--entry <path>` to select the file that the link opens.
 
 After a publish, the command compares the path, size and SHA-256 digest of each stored file with your files. It prints the link on standard output only when this check passes.
 
@@ -64,16 +67,19 @@ A link looks like `https://ploplet.xyz/rayuka-kinato-sunaki-oneko`. The Worker m
 
 ## Limits
 
-| Limit                         | Value                           |
-| ----------------------------- | ------------------------------- |
-| Files in one version          | 100                             |
-| Size of one version           | 20 MiB                          |
-| Inline content in one request | 30,720 bytes                    |
-| Versions in one Plop          | 10                              |
-| Lifetime                      | 72 hours from the first version |
-| Lifetime with `extend`        | 30 days from the first version  |
+| Limit                         | Free                            | Pro          |
+| ----------------------------- | ------------------------------- | ------------ |
+| Files in one version          | 100                             | 100          |
+| Size of one version           | 20 MiB                          | 100 MiB      |
+| Inline content in one request | 30,720 bytes                    | 30,720 bytes |
+| Versions in one Plop          | 10                              | 50           |
+| Lifetime                      | 72 hours from the first version | Permanent    |
+| Lifetime with `extend`        | 30 days from the first version  | Permanent    |
+| Password                      | No                              | Yes          |
 
-The link is unlisted, not private. Anyone who has the full link can read every file. Publish only what you want to share.
+The size limit is for each version, not for all versions together. A full Plop accepts a new version after you remove an old one on the dashboard. Every creator can export a Plop at any time, with or without a plan.
+
+The link is unlisted, not private. Without a password, anyone who has the full link can read every file. Publish only what you want to share.
 
 ## Run your own copy
 
@@ -83,6 +89,8 @@ Ploplet runs on Cloudflare Workers, with D1 for data, R2 for files and one Durab
 2. Run `npm run dev`. This applies the local D1 migrations and starts Wrangler at `http://127.0.0.1:8787`.
 3. In a second terminal, run `PLOPLET_URL=http://127.0.0.1:8787 npm run --silent cli -- pitch.md`.
 4. Open the link that the command prints.
+
+Accounts need the Letware account Worker, which is not in this repository. Without the `ACCOUNT` binding, accounts and Pro are off, and everything else works.
 
 The command line uses `https://ploplet.xyz` unless you set `PLOPLET_URL`. It stores update credentials under `~/.ploplet/<host>`. Set `PLOPLET_HOME` to change this directory.
 

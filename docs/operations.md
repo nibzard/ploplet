@@ -14,16 +14,21 @@ This page covers the hosted service at `ploplet.xyz`. Use it as a model for your
 - `plop_versions.committed` holds the commit time of each version. An older version stops serving 5 minutes after a newer one commits. Migration `0005_versions.sql` sets 0 on existing rows, so their older versions stop serving at once.
 - `plops.created` caps `extend`. A Plop expires at most `limits.max_days` (30) days after it was created. Migration `0004_extend.sql` dates existing rows to 72 hours before their expiry.
 
+- The Letware account Worker signs in accounts and reads payments from Polar. Ploplet calls it through the service binding `ACCOUNT`. Its code and its `account/spec.md` are in the `letware` repository.
+- `plops.permanent` is 1 for a Plop without an expiry. `plops.expires` then has no meaning. Migration `0008_ownership.sql` adds this column, the owner, the password and the claim.
+
 The app origin and the preview origin must stay separate. Untrusted HTML runs only on the preview origin, in a frame without `allow-same-origin`.
 
 ## Secrets
 
-The Worker reads one secret, `PLOPLET_SECRET`. It keys the write tokens, the Plop ids, the upload tickets and the rate-limit buckets. Without it, every request gets `503`.
+The Worker needs two secrets, `PLOPLET_SECRET` and `ACCOUNT_TOKEN`. `PLOPLET_SECRET` keys the write tokens, the update keys, the unlock passes, the Plop ids, the upload tickets, the codes in the metrics and the rate-limit buckets. Without it, every request gets `503`.
 
 1. Make a value: `openssl rand -hex 32`.
 2. Store it: `npx wrangler secret put PLOPLET_SECRET --env production`.
 
-Do not change the secret while a publish can be pending. A pending publish then gets a new id and its uploads go to waste. Existing write tokens keep working, because the database stores only their hashes.
+Do not change the secret while a publish can be pending. A pending publish then gets a new id and its uploads go to waste. Existing write tokens keep working, because the database stores only their hashes. Each update key, open unlock and signed waitlist link stops working. An owner can then make a new update key on the dashboard.
+
+`ACCOUNT_TOKEN` names Ploplet in its calls to the account Worker. It has the same value as the secret `PRODUCT_TOKEN_PLOPLET` there. Without a correct value, accounts are not available, and anonymous publishing continues.
 
 The waitlist reads the optional secret `RESEND_API_KEY`. The key needs permission to send email and to add contacts. Resend must hold the domain of `RESEND_FROM` in `wrangler.toml`. Without the key, the waitlist answers `503`. If Resend refuses a message, it answers `502`.
 
@@ -31,8 +36,9 @@ The waitlist reads the optional secret `RESEND_API_KEY`. The key needs permissio
 
 ## Deploy
 
-1. Apply new migrations: `npm run migrate:prod`.
-2. Deploy: `npm run deploy`. It checks that `PLOPLET_SECRET` is set and that npm has the command line version that `/SKILL.md` names. Then it builds the assets, runs the type check and the tests, and deploys with `--env production`.
+1. Deploy the account Worker first, if it changed. The binding `ACCOUNT` must have a target, or the deploy of Ploplet fails.
+2. Apply new migrations: `npm run migrate:prod`. A Worker with accounts needs migration `0008_ownership.sql` before its deploy. The previous Worker can run with it.
+3. Deploy: `npm run deploy`. It checks that both secrets are set and that npm has the command line version that `/SKILL.md` names. Then it builds the assets, runs the type check and the tests, and deploys with `--env production`.
 
 A plain `wrangler deploy` targets `ploplet-dev`, not the live Worker.
 
@@ -45,6 +51,24 @@ npx wrangler rollback --env production
 ```
 
 D1 migrations are forward-only; keep schema changes additive so an older Worker version can run against the newer schema during a rollback.
+
+**Do not roll back to a version before accounts after the first permanent Plop exists.** The cron job of such a version knows only `plops.expires`, and it deletes permanent Plops with their files. Before a rollback, count them:
+
+```sh
+npx wrangler d1 execute DB --env production --remote --command "SELECT COUNT(*) FROM plops WHERE permanent=1 OR hold IS NOT NULL"
+```
+
+If the count is not 0, deploy a corrected version in place of the rollback. If you must roll back, first give these rows a late expiry with the same command: `UPDATE plops SET expires=4070908800000 WHERE permanent=1 OR hold IS NOT NULL`. The older version then keeps them, but it shows a date in 2099 and no password page. **Do not do this when a Plop has a password**: the older version shows its files to anyone with the link.
+
+### Recovery from a backup
+
+D1 keeps a history of the database (Time Travel). R2 keeps no copy of a deleted file. So a restored row can name a file that is gone.
+
+1. Stop the cron job: remove the `crons` entry of the production environment, then deploy.
+2. Find the time before the damage: `npx wrangler d1 time-travel info ploplet --env production --timestamp <time>`.
+3. Restore the database: `npx wrangler d1 time-travel restore ploplet --env production --timestamp <time>`. This replaces the whole database.
+4. Open several permanent Plops and export one of them. An export stops with an error when a file is gone.
+5. Put the `crons` entry back, then deploy.
 
 ## Release the command line
 
@@ -121,14 +145,35 @@ To change the files but keep the link, run `node cli/ploplet.mjs examples/<key> 
 
 ## Paid service rollout
 
-Follow the [paid plan](../paid-plan.md). During the waitlist, check confirmed choices with `npm run stats`. The table counts addresses by their latest confirmed plan. Its date records the first confirmation. It cannot measure every plan change.
+Follow the [paid plan](../paid-plan.md). The code of the paid plan is complete, and paid checkout is closed. It opens when the account Worker has a Polar token and a product identifier for each price. During the waitlist, check confirmed choices with `npm run stats`. The table counts addresses by their latest confirmed plan. Its date records the first confirmation. It cannot measure every plan change.
 
 Keep Resend confirmation active. No Polar credentials are needed for reservations. The operator command `npm run keep` sets a date in 2100 for examples. It provides no account ownership or billing record.
 
-Before accepting payment, test the account binding, mail delivery, Polar sandbox, alerts, export, backup recovery and cleanup during an outage. Verify that rollback preserves permanent rows before enabling claims.
+### Prepare the pilot
+
+1. Use the Cloudflare **Workers Paid** plan. One check of a password takes about 76 ms of processor time, and Workers Free allows 10 ms. A large export reads thousands of files in one request.
+2. Follow "Operations" in the `account/spec.md` file of the `letware` repository: database, secrets, sender domains, Polar products and webhook.
+3. Deploy the account Worker, then Ploplet. Sign in, and look at the dashboard. Without Polar products, the dashboard sells nothing.
+4. Run the paid flow against the Polar sandbox: both prices, a repeated and a lost webhook, a failed renewal, a cancellation and a renewal after a lapse.
+5. Publish one file of 100 MiB to the deployed Worker with a Pro account. Cloudflare documents a limit of 100 MB for one request on the Free and Pro plans of a domain, and 100 MiB is 104.9 MB. If the upload gets `413`, a version can still hold 100 MiB, but in smaller files.
+6. Follow "Recovery from a backup" one time with a test database.
+7. Approve the terms of Pro on `/terms`: the cancellation rule and fair use.
+
+### During the pilot
+
+- Run `npm run stats` each day. Look at **Needs a look** first.
+- A payment without access shows as "Keep failed after payment" or "Payments open for 27 hours". The cron job tries again every 10 minutes. The Plop stays live until that ends.
+- When the account Worker does not answer, anonymous publishing continues. An update of a permanent Plop gets `503`, and no cleanup deletes a Plop that waits for a payment.
+- The 100 MiB limit is for one version. A Plop with 50 versions can hold 5,000 MiB. "Largest account in MiB" shows when to look at fair use.
+- To answer a request to close an account, export its Plops for the owner, delete them on the dashboard, then remove the account in the account Worker by hand. No command does this now.
+- A pass for a Plop with a password is part of the address of its files. The Worker writes no invocation logs, and a new log rule must not store addresses.
+
+To open Pro for everyone, merge the branch `open-pro`. It changes the price list, the footer and the questions from the waitlist to the checkout. Single Keep stays on the waitlist.
 
 ## Not built yet
 
 - Presigned R2 upload URLs. The Worker receives upload bytes today. The upload `url` can change to a presigned URL with no client change.
-- Accounts, creator claims and paid retention.
+- One command that closes an account and deletes its Plops.
+- Payment for Single Keep.
+- An alert that arrives without a run of `npm run stats`.
 - Automatic abuse controls.

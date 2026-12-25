@@ -311,6 +311,32 @@ test("an update of a temporary Plop makes it permanent when its account has Pro"
   });
 });
 
+test("a version holds exactly 100 MiB with Pro, and 20 MiB without it", async () => {
+  await plan("sized", "active");
+  const ask = (bytes: number, write_token?: string) =>
+    post({
+      files: {
+        "index.html": "hello",
+        "data.bin": { sha256: hex(32), size: bytes - 5 },
+      },
+      retry_key: crypto.randomUUID(),
+      ...(write_token && { write_token }),
+    });
+  for (const [most, token] of [
+    [limits.version_bytes, undefined],
+    [proLimits.version_bytes, agent("sized")],
+  ] as const) {
+    const full = await ask(most, token);
+    expect(full.status).toBe(202);
+    expect(await read(full)).toMatchObject({ status: "pending" });
+    const over = await ask(most + 1, token);
+    expect(over.status).toBe(413);
+    expect(await read(over)).toMatchObject({
+      message: `A version is limited to ${most / 1048576} MiB.`,
+    });
+  }
+});
+
 test("each answer names the retention, the limits and the next action", async () => {
   await plan("told", "free");
   const status = async (id: unknown, write_token: unknown) => {
