@@ -23,6 +23,7 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 
 ### Changed
 
+- The price list sells Pro on the dashboard. Only Single Keep stays on the waitlist.
 - `plop_versions` no longer caps the version number in its schema. The Worker checks the limit.
 - The worker tests apply every migration through `test/migrate.ts`.
 - A step of the cleanup job that fails does not stop the next step.

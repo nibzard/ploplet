@@ -31,6 +31,7 @@ export const brand: Brand = {
         ["Examples", "/#examples"],
         ["How it works", "/#how"],
         ["Pricing", "/#pricing"],
+        ["Your Plops", "/dashboard"],
         ["Questions", "/#questions"],
         ["Terms", "/terms"],
         ["Privacy", "/privacy"],

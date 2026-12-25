@@ -1138,7 +1138,7 @@ const siteSections = (origin: string, skill: string): Section[] => [
     title: "Pricing",
     url: `${origin}/#pricing`,
     text: `- Free: $0, no account. Unlisted Plops for ${limits.hours} hours, up to ${limits.max_days} days with extensions.
-- Pro: $59 / year or $9 / month. Permanent and password-protected Plops. Not live yet; the page has a waitlist.
+- Pro: $59 / year or $9 / month. Permanent and password-protected Plops, 100 MiB and 50 versions for each. Buy it on ${origin}/dashboard.
 - Single Keep: $2 once. Keeps one Plop permanently. Not live yet; the page has a waitlist.`,
   },
 ];
@@ -1206,7 +1206,7 @@ ${hero(
         <li>Update from any machine or CI runner</li>
         <li>One-click full export if you ever cancel</li>
       </ul>
-      <button type="button" class="btn primary plan-cta" data-plan="pro_annual">Reserve Founding Access →</button>
+      <a class="btn primary plan-cta" href="/dashboard">Get Pro →</a>
     </article>
     <article class="plan glass">
       <p class="plan-kicker">Single Keep</p>
@@ -1223,22 +1223,21 @@ ${hero(
   </div>
   <form id="waitlist" class="waitlist glass" novalidate>
     <div class="waitlist-copy">
-      <h3>Founding access is opening now.</h3>
-      <p class="muted">We're onboarding the first Pro &amp; Single Keep users personally. Leave your email to lock in founding pricing ($59/yr)—no card required today, and you're never charged until it's live.</p>
+      <h3>Single Keep is not open yet.</h3>
+      <p class="muted">Leave your email to reserve it. We need no card today, and we charge nothing until you buy it.</p>
     </div>
     <div class="waitlist-fields">
       <label class="sr" for="wl-plan">Plan</label>
       <select id="wl-plan" name="plan" aria-label="Choose a plan">
-        <option value="pro_annual">Pro — $59/year (Founding rate)</option>
-        <option value="pro_monthly">Pro — $9/month</option>
         <option value="single_keep">Single Keep — $2 one-time</option>
       </select>
       <label class="sr" for="wl-email">Email</label>
       <input id="wl-email" name="email" type="email" autocomplete="email" placeholder="you@domain.com" required>
       <button type="submit" class="btn primary">Reserve spot</button>
     </div>
-    <p id="wl-msg" class="small muted" role="status" aria-live="polite">No spam. Cancel or export everything in one click once live.</p>
+    <p id="wl-msg" class="small muted" role="status" aria-live="polite">No spam. One email when Single Keep is ready.</p>
   </form>
+  <p class="small muted" style="margin-top:14px"><b>Do you have a Plop already?</b> Ask the agent that published it to keep it. The agent holds the private key of the Plop, and it gives you a private link to finish in your browser. The public link alone does not prove that a Plop is yours.</p>
   <p class="small muted" style="margin-top:14px">*“Forever” / “permanently” means for as long as the Ploplet service remains in operation, subject to fair use and <a href="/terms#abuse">our abuse policy</a>. If the service ever winds down, you'll receive advance notice and a full export window.</p>
 </section>
 <section class="wrap block questions" id="questions">
@@ -1301,7 +1300,7 @@ ${hero(
             name: "Pro",
             price: "59",
             priceCurrency: "USD",
-            availability: "https://schema.org/PreOrder",
+            availability: "https://schema.org/InStock",
           },
           {
             "@type": "Offer",
@@ -1446,11 +1445,11 @@ const faq: Faq = [
   ],
   [
     "How long does a link work?",
-    `${limits.hours} hours. The agent that published the files can extend the link by ${limits.hours} hours at a time, up to ${limits.max_days} days after the first publish.`,
+    `${limits.hours} hours. The agent that published the files can extend the link by ${limits.hours} hours at a time, up to ${limits.max_days} days after the first publish. With Pro, a link has no expiry.`,
   ],
   [
     "Who can see my files?",
-    "Anyone who has the full link. Ploplet lists no Plops, and it asks search engines not to read them. Do not publish secrets.",
+    "Anyone who has the full link. With Pro, you can set a password, and then only its readers get in. Ploplet lists no Plops, and it asks search engines not to read them. Do not publish secrets.",
   ],
   [
     "What does Ploplet record about me?",
@@ -1462,11 +1461,11 @@ const faq: Faq = [
   ],
   [
     "Do I need an account?",
-    "No. The agent that publishes keeps a private key for updates on your computer.",
+    "No. The agent that publishes keeps a private key for updates on your computer. An account is optional. It shows your Plops on a dashboard, and you need one for Pro.",
   ],
   [
     "Can I make a permanent or public site?",
-    "Ploplet is for short-term sharing on the free tier, with permanent and password-protected Plops coming in Pro. For a public permanent website, you can also use a static host like GitHub Pages, Cloudflare Pages or Netlify.",
+    "A free Plop is for short-term sharing. Pro keeps a Plop at its link for as long as Ploplet operates, and it can have a password. For a public permanent website, you can also use a static host like GitHub Pages, Cloudflare Pages or Netlify.",
   ],
   [
     "What file types can I publish?",

@@ -145,7 +145,7 @@ To change the files but keep the link, run `node cli/ploplet.mjs examples/<key> 
 
 ## Paid service rollout
 
-Follow the [paid plan](../paid-plan.md). The code of the paid plan is complete, and paid checkout is closed. It opens when the account Worker has a Polar token and a product identifier for each price. During the waitlist, check confirmed choices with `npm run stats`. The table counts addresses by their latest confirmed plan. Its date records the first confirmation. It cannot measure every plan change.
+Follow the [paid plan](../paid-plan.md). Pro is open, and Single Keep is on the waitlist. Paid checkout works when the account Worker has a Polar token and a product identifier for each price. During the waitlist, check confirmed choices with `npm run stats`. The table counts addresses by their latest confirmed plan. Its date records the first confirmation. It cannot measure every plan change.
 
 Keep Resend confirmation active. No Polar credentials are needed for reservations. The operator command `npm run keep` sets a date in 2100 for examples. It provides no account ownership or billing record.
 
@@ -167,8 +167,6 @@ Keep Resend confirmation active. No Polar credentials are needed for reservation
 - The 100 MiB limit is for one version. A Plop with 50 versions can hold 5,000 MiB. "Largest account in MiB" shows when to look at fair use.
 - To answer a request to close an account, export its Plops for the owner, delete them on the dashboard, then remove the account in the account Worker by hand. No command does this now.
 - A pass for a Plop with a password is part of the address of its files. The Worker writes no invocation logs, and a new log rule must not store addresses.
-
-To open Pro for everyone, merge the branch `open-pro`. It changes the price list, the footer and the questions from the waitlist to the checkout. Single Keep stays on the waitlist.
 
 ## Not built yet
 

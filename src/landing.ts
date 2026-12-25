@@ -314,7 +314,7 @@ export const landings: Record<string, Landing> = {
       ],
       [
         "Can I protect the PDF with a password?",
-        "Not today. Password protection is planned for Pro. Until then, anyone with the link can read the file.",
+        "Yes, with Pro. Set a password for the Plop on your dashboard. Without a password, anyone with the link can read the file.",
       ],
     ],
   },

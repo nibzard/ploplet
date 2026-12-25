@@ -96,6 +96,10 @@ test("the home page answers common questions as text and as FAQPage data", async
   expect(html).toContain('id="pricing"');
   expect(html).toContain("$59");
   expect(html).toContain("$2 <span>once</span>");
+  // Pro is on sale. The waitlist holds Single Keep only.
+  expect(html).toContain('href="/dashboard">Get Pro');
+  expect(html).not.toMatch(/value="pro_|data-plan="pro_/);
+  expect(html).toContain('value="single_keep"');
   expect(html).toContain("as long as the Ploplet service remains in operation");
   expect(html).toContain(`<link rel="canonical" href="${root}/">`);
   expect(html).toContain(`<meta property="og:url" content="${root}/">`);
@@ -204,7 +208,11 @@ test("the footer of each page links to every use case, and no link is dead", asy
   for (const href of targets.filter((target) => target.startsWith("/"))) {
     const [path, id] = href.split("#");
     if (id) expect(home).toContain(`id="${id}"`);
-    else expect((await get(path)).status, path).toBe(200);
+    else if (path === "/dashboard") {
+      // A visitor signs in first.
+      const res = await SELF.fetch(root + path, { redirect: "manual" });
+      expect(res.headers.get("Location")).toContain("/login?next=");
+    } else expect((await get(path)).status, path).toBe(200);
   }
 });
 

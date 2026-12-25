@@ -10,7 +10,7 @@ Ploplet publishes a file or a folder to an unlisted link. Your coding agent make
 npx -y ploplet ./report
 ```
 
-The hosted service runs at [ploplet.xyz](https://ploplet.xyz). Free publishing is live. Pro and Single Keep have a [waitlist](https://ploplet.xyz/#pricing). See the [paid plan](paid-plan.md) for launch scope.
+The hosted service runs at [ploplet.xyz](https://ploplet.xyz). Free publishing and Pro are live. Single Keep has a [waitlist](https://ploplet.xyz/#pricing). See the [paid plan](paid-plan.md) for launch scope.
 
 ## Use it with an agent
 

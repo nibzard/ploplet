@@ -66,7 +66,7 @@ export async function waitlist(
   const plan =
     typeof input.plan === "string" && plans.has(input.plan)
       ? input.plan
-      : "pro_annual";
+      : "single_keep";
   if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     return error(400, "invalid_email", "Enter a valid email address.");
   if (!env.RESEND_API_KEY || !env.RESEND_FROM) return closed();

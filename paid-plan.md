@@ -1,10 +1,10 @@
 # Ploplet paid plan
 
-Reviewed on 2026-12-24. **Current stage — waitlist.** Only Free is live.
+Reviewed on 2026-12-24. **Current stage — Pro is open.** Free and Pro are live. Single Keep is on the waitlist.
 The [website](https://ploplet.xyz/#pricing) defines the offer. Keep the
 [pricing cards and Markdown response](src/routes.ts), the form and this document
 in sync. This specification replaces earlier Ploplet pricing and retention proposals.
-It describes planned work. It does not activate billing.
+The account Worker holds the prices and the billing.
 
 ## What people see today
 
