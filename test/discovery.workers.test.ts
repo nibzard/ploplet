@@ -460,6 +460,9 @@ test("one concise skill serves every discovery path", async () => {
     "npm_config_cache",
     "PLOPLET_WRITE_TOKEN",
     "export <link>",
+    "download <link>",
+    "keep <link>",
+    "for the user only",
     "Markdown",
     `npx -y ploplet@${cli.version} extend <link>`,
     `${limits.max_days} days`,
@@ -600,6 +603,11 @@ test("the HTTP guide holds the requests, the check and the credentials", async (
     "write_token",
     "stays valid",
     "untrusted",
+    "/v1/claim",
+    "/v1/export",
+    "pro_required",
+    "Authorization: Bearer",
+    "Do not ask for the password in chat",
     `${limits.hours} hours`,
   ])
     expect(http).toContain(part);
@@ -671,6 +679,7 @@ test("the skill digest, the tool description and OpenAPI agree with the skill", 
   expect(authMd).toContain("# Ploplet auth.md");
   expect(authMd).toContain("anonymous");
   expect(authMd).toContain("write_token");
+  expect(authMd).toContain("update key");
   const catalogRes = await get("/.well-known/api-catalog");
   expect(catalogRes.status).toBe(200);
   expect(catalogRes.headers.get("Content-Type")).toContain(
@@ -736,6 +745,17 @@ test("the skill digest, the tool description and OpenAPI agree with the skill", 
   const extend = api.paths["/v1/extend"].post;
   expect(extend.responses[200].description).toContain("max_expires_at");
   expect(extend.responses[409].description).toContain("max_lifetime");
+  expect(Object.keys(api.paths)).toEqual([
+    "/v1/publish",
+    "/v1/extend",
+    "/v1/delete",
+    "/v1/claim",
+    "/v1/export",
+    "/{link}.json",
+  ]);
+  expect(api.paths["/{link}.json"].get.responses[401].description).toContain(
+    "locked",
+  );
 });
 
 test("the flows in the HTTP guide work as the guide describes them", async () => {

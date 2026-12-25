@@ -311,6 +311,87 @@ test("an update of a temporary Plop makes it permanent when its account has Pro"
   });
 });
 
+test("each answer names the retention, the limits and the next action", async () => {
+  await plan("told", "free");
+  const status = async (id: unknown, write_token: unknown) => {
+    const res = await post(
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "ploplet_status", arguments: { id, write_token } },
+      },
+      "/mcp",
+    );
+    const { result } = (await res.json()) as {
+      result: { content: { text: string }[] };
+    };
+    return JSON.parse(result.content[0].text) as Answer;
+  };
+  const day = 86400000;
+  // An anonymous Plop names its latest expiry and the way to a claim.
+  const loose = await post({ files }).then(read);
+  const temporary = {
+    retention: "temporary",
+    expires_at: loose.expires_at,
+    max_expires_at: new Date(
+      Date.parse(String(loose.expires_at)) + 27 * day,
+    ).toISOString(),
+    limits,
+    next_action: expect.stringMatching(/extend it before .* \/v1\/claim\./),
+  };
+  expect(loose).toMatchObject(temporary);
+  expect(await status(loose.id, loose.write_token)).toMatchObject({
+    ...temporary,
+    id: loose.id,
+    url: loose.url,
+    version: 1,
+  });
+  // At the latest expiry, an extension is no use.
+  await env.DB.prepare("UPDATE plops SET created=created-? WHERE id=?")
+    .bind(27 * day, loose.id)
+    .run();
+  expect(await status(loose.id, loose.write_token)).toMatchObject({
+    max_expires_at: loose.expires_at,
+    next_action: expect.stringContaining("at its latest expiry"),
+  });
+  // The plan of the owner decides about the limits.
+  const made = await create("told");
+  const mine = () => status(made.id, agent("told"));
+  expect(await mine()).toMatchObject({
+    limits,
+    next_action: expect.stringContaining("With Pro, the owner can keep it"),
+  });
+  await plan("told", "active");
+  expect(await mine()).toMatchObject({
+    retention: "temporary",
+    limits: proLimits,
+    next_action: expect.stringContaining("An update makes it permanent"),
+  });
+  await post({ id: made.id, write_token: agent("told") }, "/v1/claim");
+  const kept = await mine();
+  expect(kept).toMatchObject({
+    retention: "permanent",
+    expires_at: null,
+    limits: proLimits,
+  });
+  expect(kept).not.toHaveProperty("max_expires_at");
+  // After the plan, the link stays and an update is refused.
+  await plan("told", "free");
+  const ended = {
+    retention: "permanent",
+    expires_at: null,
+    limits,
+    next_action: expect.stringContaining("needs a confirmed Pro plan"),
+  };
+  expect(await mine()).toMatchObject(ended);
+  expect(
+    await post({ id: made.id, write_token: agent("told") }, "/v1/extend").then(
+      read,
+    ),
+  ).toMatchObject(ended);
+});
+
 test("an account with Pro keeps its temporary Plop on request", async () => {
   const made = await create("asker");
   const ask = (write_token: string) =>

@@ -178,3 +178,15 @@ The fuzzing of the Worker is in `notes/fuzzing-2026-12-24.md`. The checks here w
   and each wrapped line of details started with a dot. Both are fixed,
   and the page has no horizontal scroll at 390 or 1280 pixels.
 - Not run: a payment at Polar, Safari, Firefox, and the live deployment.
+
+## 2026-12-25 retention in the answers for agents
+
+- Published a Plop over HTTP on the local Worker. Then called
+  `ploplet_status`, `ploplet_extend` and `ploplet_delete` with its token.
+  Each of the first three answers named the retention, the latest expiry,
+  the limits and the next action.
+- The skill stays below 2,048 bytes. Its new line about `keep` and
+  `login` took the place of longer words in other lines.
+- The random fuzzer (seed 21, 2,000 requests) and the stateful fuzzer
+  (seed 22, 300 operations) had no finding.
+- Not run: an agent that reads the new skill and keeps a Plop.

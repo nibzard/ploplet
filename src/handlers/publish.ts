@@ -222,6 +222,57 @@ async function scopeOf(
   };
 }
 
+/** The latest expiry that `extend` can give to a temporary Plop. */
+const latest = (row: { created: number }) =>
+  row.created + limits.max_days * 86400000;
+
+/**
+ * Tells a client how long a Plop lives, which limits its next version has,
+ * and what the client can do next. `pro` is true when the owner of the Plop
+ * has a confirmed Pro plan. Without it, this function reads the plan.
+ */
+export async function standing(
+  env: Env,
+  row: Pick<Version, "owner" | "permanent" | "expires" | "created" | "hold">,
+  pro?: boolean,
+) {
+  const { owner, permanent, expires } = row;
+  const held = row.hold !== null;
+  pro ??= !!owner && (await coverage(env, owner)).plan.state === "active";
+  const page = env.APP_ORIGIN + "/dashboard";
+  const steps: string[] = [];
+  if (permanent)
+    steps.push(
+      pro
+        ? "The link stays live. Update it with the same credential."
+        : `The link stays live. An update needs a confirmed Pro plan. The owner sees the plan at ${page}.`,
+    );
+  else {
+    steps.push(
+      expires < latest(row)
+        ? "To keep the Plop longer, extend it before expires_at."
+        : "The Plop is at its latest expiry. After expires_at, publish the files as a new Plop.",
+    );
+    if (held) steps.push(`It waits for a payment. The owner ends it at ${page}.`);
+    else if (pro)
+      steps.push(
+        `An update makes it permanent. So does Keep at ${page}, which the owner can select.`,
+      );
+    else if (owner) steps.push(`With Pro, the owner can keep it at ${page}.`);
+    else if (accounts(env))
+      steps.push(
+        "To keep it without an expiry, send id and write_token to POST /v1/claim. Give the private link in the answer to the user only.",
+      );
+  }
+  return {
+    retention: permanent ? ("permanent" as const) : ("temporary" as const),
+    expires_at: expiresAt(row),
+    ...(!permanent && { max_expires_at: new Date(latest(row)).toISOString() }),
+    limits: pro && !held ? proLimits : limits,
+    next_action: steps.join(" "),
+  };
+}
+
 /**
  * Makes a temporary Plop of an account permanent. The caller made sure that
  * the account has Pro. A Plop that expired, that a takedown hid, or that
@@ -437,8 +488,9 @@ export async function publish(
     current || scope.owner
       ? undefined
       : "plp_w_" + (await hmac(secret, "write:" + key));
+  const created = current?.created ?? old?.created ?? Date.now();
   const expires =
-    current?.expires ?? old?.expires ?? Date.now() + limits.hours * 3600000;
+    current?.expires ?? old?.expires ?? created + limits.hours * 3600000;
   if (old) {
     if (
       old.id !== resource ||
@@ -591,7 +643,7 @@ export async function publish(
           await hash(token ?? crypto.randomUUID()),
           expires,
           slug,
-          now,
+          created,
           now,
           scope.owner,
           Number(scope.permanent),
@@ -664,8 +716,17 @@ export async function publish(
     // its upload without a browser.
     verify_url: await listing(env, url, current),
     version,
-    ...state,
-    expires_at: scope.permanent ? null : new Date(expires).toISOString(),
+    ...(await standing(
+      env,
+      {
+        owner: scope.owner,
+        permanent: Number(scope.permanent),
+        expires,
+        created,
+        hold: current?.hold ?? null,
+      },
+      scope.limits === proLimits,
+    )),
     write_token: token,
     write_token_note: token ? note : scope.owner ? ownedNote : note,
     files: data.assets,
@@ -691,11 +752,10 @@ export async function extend(
       id: current.id,
       url,
       version: current.version,
-      expires_at: null,
-      retention: "permanent",
+      ...(await standing(env, current)),
     });
   const now = Date.now();
-  const limit = current.created + limits.max_days * 86400000;
+  const limit = latest(current);
   const expires = Math.min(now + limits.hours * 3600000, limit);
   const dates = {
     expires_at: new Date(current.expires).toISOString(),
@@ -726,10 +786,9 @@ export async function extend(
   return noStoreJson({
     status: "ready",
     id: current.id,
-    url: env.APP_ORIGIN + "/" + current.slug,
+    url,
     version: current.version,
-    expires_at: new Date(expires).toISOString(),
-    max_expires_at: dates.max_expires_at,
+    ...(await standing(env, { ...current, expires })),
   });
 }
 
