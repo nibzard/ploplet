@@ -42,6 +42,9 @@ export const holdLife = 26 * 3600000;
 // Cleanup leaves a held Plop alone this long, also after it expired. A
 // payment that Polar confirms late still finds its Plop.
 const fenceLife = 7 * 86400000;
+// The cleanup job reads the plan of an owner this long before a Plop
+// expires. The job runs every 10 minutes, so it gets two tries.
+const aheadLife = 20 * 60000;
 const link = /^[A-Za-z0-9_-]{22}$/;
 const random = (size: number) => {
   const bytes = crypto.getRandomValues(new Uint8Array(size));
@@ -255,18 +258,64 @@ const undo = (env: Env, id: string, owner: string) =>
     .run();
 
 /**
- * Ends the holds of the Plops of an account. An account with Pro keeps
- * its Plops. An account without a plan that pays gets its Plops back when
- * its checkout can no longer be paid. Any other plan changes nothing. The
- * result is the number of Plops that became permanent.
+ * Makes each temporary Plop of an account with Pro permanent, if it
+ * expires after `since`. The result is the number of these Plops. A Plop
+ * that a delete or a takedown hid has the expiry 0, and stays hidden.
  */
-export async function settle(env: Env, account: string, plan: State) {
+async function keepAll(env: Env, account: string, since: number) {
+  try {
+    const { results } = await env.DB.prepare(
+      `UPDATE plops SET permanent=1 WHERE owner=? AND hold IS NULL AND permanent=0 AND expires>?
+       RETURNING id,(SELECT MAX(version) FROM plop_versions v WHERE v.id=plops.id) AS version`,
+    )
+      .bind(account, since)
+      .all<{ id: string; version: number }>();
+    // An open viewer reads that its Plop does not expire. A viewer that
+    // gets no message reads that at its next visit.
+    await Promise.allSettled(
+      results.map(({ id, version }) => env.ROOM.getByName(id).notify(version)),
+    );
+    for (const { id } of results)
+      await mark(env, null, {
+        event: "keep",
+        code: "plan",
+        account,
+        plop: id,
+        plan: "pro",
+      });
+    return results.length;
+  } catch (err) {
+    // The Plops stay temporary. The next look or the cleanup job tries again.
+    console.error("Keep failed:", (err as Error).name);
+    await mark(env, null, {
+      event: "keep",
+      ok: false,
+      code: "save_failed",
+      account,
+    });
+    return 0;
+  }
+}
+
+/**
+ * Applies the plan of an account to its Plops. An account with Pro keeps
+ * every Plop, also one that waits for its payment. An account without a
+ * plan that pays gives a held Plop back when its checkout can no longer be
+ * paid. Any other plan changes nothing. The result is the number of Plops
+ * that became permanent.
+ */
+export async function settle(
+  env: Env,
+  account: string,
+  plan: State,
+  since = Date.now(),
+) {
+  let kept = plan === "active" ? await keepAll(env, account, since) : 0;
   const held = await env.DB.prepare(
     "SELECT id, hold FROM plops WHERE owner=? AND hold IS NOT NULL LIMIT 50",
   )
     .bind(account)
     .all<{ id: string; hold: number }>();
-  let kept = 0;
   if (!held.results.length) return kept;
   // The plan is not known. Cleanup of an expired Plop waits, so that the
   // cleanup does not delete a Plop that was paid.
@@ -318,6 +367,30 @@ export async function settleHolds(env: Env, deadline: number) {
     if (Date.now() >= deadline) break;
     await settle(env, owner, (await coverage(env, owner)).plan.state);
   }
+}
+
+/**
+ * Reads the plan of each account that has a temporary Plop at its end. An
+ * account with Pro keeps its Plops, also one that expired while the plan
+ * was not known. The result names the accounts without a plan. The cleanup
+ * job deletes the expired Plops of these accounts only. The order is
+ * random, so that no account always waits behind the same others.
+ */
+export async function settleEnding(env: Env, deadline: number) {
+  const free: string[] = [];
+  const owners = await env.DB.prepare(
+    `SELECT owner FROM plops WHERE expires>0 AND expires<=? AND permanent=0 AND hold IS NULL AND owner IS NOT NULL
+     GROUP BY owner ORDER BY RANDOM() LIMIT 100`,
+  )
+    .bind(Date.now() + aheadLife)
+    .all<{ owner: string }>();
+  for (const { owner } of owners.results) {
+    if (Date.now() >= deadline) break;
+    const { state } = (await coverage(env, owner)).plan;
+    if (state === "active") await settle(env, owner, state, 0);
+    else if (state === "free") free.push(owner);
+  }
+  return free;
 }
 
 /**

@@ -44,7 +44,7 @@ const each = 50;
 
 /** The message of a page after an action, by the word in `?note=`. */
 const notes: Record<string, string> = {
-  kept: "Your payment is confirmed. Your Plop is kept and stays at its link.",
+  kept: "Your Pro plan is active. Your Plops stay at their links.",
   permanent: "The Plop is permanent. It stays at its link.",
   upgrade:
     "A permanent Plop needs a Pro plan. Nothing changed. Your plan is at the top of the list of your Plops.",
@@ -204,7 +204,7 @@ function planCard(plan: Plan, prices: Offer[], token: string) {
       else date.setUTCMonth(date.getUTCMonth() + 1);
       return day(date.getTime());
     };
-    text = `<h2>You are on Free</h2><p>Pro keeps a Plop at its link for the operating life of Ploplet, with:</p><ul><li>Permanent Plops without a fixed count, under fair use</li><li>A password for each Plop</li><li>${proLimits.version_bytes / 1048576} MiB and ${proLimits.versions} versions for each Plop</li><li>Updates from any machine or CI runner</li><li>A full export at any time, also after a cancellation</li></ul><p>A plan renews on the day of payment, then on the same day each period. If you pay today: ${prices.map((o) => `${o.interval === "year" ? "yearly" : "monthly"} on <b>${next(o.interval)}</b>`).join(", ")}. Cancel any time. Kept links stay live, and you can always export them.</p>`;
+    text = `<h2>You are on Free</h2><p>Pro keeps a Plop at its link for the operating life of Ploplet, with:</p><ul><li>Permanent Plops without a fixed count, under fair use. Each Plop that you have now becomes permanent</li><li>A password for each Plop</li><li>${proLimits.version_bytes / 1048576} MiB and ${proLimits.versions} versions for each Plop</li><li>Updates from any machine or CI runner</li><li>A full export at any time, also after a cancellation</li></ul><p>A plan renews on the day of payment, then on the same day each period. If you pay today: ${prices.map((o) => `${o.interval === "year" ? "yearly" : "monthly"} on <b>${next(o.interval)}</b>`).join(", ")}. Cancel any time. Kept links stay live, and you can always export them.</p>`;
     acts = post(
       "checkout",
       "Upgrade to Pro",
@@ -276,8 +276,9 @@ function pager(page: number, total: number, next: boolean) {
 /**
  * The list of the Plops of the account, the latest change first, and the
  * plan of the account. A Plop that waits for its payment reads the plan
- * again, so that a confirmed payment saves the Plop at once. A list that
- * does not load gives its own page.
+ * again, so that a confirmed payment saves the Plop at once. An account
+ * with Pro keeps each of its Plops here. A list that does not load gives
+ * its own page.
  */
 async function home(
   env: Env,

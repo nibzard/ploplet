@@ -835,7 +835,7 @@ test("a Plop that waits for its payment becomes permanent when the payment is co
   // The payment is not confirmed. No look at the plan keeps a Plop.
   await plan("hoping", "pending");
   let html = await page("/dashboard", cookie);
-  expect(html).not.toContain("Your payment is confirmed.");
+  expect(html).not.toContain("Your Pro plan is active.");
   for (const made of [first, second])
     expect(partOf(html, slugOf(made))).toContain(
       "<span><b>Payment pending</b></span>",
@@ -847,7 +847,7 @@ test("a Plop that waits for its payment becomes permanent when the payment is co
   await plan("hoping", "active");
   html = await page("/dashboard", cookie);
   expect(html).toContain(
-    "Your payment is confirmed. Your Plop is kept and stays at its link.",
+    "Your Pro plan is active. Your Plops stay at their links.",
   );
   for (const made of [first, second]) {
     expect(partOf(html, slugOf(made))).toContain("<span>Permanent</span>");
@@ -862,6 +862,43 @@ test("a Plop that waits for its payment becomes permanent when the payment is co
   const kept = await send("hoping", "/dashboard/check");
   expect(kept.headers.get("Location")).toBe(root + "/dashboard?note=kept");
   expect(await row(third.id)).toMatchObject({ permanent: 1, hold: null });
+});
+
+test("a payment makes each older Plop of the account permanent at the next look", async () => {
+  const cookie = await browser("early");
+  const mine = [
+    await make("Older one", files, "early"),
+    await make("Older two", files, "early"),
+  ];
+  const other = await make("Other", files, "neighbor");
+  const removed = await make("Removed", files, "early");
+  await env.DB.prepare("UPDATE plops SET expires=0 WHERE id=?")
+    .bind(removed.id)
+    .run();
+  // Without a payment, a look changes nothing. The page says what Pro does.
+  for (const state of ["free", "pending", "unknown"] as const) {
+    await plan("early", state);
+    const html = await page("/dashboard", cookie);
+    expect(html).not.toContain("Your Pro plan is active.");
+    if (state === "free")
+      expect(html).toContain("Each Plop that you have now becomes permanent");
+    for (const { id } of mine) expect((await row(id))!.permanent).toBe(0);
+  }
+  await plan("early", "active");
+  const said = "Your Pro plan is active. Your Plops stay at their links.";
+  const paid = await page("/dashboard", cookie);
+  expect(paid).toContain(said);
+  for (const made of mine) {
+    expect(partOf(paid, slugOf(made))).toContain("<span>Permanent</span>");
+    expect(await row(made.id)).toMatchObject({ permanent: 1, owner: "early" });
+  }
+  expect((await row(other.id))!.permanent).toBe(0);
+  expect((await row(removed.id))!.permanent).toBe(0);
+  // The next look has nothing to do. The end of the plan takes nothing away.
+  expect(await page("/dashboard", cookie)).not.toContain(said);
+  await plan("early", "free");
+  await page("/dashboard", cookie);
+  for (const { id } of mine) expect((await row(id))!.permanent).toBe(1);
 });
 
 test("the dashboard records its events under pseudonyms only", async () => {

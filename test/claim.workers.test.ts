@@ -8,6 +8,7 @@ import {
   settle,
   settleHolds,
 } from "../src/handlers/keep";
+import worker from "../src/index";
 import { purge } from "../src/handlers/publish";
 import { env, SELF } from "cloudflare:test";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
@@ -565,7 +566,10 @@ test("a paid Plop that does not save stays on hold until a later run saves it", 
     // The cleanup job tries again and tells what failed.
     log.mockClear();
     await settle(off, "saver", "active");
-    expect(log.mock.calls).toEqual([["Hold did not end:", "Error"]]);
+    expect(log.mock.calls).toEqual([
+      ["Keep failed:", "Error"],
+      ["Hold did not end:", "Error"],
+    ]);
     expect(await row(made.id)).toMatchObject({ permanent: 0 });
   } finally {
     log.mockRestore();
@@ -586,4 +590,66 @@ test("without the account Worker, a claim link is unknown", async () => {
     (await claim(off, "local", { ticket: "a".repeat(22) }, async () => {}))
       .status,
   ).toBe(404);
+});
+
+/** Publishes as an agent of the account `a`, and sets the time to the expiry. */
+async function ending(a: string, left: number) {
+  const made = (await post(
+    { files, title: "Dunes", write_token: agent(a) },
+    "/v1/publish",
+  ).then(read)) as Made;
+  await change(
+    "UPDATE plops SET expires=? WHERE id=?",
+    made.id,
+    Date.now() + left,
+  );
+  return made;
+}
+const clean = () => worker.scheduled({} as ScheduledController, env);
+const status = async (made: Made) =>
+  (await SELF.fetch(String(made.url))).status;
+
+test("cleanup makes the Plops of a payer permanent before they expire, without a look at the dashboard", async () => {
+  const soon = await ending("absent", 5 * 60000);
+  const later = await ending("absent", 48 * 3600000);
+  const free = await ending("absent-free", 5 * 60000);
+  await plan("absent", "active");
+  await clean();
+  for (const made of [soon, later])
+    expect(await row(made.id)).toMatchObject({ owner: "absent", permanent: 1 });
+  expect(await row(free.id)).toMatchObject({ permanent: 0 });
+});
+
+test("cleanup deletes an expired Plop of an account only when its plan is Free", async () => {
+  // A Plop that its owner or a takedown removed.
+  const hidden = await ending("end-down", 0);
+  await change("UPDATE plops SET expires=0 WHERE id=?", hidden.id);
+  const made: Record<string, Made> = {};
+  for (const state of ["free", "pending", "unknown", "down"] as const) {
+    made[state] = await ending("end-" + state, -1000);
+    await plan("end-" + state, state);
+  }
+  await clean();
+  expect(await row(made.free.id)).toBeNull();
+  // A deleted Plop does not wait for the plan.
+  expect(await row(hidden.id)).toBeNull();
+  for (const state of ["pending", "unknown", "down"]) {
+    expect(await row(made[state].id), state).toMatchObject({ permanent: 0 });
+    expect(await status(made[state]), state).toBe(404);
+  }
+  // A payment that Polar confirms late brings the Plop back with its files.
+  await plan("end-pending", "active");
+  // A checkout without a payment ends the wait.
+  await plan("end-unknown", "free");
+  // No Plop waits for more than seven days.
+  await change(
+    "UPDATE plops SET expires=? WHERE id=?",
+    made.down.id,
+    Date.now() - 7 * 86400000 - 1000,
+  );
+  await clean();
+  expect(await row(made.pending.id)).toMatchObject({ permanent: 1 });
+  expect(await status(made.pending)).toBe(200);
+  expect(await row(made.unknown.id)).toBeNull();
+  expect(await row(made.down.id)).toBeNull();
 });
