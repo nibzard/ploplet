@@ -819,3 +819,20 @@ and the code of the cleanup job at release 0.0.9.
   destroys permanent Plops. The runbook has a check for that.
 - D1 can go back in time (30 days with Workers Paid). R2 cannot bring back
   a deleted file. A restored row can then name a missing file.
+
+## 2026-12-25 — A payment and the older Plops
+
+Source: decisions of the owner on 2026-12-25, and the code of the cleanup
+job.
+
+- The owner approved the terms of Pro, the limits of a password, and a
+  ceiling of 11,000 lines.
+- A payment makes each live Plop of its account permanent. The account
+  Worker sends no message to Ploplet. So Ploplet applies the plan when the
+  owner opens the dashboard, and in the cleanup job before a Plop expires.
+- The cleanup job must know that a plan is Free before it deletes a Plop
+  of an account. An outage or an open checkout could otherwise delete a
+  Plop that was paid. After seven days without an answer, it deletes the
+  Plop.
+- Only the cleanup job can restore an expired Plop. It is also the job that
+  deletes the files, so the two cannot run on the same Plop at one time.

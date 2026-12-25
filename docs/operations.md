@@ -157,13 +157,13 @@ Keep Resend confirmation active. No Polar credentials are needed for reservation
 4. Run the paid flow against the Polar sandbox: both prices, a repeated and a lost webhook, a failed renewal, a cancellation and a renewal after a lapse.
 5. Publish one file of 100 MiB to the deployed Worker with a Pro account. Cloudflare documents a limit of 100 MB for one request on the Free and Pro plans of a domain, and 100 MiB is 104.9 MB. If the upload gets `413`, a version can still hold 100 MiB, but in smaller files.
 6. Follow "Recovery from a backup" one time with a test database.
-7. Approve the terms of Pro on `/terms`: the cancellation rule and fair use.
 
 ### During the pilot
 
 - Run `npm run stats` each day. Look at **Needs a look** first.
 - A payment without access shows as "Keep failed after payment" or "Payments open for 27 hours". The cron job tries again every 10 minutes. The Plop stays live until that ends.
 - When the account Worker does not answer, anonymous publishing continues. An update of a permanent Plop gets `503`, and no cleanup deletes a Plop that waits for a payment.
+- A payment makes each Plop of its account permanent. This occurs at the next look at the dashboard, or in the cron job in the last 20 minutes before a Plop expires. An expired Plop of an account stays hidden in storage until the account Worker answers, for seven days at most.
 - The 100 MiB limit is for one version. A Plop with 50 versions can hold 5,000 MiB. "Largest account in MiB" shows when to look at fair use.
 - To answer a request to close an account, export its Plops for the owner, delete them on the dashboard, then remove the account in the account Worker by hand. No command does this now.
 - A pass for a Plop with a password is part of the address of its files. The Worker writes no invocation logs, and a new log rule must not store addresses.

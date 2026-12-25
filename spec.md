@@ -20,7 +20,7 @@ Ploplet stays small forever so it can be maintained effortlessly and forked clea
 
 | Dimension | Hard Ceiling |
 | --- | --- |
-| Source size (`src/` + `cli/`, excluding landing pages) | **≤ 6.5k LOC** |
+| Source size (`src/` + `cli/`, excluding landing pages) | **≤ 11k LOC** |
 | D1 tables | **≤ 5** (`plops`, `plop_versions`, `uploads`, `rate_buckets`, `waitlist`) |
 | MCP tools | **≤ 4** (`ploplet_publish`, `ploplet_extend`, `ploplet_delete`, `ploplet_status`) |
 | Cron jobs | **≤ 1** (TTL expiry & R2 garbage collection) |
@@ -34,7 +34,7 @@ If a proposed feature cannot fit inside these ceilings, it belongs in `plotlet` 
 2. **Choose the entry file.** Prefer a root `index.html`, then a single Markdown file, then a sole file. Ask for an explicit relative entry path when ambiguous. Keep relative assets under the committed version path. Never resolve a version's asset against the latest pointer.
 3. **Update.** Submit the identifier, `plp_w_` write token, expected version and retry key. An owner may grant a scoped `plp_k_` token. Commit before notifying LiveRoom. Send only the version number. Fetch the current version on reconnect. Swap frames only after the new version loads. Ignore older events and keep the last working frame on a load error.
 4. **Read.** Render active content on `preview.ploplet.xyz` in `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer">`. Support HTML, Markdown, plain text, images, CSV and JSON files. For `/:slug.md`, Markdown negotiation and `/:slug.json`, return metadata and at most 16 KiB of primary text. Flag truncation. In `/:slug.json`, also list each file with `path`, `digest` and `size`, so a client checks its upload with one request and no browser. A request that opens a preview file as a page outside the viewer gets `404` and a short text that names the viewer link. Inside the frame, a missing file shows a short HTML page. For binary files supply type, size and download link.
-5. **Limit storage.** Free allows 100 files and 20 MiB per version, up to ten versions. Free links last 72 hours and can extend up to 30 days from creation. Pro offers 100 MiB per version and 50 versions per Plop. Follow the [paid plan](paid-plan.md) for limit enforcement and retention. Never silently remove retained versions.
+5. **Limit storage.** Free allows 100 files and 20 MiB per version, up to ten versions. Free links last 72 hours and can extend up to 30 days from creation. Pro offers 100 MiB per version and 50 versions per Plop. A confirmed payment makes each Plop of the account permanent. Follow the [paid plan](paid-plan.md) for limit enforcement and retention. Never silently remove retained versions.
 
 6. **[Free data export](paid-plan.md#free-data-export).** Let every creator export all retained data at any time, including after cancellation. Anonymous creators can export their own Plops before expiry without signing up.
 

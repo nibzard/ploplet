@@ -11,6 +11,7 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 - Accounts. Sign in by email through the Letware account Worker. Paid checkout stays closed until its Polar products exist. Anonymous publishing needs no account, as before.
 - Pro limits: 100 MiB for each version and 50 versions. `/v1/limits` names them under `pro`.
 - `POST /v1/claim` moves an anonymous Plop to an account with a private link that works one time. A Plop that waits for its payment stays live.
+- A confirmed payment makes each live Plop of the account permanent: at the next look at the dashboard, or in the cleanup job before the Plop expires. Cleanup deletes an expired Plop of an account only when its plan is Free, or after seven days without an answer about the plan.
 - A dashboard at `/dashboard`: each Plop of the account, its versions, password, update keys, export and delete, and the plan.
 - `POST /v1/export` and the dashboard give a zip archive with every version. An export needs no plan.
 - A password for a permanent Plop. It covers the viewer, the files, `.json`, `.md`, the link card and the live connection. An unlock lasts 12 hours.

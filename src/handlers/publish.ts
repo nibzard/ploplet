@@ -256,9 +256,12 @@ export async function standing(
     if (held) steps.push(`It waits for a payment. The owner ends it at ${page}.`);
     else if (pro)
       steps.push(
-        `An update makes it permanent. So does Keep at ${page}, which the owner can select.`,
+        "The owner has Pro. Ploplet makes it permanent before expires_at. An update does that at once.",
       );
-    else if (owner) steps.push(`With Pro, the owner can keep it at ${page}.`);
+    else if (owner)
+      steps.push(
+        `With Pro, each Plop of the owner becomes permanent. The owner sees the plan at ${page}.`,
+      );
     else if (accounts(env))
       steps.push(
         "To keep it without an expiry, send id and write_token to POST /v1/claim. Give the private link in the answer to the user only.",

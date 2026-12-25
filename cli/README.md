@@ -136,7 +136,8 @@ a local address. Enter your email address, open the link in the mail, and
 confirm the access. Then each Plop that you publish from this machine
 belongs to your account.
 
-- With Pro, a Plop that you publish or update is permanent.
+- With Pro, each Plop of your account is permanent. That includes the
+  Plops that you published before you paid.
 - Without Pro, a Plop expires as usual.
 - A machine without a browser, such as a runner, uses an update key. Make
   one for a permanent Plop on the dashboard, and set it as

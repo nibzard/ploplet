@@ -386,13 +386,13 @@ test("each answer names the retention, the limits and the next action", async ()
   const mine = () => status(made.id, agent("told"));
   expect(await mine()).toMatchObject({
     limits,
-    next_action: expect.stringContaining("With Pro, the owner can keep it"),
+    next_action: expect.stringContaining("With Pro, each Plop of the owner"),
   });
   await plan("told", "active");
   expect(await mine()).toMatchObject({
     retention: "temporary",
     limits: proLimits,
-    next_action: expect.stringContaining("An update makes it permanent"),
+    next_action: expect.stringContaining("Ploplet makes it permanent"),
   });
   await post({ id: made.id, write_token: agent("told") }, "/v1/claim");
   const kept = await mine();

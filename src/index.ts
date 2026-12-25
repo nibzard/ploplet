@@ -3,7 +3,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { route } from "./routes";
 import { error } from "./core/ax";
-import { settleHolds } from "./handlers/keep";
+import { settleEnding, settleHolds } from "./handlers/keep";
 import { purge } from "./handlers/publish";
 import { mark } from "./metrics";
 
@@ -126,12 +126,20 @@ export default {
   },
   async scheduled(_, env) {
     // Holds end before the sweep, so that a released Plop can go at once.
+    // The sweep also needs the accounts that have no plan.
     // A step that fails does not stop the next one. The run then fails at
     // its end, so that Cloudflare shows it.
     let failure: unknown;
+    let free: string[] = [];
     for (const [code, step] of [
       ["holds", () => settleHolds(env, Date.now() + 15000)],
-      ["expired", () => sweep(env, Date.now() + 25000)],
+      [
+        "plans",
+        async () => {
+          free = await settleEnding(env, Date.now() + 15000);
+        },
+      ],
+      ["expired", () => sweep(env, Date.now() + 25000, free)],
       ["orphans", () => orphans(env, Date.now() - 3600000)],
     ] as const)
       try {
@@ -151,21 +159,26 @@ const plopBatch = 50;
 const plopBatches = 4;
 const uploadBatch = 200;
 const uploadBatches = 5;
+// An expired Plop of an account waits this long for an answer about its plan.
+const planWait = 7 * 86400000;
 
 /**
  * Deletes expired Plops, abandoned uploads and old rate buckets. It records
- * how many Plops went and whether each delete worked.
+ * how many Plops went and whether each delete worked. `free` names the
+ * accounts that have no plan. An expired Plop of another account stays,
+ * because a payment can still keep it.
  */
-export async function sweep(env: Env, deadline: number) {
+export async function sweep(env: Env, deadline: number, free: string[] = []) {
   const now = Date.now();
   const failed = new Set<string>();
   let gone = 0;
   for (let i = 0; i < plopBatches && Date.now() < deadline; i++) {
     const rows = await env.DB.prepare(
       // A claim that waits for its payment holds its Plop until `claim_until`.
-      "SELECT id FROM plops WHERE permanent=0 AND expires<=? AND (claim_until IS NULL OR claim_until<=?) LIMIT ?",
+      `SELECT id FROM plops WHERE permanent=0 AND expires<=?1 AND (claim_until IS NULL OR claim_until<=?1)
+        AND (owner IS NULL OR expires<=?2 OR owner IN (SELECT value FROM json_each(?3))) LIMIT ?4`,
     )
-      .bind(now, now, plopBatch)
+      .bind(now, now - planWait, JSON.stringify(free), plopBatch)
       .all<{ id: string }>();
     let progressed = false;
     for (const { id } of rows.results) {
