@@ -580,3 +580,13 @@ fixes and the harness in `fuzz/`.
   files from the temporary directory. Both CLI fuzzers failed these
   rules. `fuzz/test_cli_fuzzers.py` forces the rare paths and checks
   the rules. Run it after a change of the fuzzers.
+
+## 2026-12-25 Market
+
+The [market note](notes/neutral-sharing-review-2026-12-25.md) has the sources.
+
+- here.now gives permanent links and version history for free with an
+  account. Permanent links alone do not justify the price of Pro.
+- Claude Code artifacts can have public links. Do not write that Claude
+  workspaces are locked. The gap is in CI jobs, API-key sessions and other
+  agents.

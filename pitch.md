@@ -2,16 +2,19 @@
 
 *Part of the Letware (`letware.xyz`) family.*
 
-> **"Pastebin for the agent era. One call, one live URL."**
+> **"Anything your agent makes. One link. No account."**
 
 ## The pain
-Your coding agent, cron job, or research script just generated an HTML report, a chart, or a Markdown bundle. Now you have to figure out how to look at it on your phone or send it to someone without setting up Vercel, logging into an org-locked Claude workspace, or emailing a broken `.html` file.
+You started to use a bot: OpenClaw, Hermes, Grok Bot, Muse or a ChatGPT dot. It made a trip plan, a price comparison or a report. Now you want to send it to someone. You get a wall of text, or a file that does not open well on a phone. You do not know what hosting is, and you do not want to learn.
 
 ## The product
-Run `ploplet ./out` for folders or use one tool call for small inline files. You get a live link (`ploplet.xyz/rayuka-kinato-sunaki-oneko`). No account required. When your agent pushes a fix, every open browser tab live-reloads in place. Agents can request a Markdown summary.
+Tell your bot: "Send me that as a link." The bot does the technical work. You get a live link (`ploplet.xyz/rayuka-kinato-sunaki-oneko`). No account required. Ask the bot for a change, and the page updates at the same link. The person who gets the link can give it to a different bot and continue. Developers have a command line, HTTP and MCP.
 
 ## Why labs don't kill it
-Labs build walled gardens inside their own chat UIs and orgs. Ploplet is the dumb, fast, vendor-neutral pipe that works from *any* terminal, CI job, Claude Code, Codex, or Gemini session—and stays under 5,000 lines of code forever.
+Labs tie sharing to their own agents and accounts. Ploplet is the dumb, fast pipe that works from *any* terminal, CI job, Claude Code, Codex or Gemini session. The code stays small: the [spec](spec.md) sets the limit.
+
+## Why not another neutral host
+Other neutral hosts exist, and here.now keeps links for free with an account. Ploplet must win on the first minute: no account, 72 hours instead of 24, a check of every uploaded file, and a clean handoff to the next agent. See the [market note](notes/neutral-sharing-review-2026-12-25.md).
 
 ## Role in the trio
 Your **speedrun foundation and viral wedge**. Ships first, proves the core Workers/R2/sandbox engine, and puts links in front of thousands of humans and agents with zero friction.
