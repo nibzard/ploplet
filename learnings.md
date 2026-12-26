@@ -590,3 +590,9 @@ The [market note](notes/neutral-sharing-review-2026-12-25.md) has the sources.
 - Claude Code artifacts can have public links. Do not write that Claude
   workspaces are locked. The gap is in CI jobs, API-key sessions and other
   agents.
+
+## 2026-12-25 Operator output
+
+Niko reads `npm run stats` in a terminal on a phone, which shows about 48
+characters in a line. Keep each line at 44 characters or fewer.
+[The test](test/stats.node.test.ts) checks it.

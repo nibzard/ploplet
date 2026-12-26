@@ -1,5 +1,6 @@
 // ABOUTME: Tests the metrics that `npm run stats` computes from event rows.
 // ABOUTME: The rows have the shape of the Analytics Engine answer.
+import { stripVTControlCharacters } from "node:util";
 import { expect, test } from "vitest";
 // @ts-expect-error The command line has no type declarations.
 import { report, summarize } from "../scripts/stats.mjs";
@@ -75,4 +76,18 @@ test("adds up opened files and copied prompts for each page", () => {
   // A page event is not a publish.
   expect(stats.channels).toEqual({ cli: 2, mcp: 2, http: 1 });
   expect(report(stats, [])).toMatch(/\/csv-viewer +7 +1/);
+});
+
+test("fits the report on a phone screen", () => {
+  const busy = [
+    ...rows,
+    row("2027-03-31", "view", "", "p1", "", 900),
+    row("2027-03-29", "view", "", "p1", "", 900),
+    row("2027-03-31", "open", "", "", "/markdown-viewer", 120),
+  ];
+  const text: string = report(summarize(busy, now), [
+    { plan: "pro_annual", total: 120, recent: 30 },
+  ]);
+  const lines = stripVTControlCharacters(text).split("\n");
+  expect(lines.filter((line) => line.length > 44)).toEqual([]);
 });

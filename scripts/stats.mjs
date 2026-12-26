@@ -3,6 +3,7 @@
 // ABOUTME: It reads Analytics Engine and D1 with your Wrangler login.
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { styleText } from "node:util";
 
 const day = 86400000;
 const iso = (time) => new Date(time).toISOString().slice(0, 10);
@@ -83,59 +84,82 @@ export function summarize(rows, now) {
 const share = (part, whole) =>
   whole ? `${Math.round((part / whole) * 100)}%` : "–";
 
+/**
+ * Lays out rows as text. Each column is as wide as its longest cell, because
+ * a phone shows about 48 characters in a line. A dot replaces a zero.
+ */
+function table(head, rows) {
+  const cells = [head, ...rows].map((row) =>
+    row.map((cell) => (cell === 0 ? "·" : String(cell))),
+  );
+  const widths = head.map((_, i) =>
+    Math.max(...cells.map((row) => row[i].length)),
+  );
+  const [first, ...rest] = cells.map((row) =>
+    row
+      .map((cell, i) => (i ? cell.padStart(widths[i]) : cell.padEnd(widths[i])))
+      .join("  "),
+  );
+  return [styleText("bold", first), ...(rest.length ? rest : ["None"]), ""];
+}
+
 export function report(stats, waitlist) {
-  const line = (...cells) =>
-    "  " +
-    cells
-      .map((cell, i) => (i ? String(cell).padStart(12) : cell.padEnd(20)))
-      .join("");
-  const names = { 1: "Today (DAU)", 7: "7 days (WAU)", 30: "30 days (MAU)" };
+  const { created, viewed } = stats.opened;
   const [today, , month] = stats.periods;
+  const metric = (name, key) => [
+    name,
+    ...stats.periods.map(
+      ({ current, previous }) => `${current[key]} (${previous[key]})`,
+    ),
+  ];
   return [
-    "Ploplet metrics · UTC days · (previous period)",
+    "Ploplet metrics, UTC days",
     "",
-    line("Active", "Publishers", "New Plops", "Updates", "Views"),
-    ...stats.periods.map(({ days, current, previous }) =>
-      line(
-        names[days],
-        ...["publishers", "creates", "updates", "views"].map(
-          (key) => `${current[key]} (${previous[key]})`,
-        ),
-      ),
+    ...table(
+      ["Active", "Today", "7 days", "30 days"],
+      [
+        metric("Publishers", "publishers"),
+        metric("New Plops", "creates"),
+        metric("Updates", "updates"),
+        metric("Views", "views"),
+      ],
     ),
-    line(
-      "DAU / MAU",
-      share(today.current.publishers, month.current.publishers),
-    ),
+    "(n) is the previous period.",
+    `DAU / MAU: ${share(today.current.publishers, month.current.publishers)}`,
+    `Opened, 30 days: ${viewed} of ${created} new Plops (${share(viewed, created)})`,
+    "The publisher can be the reader.",
     "",
-    `Opened in a browser: ${stats.opened.viewed} of ${stats.opened.created} new Plops in 30 days (${share(stats.opened.viewed, stats.opened.created)}). The publisher can be the reader.`,
-    "",
-    line("Retention", "Publishers", "Next week", "Rate"),
-    ...stats.retention.map((week) =>
-      line(
-        `Week of ${week.from}`,
+    ...table(
+      ["Retention", "Publishers", "Next week", "Rate"],
+      stats.retention.map((week) => [
+        `Week of ${week.from.slice(5)}`,
         week.publishers,
         week.returned,
         share(week.returned, week.publishers),
-      ),
+      ]),
     ),
-    "",
-    line("Channel, 30 days", "Publishes"),
-    ...Object.entries(stats.channels).map(([name, n]) => line(name, n)),
-    "",
-    line("Page, 30 days", "Files opened", "Prompts"),
-    ...Object.entries(stats.pages).map(([page, n]) =>
-      line(page, n.open, n.prompt),
+    ...table(["Channel, 30 days", "Publishes"], Object.entries(stats.channels)),
+    ...table(
+      ["Page, 30 days", "Files opened", "Prompts"],
+      Object.entries(stats.pages).map(([page, n]) => [page, n.open, n.prompt]),
     ),
-    "",
-    line("Waitlist", "Total", "Last 7 days"),
-    ...waitlist.map((row) => line(row.plan, row.total, row.recent)),
-    "",
-    line("Day", "Publishers", "New Plops", "Updates", "Views"),
-    ...stats.daily.map((row) =>
-      line(row.day, row.publishers, row.creates, row.updates, row.views),
+    ...table(
+      ["Waitlist", "Total", "Last 7 days"],
+      waitlist.map((row) => [row.plan, row.total, row.recent]),
     ),
-  ].join("\n");
+    ...table(
+      ["Day", "Publishers", "New Plops", "Updates", "Views"],
+      stats.daily.map((row) => [
+        row.day.slice(5),
+        row.publishers,
+        row.creates,
+        row.updates,
+        row.views,
+      ]),
+    ),
+  ]
+    .join("\n")
+    .trimEnd();
 }
 
 const wrangler = (...args) =>
@@ -145,6 +169,16 @@ const wrangler = (...args) =>
     // An error message includes this output. A warning stays quiet.
     stdio: ["ignore", "pipe", "pipe"],
   });
+
+/** Runs one SQL statement on the production database. Returns the rows. */
+export const database = (sql) =>
+  JSON.parse(
+    wrangler(
+      ...["d1", "execute", "DB", "--env", "production", "--remote", "--json"],
+      "--command",
+      sql,
+    ),
+  )[0].results;
 
 async function events() {
   const { token } = JSON.parse(wrangler("auth", "token", "--json"));
@@ -181,14 +215,10 @@ async function events() {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const [{ results }] = JSON.parse(
-    wrangler(
-      ...["d1", "execute", "DB", "--env", "production", "--remote", "--json"],
-      "--command",
-      `SELECT plan, COUNT(*) AS total, SUM(created>${Date.now() - 7 * day}) AS recent FROM waitlist GROUP BY plan ORDER BY total DESC`,
-    ),
+  const waitlist = database(
+    `SELECT plan, COUNT(*) AS total, SUM(created>${Date.now() - 7 * day}) AS recent FROM waitlist GROUP BY plan ORDER BY total DESC`,
   );
   const rows = await events();
   if (!rows.length) console.log("No events yet.\n");
-  console.log(report(summarize(rows, Date.now()), results));
+  console.log(report(summarize(rows, Date.now()), waitlist));
 }
