@@ -1,5 +1,6 @@
 // ABOUTME: Records usage events in Workers Analytics Engine, which keeps
 // ABOUTME: them for three months. `npm run stats` reads them.
+import { waitUntil } from "cloudflare:workers";
 import { hmac, network } from "./core/auth";
 import type { Env } from "./index";
 
@@ -29,6 +30,19 @@ export async function track(env: Env, req: Request, event: Event, id: string) {
   } catch (err) {
     console.error("Metrics failed:", err);
   }
+}
+
+/**
+ * Adds one to the total of browser views of a Plop. It runs after the
+ * response, so a slow or failed write never delays or breaks the page.
+ */
+export function countView(env: Env, id: string) {
+  waitUntil(
+    env.DB.prepare("UPDATE plops SET views=views+1 WHERE id=?")
+      .bind(id)
+      .run()
+      .catch((err) => console.error("View count failed:", err)),
+  );
 }
 
 /** Counts an action on a use case page. It names only the page. */

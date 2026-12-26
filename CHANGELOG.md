@@ -4,6 +4,10 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 
 ## [Unreleased]
 
+### Added
+
+- Each Plop keeps a total of its browser views. Apply migration `0009_views.sql` before you deploy.
+
 ## [0.0.9] - 2026-12-24
 
 ### Changed

@@ -30,7 +30,8 @@
     "migrate:prod": "wrangler d1 migrations apply DB --env production --remote",
     "takedown": "node scripts/admin.mjs takedown",
     "keep": "node scripts/admin.mjs keep",
-    "stats": "node scripts/stats.mjs"
+    "stats": "node scripts/stats.mjs",
+    "list": "node scripts/list.mjs"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.2",

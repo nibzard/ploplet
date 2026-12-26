@@ -1,7 +1,7 @@
 // ABOUTME: Tests which requests record a usage event, and what it holds.
 // ABOUTME: A recorder takes the place of the Analytics Engine binding.
 import { env } from "cloudflare:test";
-import { beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test, vi } from "vitest";
 import type { Env } from "../src/index";
 import { route } from "../src/routes";
 
@@ -94,6 +94,54 @@ test("counts a view only when a browser opens the page", async () => {
   // The event says nothing about the reader.
   expect(points[0].blobs[1]).toBe("");
   expect(points[0].indexes).toEqual([points[0].blobs[2]]);
+});
+
+test("adds each browser view to the total of its Plop only", async () => {
+  const total = (id: string) =>
+    env.DB.prepare("SELECT views FROM plops WHERE id=?")
+      .bind(id)
+      .first<number>("views");
+  const plop = await send("/v1/publish", { files: { "a.md": "hi" } });
+  const other = await send("/v1/publish", { files: { "b.md": "hi" } });
+  expect(await total(plop.id)).toBe(0);
+  const headers = { "Sec-Fetch-Dest": "document" };
+  await open(plop.url, {});
+  await open(plop.url + ".json", headers);
+  await open(plop.url, headers);
+  await open(plop.url, headers);
+  await expect.poll(() => total(plop.id)).toBe(2);
+  // An update keeps the total.
+  await send("/v1/publish", {
+    id: plop.id,
+    write_token: plop.write_token,
+    files: { "a.md": "2" },
+    expected_version: 1,
+  });
+  expect(await total(plop.id)).toBe(2);
+  expect(await total(other.id)).toBe(0);
+});
+
+test("a failed view count does not fail the page", async () => {
+  const plop = await send("/v1/publish", { files: { "a.md": "hi" } });
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  const DB = {
+    prepare(sql: string) {
+      if (sql.startsWith("UPDATE plops SET views"))
+        return {
+          bind: () => ({ run: () => Promise.reject(new Error("D1 is busy")) }),
+        };
+      return env.DB.prepare(sql);
+    },
+    batch: env.DB.batch.bind(env.DB),
+  };
+  const response = await route(
+    new Request(plop.url, { headers: { "Sec-Fetch-Dest": "document" } }),
+    { ...recorded, DB } as unknown as Env,
+  );
+  expect(response.status).toBe(200);
+  await expect.poll(() => logged.mock.calls.length).toBe(1);
+  expect(logged.mock.calls[0][0]).toBe("View count failed:");
+  logged.mockRestore();
 });
 
 test("a metrics failure does not fail the request", async () => {

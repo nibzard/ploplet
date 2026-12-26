@@ -11,7 +11,7 @@ import {
 } from "./handlers/publish";
 import cli from "../cli/package.json";
 import { asset, view } from "./handlers/view";
-import { count, pageEvents, track, type Event } from "./metrics";
+import { count, countView, pageEvents, track, type Event } from "./metrics";
 import { waitlist, confirm, confirmPage } from "./handlers/waitlist";
 import { escape, page, webTools } from "./core/ui";
 import { linkSeal, markFile } from "./core/seal";
@@ -371,7 +371,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
       nav,
       canonical: `${env.APP_ORIGIN}/privacy`,
       style: homeStyle,
-      body: `<section class="wrap block" style="max-width:72ch"><h1>Privacy Policy</h1><p class="lede">Ploplet is built to work with no account and minimal data.</p><h2>Published files</h2><p>Files you publish are stored in Cloudflare R2 and indexed in Cloudflare D1 until the Plop expires or is deleted. Plops are unlisted and excluded from search engines.</p><h2>Rate limiting and usage counts</h2><p>To prevent abuse, our rate-limit table stores a keyed cryptographic hash of your network address for up to one hour (and up to 24 hours for waitlist mail limits). Raw IP addresses are not stored in our database. We record aggregate usage events (publish, update, extend, delete, and browser views) in Cloudflare Analytics Engine for up to three months; view events record nothing about the reader, and events never include links, titles, or file contents.</p><h2>Waitlist emails</h2><p>If you reserve a spot on the waitlist, we send a confirmation email via Resend and store your email address and chosen plan in D1 (and our Resend waitlist segment) only after you click the confirmation link. Reply to any email or contact <a href="mailto:hi@ploplet.xyz">hi@ploplet.xyz</a> to remove your address.</p><h2>Security reports</h2><p>Report security issues to <a href="mailto:security@ploplet.xyz">security@ploplet.xyz</a> or via GitHub security advisories.</p></section>`,
+      body: `<section class="wrap block" style="max-width:72ch"><h1>Privacy Policy</h1><p class="lede">Ploplet is built to work with no account and minimal data.</p><h2>Published files</h2><p>Files you publish are stored in Cloudflare R2 and indexed in Cloudflare D1 until the Plop expires or is deleted. Plops are unlisted and excluded from search engines.</p><h2>Rate limiting and usage counts</h2><p>To prevent abuse, our rate-limit table stores a keyed cryptographic hash of your network address for up to one hour (and up to 24 hours for waitlist mail limits). Raw IP addresses are not stored in our database. We record aggregate usage events (publish, update, extend, delete, and browser views) in Cloudflare Analytics Engine for up to three months; view events record nothing about the reader, and events never include links, titles, or file contents. Each Plop also stores its total number of browser views. The total says nothing about the readers, and it is deleted with the Plop.</p><h2>Waitlist emails</h2><p>If you reserve a spot on the waitlist, we send a confirmation email via Resend and store your email address and chosen plan in D1 (and our Resend waitlist segment) only after you click the confirmation link. Reply to any email or contact <a href="mailto:hi@ploplet.xyz">hi@ploplet.xyz</a> to remove your address.</p><h2>Security reports</h2><p>Report security issues to <a href="mailto:security@ploplet.xyz">security@ploplet.xyz</a> or via GitHub security advisories.</p></section>`,
     });
   const landingPath = path.replace(/\.md$/, "");
   if (Object.hasOwn(landings, landingPath)) {
@@ -678,8 +678,10 @@ export async function route(req: Request, env: Env): Promise<Response> {
   const format = match[2] ?? (markdown ? "md" : "");
   // Only a browser that opens the page sends this value. Link previews,
   // agents and the check of the command line do not count as views.
-  if (!format && req.headers.get("Sec-Fetch-Dest") === "document")
+  if (!format && req.headers.get("Sec-Fetch-Dest") === "document") {
+    countView(env, row.id);
     await track(env, req, "view", row.id);
+  }
   return view(env, row, format);
 }
 
@@ -1208,7 +1210,7 @@ const faq: Faq = [
   ],
   [
     "What does Ploplet record about me?",
-    "To count use, Ploplet records each publish, update, extension, deletion and browser view. An event has the time, a code for the Plop and, except for a view, the way it was sent and a code made from the network address of the publisher. The codes let us count people who come back. Events never hold the address, the link, the title or the files, and they go away after three months. For rate limiting, a keyed hash of the network address is kept for up to one hour. Views record nothing about the reader. The use case pages also count copied prompts and opened files. These counts hold only the address of the page.",
+    "To count use, Ploplet records each publish, update, extension, deletion and browser view. An event has the time, a code for the Plop and, except for a view, the way it was sent and a code made from the network address of the publisher. The codes let us count people who come back. Events never hold the address, the link, the title or the files, and they go away after three months. For rate limiting, a keyed hash of the network address is kept for up to one hour. Views record nothing about the reader. Each Plop also keeps its total number of views, which goes away with the Plop. The use case pages also count copied prompts and opened files. These counts hold only the address of the page.",
   ],
   [
     "Can I change a Plop after I share it?",

@@ -76,6 +76,12 @@ The Worker writes the events to the Analytics Engine dataset `ploplet_events` ([
 - The `cli` channel includes other Node.js clients, because they send the same `User-Agent`.
 - A new `PLOPLET_SECRET` changes every code, so all publishers look new.
 
+## List the active Plops
+
+Run `npm run list`. It prints the title, link, views, time left, version, files and size of each active Plop, with the newest first. The oldest examples come last, because their creation date is not known. It includes the Plops of other people. A link gives access to the files, so do not share the output.
+
+The views are the total of browser opens since migration `0009_views.sql`. A reload counts again, and your own opens count too. Link previews and agents do not count. A client can fake a view, so do not use the total for billing or limits.
+
 ## Handle abuse
 
 Mail to `abuse@ploplet.xyz` and `hi@ploplet.xyz` goes to the account owner through Cloudflare Email Routing. The Worker sends email from `hi@ploplet.xyz`, so replies arrive there.
