@@ -42,6 +42,8 @@ Reported by other developers, not confirmed in the X documentation, because `doc
 
 ## Change of 2026-12-22
 
+The design of this section is replaced. See [Change of 2026-12-26](#change-of-2026-12-26-gemini).
+
 One group for each crawler, then the group for `*` last. [routes.ts](../src/routes.ts) holds the lists `previews` and `agents`.
 
 | Crawler | Used for | `robots.txt` | Source |
@@ -62,7 +64,7 @@ One group for each crawler, then the group for `*` last. [routes.ts](../src/rout
 
 Not confirmed by the platform, and in the list `previews`: `LinkedInBot`, `Slackbot-LinkExpanding`, `Slack-ImgProxy`, `Discordbot`, `TelegramBot`, `Pinterestbot`, `BingPreview`, `MicrosoftPreview`. A wrong token in `robots.txt` has no effect, so the risk is small.
 
-These crawlers have no group, so they read the group for `*`: search engines (`Googlebot`, `bingbot`, `Applebot`, `Claude-SearchBot`, `PerplexityBot`, `OAI-SearchBot`, `MistralAI-Index`, `meta-webindexer`), crawlers that train models (`GPTBot`, `ClaudeBot`, `MistralAI-Training`, `meta-externalagent`) and the control token for training at Google (`Google-Extended`).
+These crawlers have no group, so they read the group for `*`: search engines (`Googlebot`, `bingbot`, `Applebot`, `Claude-SearchBot`, `PerplexityBot`, `OAI-SearchBot`, `MistralAI-Index`, `meta-webindexer`), crawlers that train models (`GPTBot`, `ClaudeBot`, `MistralAI-Training`, `meta-externalagent`) and, until 2026-12-26, the control token of Google (`Google-Extended`). See [Change of 2026-12-26](#change-of-2026-12-26-gemini).
 
 Reasons for each part of the design:
 
@@ -77,7 +79,41 @@ Checks:
 - The test in [discovery.workers.test.ts](../test/discovery.workers.test.ts) reads the groups. It fails when a rule of the last group allows a path that starts a viewer link.
 - A scratch check read the new file with `urllib.robotparser` of Python 3.12.3 and with a matcher that follows the rules of Google. It used 18 named user agents, 15 other user agents and 47 paths: 3102 checks, 0 problems. The new file has 1037 bytes and 22 groups. The old file failed 1782 of the same checks.
 
-## Other findings of the same day
+## Change of 2026-12-26: Gemini
+
+Gemini refused a Plop link with this text: "The website owner has opted out of allowing automated tools like me to access or read their pages."
+
+Verified:
+
+- The live `robots.txt` had no group for `Google-Extended`. The token read the group for `*`, which denies each Plop.
+- Google writes that the token controls two uses: training of its models, and grounding in its generative AI products outside Search. No setting separates the two.
+- The token has no user agent of its own. Server logs cannot show it.
+
+Not verified:
+
+- Google does not write that Gemini applies the token to a link that a person pastes. The cause is an inference from the text of the refusal and the rules.
+- One developer found the user agent `GoogleAgent-URLContext` in a server log after a Gemini request. The Google list of fetchers does not name it.
+
+Decision of the owner: Ploplet is friendly to every AI. This includes `Google-Extended`, although the token also permits training by Google.
+
+Design:
+
+- The group for `*` has `Allow: /`. A new AI or a new app can read a Plop, and `robots.txt` needs no change.
+- One group names the crawlers that collect pages with no request from a person: search indexes, training sets and archives. They read the public documents only. [routes.ts](../src/routes.ts) holds the list `collectors`.
+- `Googlebot` and `GoogleOther` are in that list, so Google does not collect Plops with them. The signal `ai-train=no` stays in each group, but no source says that Google honors it. The privacy page describes the exception.
+- The preview origin has the same two groups. The `.json` view gives file addresses on that origin, and the earlier `Disallow: /` denied them to each AI.
+- Each Plop response has `X-Robots-Tag: noindex`, for a search engine that the list does not name. A crawler reads the header only if `robots.txt` lets it fetch the page.
+- `urllib.robotparser` reads one group with many `User-agent` lines correctly. A check on 2026-12-26 showed this. The note of 2026-12-22 says the opposite.
+
+Permission is not sufficient: the HTML of a Plop had no content. See [agent-reading.md](agent-reading.md).
+
+Sources, read on 2026-12-26:
+
+- Google, "Robots meta tag, data-nosnippet, and X-Robots-Tag specifications": <https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag>
+- Google, "Overview of the Google-Extended token": <https://developers.google.com/crawling/docs/google-extended>
+- Google AI Developers Forum, a report of one developer: <https://discuss.ai.google.dev/t/gemini-app-intermittently-says-it-cannot-access-a-public-page-after-fetching-it-http-200/218175>. Its author also saw refusals after a successful fetch, so the rule is not the only cause.
+
+## Other findings of 2026-12-22
 
 - A request over `http://` got the JSON 404, because the Worker compares the origin with `APP_ORIGIN`. The Worker now answers with a redirect to `https://` for known origins: 301 for `GET` and `HEAD`, 308 for other methods.
 - No page had a `description` tag. The page shell now sets it.
@@ -106,10 +142,12 @@ All sources were read on 2026-12-22.
 
 ## Open questions
 
+- Does Gemini read a Plop after the deployment? Test with a new Plop link, at least 24 hours after the deployment.
+- Google plans to support the token `__usage_ai-training` in early 2027. Must `robots.txt` name it, and does Gemini still read a link then?
 - Does X show a card after the deployment? Test with a new Plop link, at least 24 hours after the deployment.
 - Does X open a link without a scheme as `http://`? No source was found. The redirect makes the question less important.
 - Which user agent does Grok of xAI use? No documentation was found.
 - Which platforms honor `robots.txt`? Each one that honors it needs its token in the list, or it cannot show a card.
-- Must an agent that honors `robots.txt` and is not in the lists read a Plop? Today it cannot. The other design allows all crawlers and names the ones that stay out. Then a small search engine that is not on that list can index a Plop. The owner must decide.
+- Does Copilot need `bingbot` to read a link? `bingbot` stays out of Plops today.
 - Must `www.ploplet.xyz` open the site? That needs a DNS record, a custom domain in `wrangler.toml` and a redirect in the Worker.
 - Must the home page have a longer title, for example "Ploplet · One file. One live link."?

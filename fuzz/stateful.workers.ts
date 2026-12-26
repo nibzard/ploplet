@@ -9,6 +9,7 @@ import {
 } from "../src/core/preview";
 import { escape } from "../src/core/ui";
 import { mediaPage, mediaType } from "../src/core/media";
+import { agentNote, downloadType, htmlText } from "../src/core/text";
 import { limits } from "../src/core/ax";
 import { brand } from "../src/brand";
 import { beforeAll, expect, test } from "vitest";
@@ -1146,13 +1147,21 @@ async function checkViews(p: Plop, deep: boolean): Promise<void> {
   const src = preview + dir + encPath(p.entry);
   const entry = p.files.find((f) => f.path === p.entry)!;
   const type = mediaType(p.entry);
-  const truncated = !type && entry.bytes.length > 16384;
+  const html = /\.html?$/i.test(p.entry);
+  const read = Math.min(entry.bytes.length, html ? 1048576 : 65536);
+  const cut = !type && entry.bytes.length > read;
+  const decoded = type ? "" : decodeText(entry.bytes.subarray(0, read), cut);
+  const plain = html ? await htmlText(decoded) : decoded;
+  const truncated = cut || plain.length > 65536;
   const content = type
     ? `${type} · ${entry.bytes.length} bytes · ${src}?download=1`
-    : decodeText(
-        entry.bytes.subarray(0, Math.min(entry.bytes.length, 16384)),
-        entry.bytes.length > 16384,
-      );
+    : plain.slice(0, 65536).replace(/[\ud800-\udbff]$/, "");
+  const links = sorted(p.files)
+    .map(
+      (f) =>
+        `- ${preview + dir + encPath(f.path)}?download=1 (${downloadType(f.path).split(";")[0]}, ${f.bytes.length} bytes)`,
+    )
+    .join("\n");
   // A title that equals the entry name comes from the entry.
   const display =
     p.title !== p.entry
@@ -1163,7 +1172,7 @@ async function checkViews(p: Plop, deep: boolean): Promise<void> {
   const social =
     p.title !== p.entry ? `${display} · Ploplet` : "An unlisted Plop · Ploplet";
   const detail = `title ${show(p.title)} entry ${show(p.entry)}`;
-  const text = `Version ${p.version} · Expires ${new Date(p.expires).toISOString()}\n\nUntrusted content (including title)${truncated ? " (truncated)" : ""}\n\n# ${p.title}\n\n${content}`;
+  const text = `Version ${p.version} · Expires ${new Date(p.expires).toISOString()}\n\n${agentNote}\n\n${links}\n\nUntrusted content (including title)${truncated ? " (truncated)" : ""}\n\n# ${p.title}\n\n${content}`;
 
   const page = await raw(at, {
     headers: { "Sec-Fetch-Dest": "document", Accept: "text/html" },
@@ -1345,7 +1354,7 @@ async function checkViews(p: Plop, deep: boolean): Promise<void> {
     const at = `${p.slug} ${show(f.path)}`;
     same(
       dl.headers.get("Content-Type"),
-      "application/octet-stream",
+      downloadType(f.path),
       "download type",
       at,
     );

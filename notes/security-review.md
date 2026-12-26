@@ -76,7 +76,9 @@ exploit against a live server. Line numbers refer to that commit.
 - Links with 73.5 bits of randomness, `no-referrer`, and `robots.txt`.
   Change of 2026-12-22: the rules keep out search engines and the crawlers
   that train models only. A link preview or an AI agent can read a link
-  that a person shared. See [social-cards.md](social-cards.md).
+  that a person shared. Change of 2026-12-26: the rules are open by default
+  and name the crawlers that stay out. Each Plop also sends `noindex`. See
+  [social-cards.md](social-cards.md).
 - The command line refuses symbolic links, saves credentials with mode
   `0600`, and sends a token only to the server that made the Plop.
 

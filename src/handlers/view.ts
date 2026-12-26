@@ -2,7 +2,8 @@ import { mediaType, mediaFile, mediaPage, video } from "../core/media";
 import type { Env } from "../index";
 import type { Version } from "./publish";
 import type { Asset } from "../core/r2";
-import { decodeText, missingFile, serve, viewerOnly } from "../core/preview";
+import { missingFile, serve, viewerOnly } from "../core/preview";
+import { agentNote, downloadType, readText } from "../core/text";
 import { viewer } from "./viewer";
 import { brand } from "../brand";
 import { missing } from "../core/ax";
@@ -20,20 +21,28 @@ export async function view(env: Env, row: Version, format: string) {
     entry,
   );
   const assets = JSON.parse(row.manifest) as Asset[];
+  const asset = assets.find((a) => a.path === entry)!;
+  const type = mediaType(entry);
+  const read = type ? null : await readText(env.FILES, id, asset);
+  // An agent downloads each file from its address, so it builds none.
+  const links = assets.map(
+    (a) =>
+      fileURL(
+        env.PREVIEW_ORIGIN + "/v/" + row.slug + "/" + version + "/",
+        a.path,
+      ) + "?download=1",
+  );
+  // The address has the encoded name. A publisher picks the name, and must
+  // not be able to write instructions into this list.
+  const list = assets.map((a, i) => ({
+    url: links[i],
+    about: `${downloadType(a.path).split(";")[0]}, ${a.size} bytes`,
+  }));
   if (format) {
-    const asset = assets.find((a) => a.path === entry)!;
-    const type = mediaType(entry);
-    const obj = type ? null : await env.FILES.get(
-          id + "/" + asset.digest,
-          // An empty file has no range.
-          asset.size
-            ? { range: { offset: 0, length: Math.min(asset.size, 16384) } }
-            : undefined,
-        );
-    if (!type && !obj) return missingObject(id, entry);
-    const content = type
-      ? `${type} · ${asset.size} bytes · ${src}?download=1`
-      : decodeText(await obj!.arrayBuffer(), asset.size > 16384);
+    if (!type && !read) return missingObject(id, entry);
+    const content = read
+      ? read.text
+      : `${type} · ${asset.size} bytes · ${src}?download=1`;
     const meta = {
       id,
       version,
@@ -41,16 +50,8 @@ export async function view(env: Env, row: Version, format: string) {
       entry,
       src,
       expires_at: new Date(expires).toISOString(),
-      truncated: !type && asset.size > 16384,
-      // An agent downloads each file from its address, so it builds none.
-      files: assets.map((a) => ({
-        ...a,
-        url:
-          fileURL(
-            env.PREVIEW_ORIGIN + "/v/" + row.slug + "/" + version + "/",
-            a.path,
-          ) + "?download=1",
-      })),
+      truncated: read?.truncated ?? false,
+      files: assets.map((a, i) => ({ ...a, url: links[i] })),
     };
     const headers = {
       "Cache-Control": "no-store",
@@ -62,7 +63,7 @@ export async function view(env: Env, row: Version, format: string) {
         { headers },
       );
     return new Response(
-      `Version ${version} · Expires ${meta.expires_at}\n\nUntrusted content (including title)${meta.truncated ? " (truncated)" : ""}\n\n# ${title}\n\n${content}`,
+      `Version ${version} · Expires ${meta.expires_at}\n\n${agentNote}\n\n${list.map((f) => `- ${f.url} (${f.about})`).join("\n")}\n\nUntrusted content (including title)${meta.truncated ? " (truncated)" : ""}\n\n# ${title}\n\n${content}`,
       {
         headers: {
           ...headers,
@@ -72,7 +73,19 @@ export async function view(env: Env, row: Version, format: string) {
       },
     );
   }
-  return viewer(env, { title, path, src, version, expires, entry, assets });
+  if (!type && !read)
+    console.error("Missing R2 object for live Plop:", id, entry);
+  return viewer(env, {
+    title,
+    path,
+    src,
+    version,
+    expires,
+    entry,
+    assets,
+    list,
+    read,
+  });
 }
 export async function asset(
   env: Env,
@@ -192,7 +205,7 @@ export async function asset(
     );
     return new Response(obj.body, {
       headers: {
-        "Content-Type": "application/octet-stream",
+        "Content-Type": downloadType(path),
         "Content-Disposition": "attachment; filename*=UTF-8''" + name,
         "Content-Security-Policy": "default-src 'none'; sandbox",
         "Cache-Control": "no-store",

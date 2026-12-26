@@ -224,36 +224,63 @@ test("a decorative seal is hidden from screen readers", async () => {
   expect(html).not.toContain('aria-label=""');
 });
 
-test("robots.txt keeps Plops out of search and opens them to previews and agents", async () => {
+test("robots.txt opens Plops to every AI and keeps them out of search", async () => {
   const res = await get("/robots.txt");
   expect(res.status).toBe(200);
   expect(res.headers.get("Content-Type")).toContain("text/plain");
-  // Each "User-agent" line starts a group; Sitemap is a top-level directive.
-  const groups: [string, string[]][] = [];
-  const sitemaps: string[] = [];
-  const signals: string[] = [];
-  for (const line of (await res.text()).trim().split("\n")) {
-    if (line.startsWith("User-agent: "))
-      groups.push([line.slice("User-agent: ".length), []]);
-    else if (line.startsWith("Sitemap: "))
-      sitemaps.push(line.slice("Sitemap: ".length));
-    else if (line.startsWith("Content-Signal: "))
-      signals.push(line.slice("Content-Signal: ".length));
-    else if (line) groups.at(-1)![1].push(line);
-  }
-  expect(sitemaps).toEqual([`${root}/sitemap.xml`]);
-  // Each group has one signal. Agents may use every page as input. Only the
-  // public documents of the last group may go in a search index.
-  expect(signals).toHaveLength(groups.length);
-  expect(signals.pop()).toBe("ai-train=no, search=yes, ai-input=yes");
-  expect(new Set(signals)).toEqual(
-    new Set(["ai-train=no, search=no, ai-input=yes"]),
+  // Lines without a blank line between them are one group.
+  const blocks = (await res.text()).trim().split("\n\n");
+  expect(blocks).toHaveLength(3);
+  expect(blocks[2]).toBe(`Sitemap: ${root}/sitemap.xml`);
+  const [closed, open] = blocks.map((block) => block.split("\n"));
+  // An AI or an app that the file does not name can read every page. This
+  // includes Gemini, which obeys the control token Google-Extended.
+  expect(open).toEqual([
+    "User-agent: *",
+    "Content-Signal: ai-train=no, search=no, ai-input=yes",
+    "Allow: /",
+  ]);
+  const names = closed
+    .filter((line) => line.startsWith("User-agent: "))
+    .map((line) => line.slice("User-agent: ".length));
+  expect(new Set(names).size).toBe(names.length);
+  expect(names).toEqual(
+    expect.arrayContaining([
+      "Googlebot",
+      "GoogleOther",
+      "bingbot",
+      "GPTBot",
+      "ClaudeBot",
+      "PerplexityBot",
+    ]),
   );
-  // A crawler that finds no group with its name reads the last group. It
-  // gets the home page, the documents, the images, the API and the package.
-  const general = groups.pop()!;
-  expect(general[0]).toBe("*");
-  expect(general[1].at(-1)).toBe("Disallow: /");
+  // A simple parser looks for the listed name inside the name of the
+  // crawler. No listed name may catch one that opens links for a person.
+  for (const reader of [
+    "Google-Extended",
+    "Google-Agent",
+    "GoogleAgent-URLContext",
+    "Google-GeminiNotebook",
+    "ChatGPT-User",
+    "Claude-User",
+    "Claude-Agent",
+    "Perplexity-User",
+    "MistralAI-User",
+    "meta-externalfetcher",
+    "DuckAssistBot",
+    "BingPreview",
+    "Twitterbot",
+    "facebookexternalhit",
+  ])
+    for (const name of names)
+      expect(reader.toLowerCase()).not.toContain(name.toLowerCase());
+  // The collectors get the home page, the documents, the images, the API
+  // and the package. Only these may go in a search index.
+  expect(closed[names.length]).toBe(
+    "Content-Signal: ai-train=no, search=yes, ai-input=yes",
+  );
+  const rules = closed.slice(names.length + 1);
+  expect(rules.at(-1)).toBe("Disallow: /");
   for (const path of [
     "/$",
     "/?*",
@@ -272,7 +299,7 @@ test("robots.txt keeps Plops out of search and opens them to previews and agents
     "/mcp$",
     "/health$",
   ])
-    expect(general[1]).toContain(`Allow: ${path}`);
+    expect(rules).toContain(`Allow: ${path}`);
   const sitemapRes = await get("/sitemap.xml");
   expect(sitemapRes.status).toBe(200);
   expect(sitemapRes.headers.get("Content-Type")).toContain("application/xml");
@@ -281,7 +308,7 @@ test("robots.txt keeps Plops out of search and opens them to previews and agents
   // A use case page that is not in both files gets no search traffic.
   for (const path of Object.keys(landings))
     for (const rule of [`${path}$`, `${path}.md$`])
-      expect(general[1]).toContain(`Allow: ${rule}`);
+      expect(rules).toContain(`Allow: ${rule}`);
   for (const loc of [
     `${root}/`,
     `${root}/SKILL.md`,
@@ -289,7 +316,7 @@ test("robots.txt keeps Plops out of search and opens them to previews and agents
     ...Object.keys(landings).map((path) => root + path),
   ])
     expect(xml).toContain(`<url><loc>${loc}</loc></url>`);
-  // No rule of that group allows a path that a viewer link starts with, or
+  // No rule of the collectors allows a path that a viewer link starts with, or
   // matches a viewer link via a root/wildcard pattern.
   const link = /^\/[a-z]{3,6}(?:-[a-z]{3,6}){3}(?:$|\.)/;
   const matchRule = (pattern: string, target: string) => {
@@ -299,9 +326,9 @@ test("robots.txt keeps Plops out of search and opens them to previews and agents
       .replaceAll("*", ".*");
     return new RegExp(`^${body}${anchored ? "$" : ""}`).test(target);
   };
-  const allows = (rules: string[], target: string) => {
+  const allows = (list: string[], target: string) => {
     let best: { allow: boolean; len: number } | undefined;
-    for (const rule of rules) {
+    for (const rule of list) {
       const allow = rule.startsWith("Allow: ");
       const pattern = rule.slice(allow ? "Allow: ".length : "Disallow: ".length);
       if (!matchRule(pattern, target)) continue;
@@ -314,7 +341,7 @@ test("robots.txt keeps Plops out of search and opens them to previews and agents
     }
     return best ? best.allow : true;
   };
-  for (const rule of general[1].filter((r) => r.startsWith("Allow: "))) {
+  for (const rule of rules.filter((r) => r.startsWith("Allow: "))) {
     const path = rule.slice("Allow: ".length);
     const unsafe =
       path === "/" ||
@@ -341,7 +368,7 @@ test("robots.txt keeps Plops out of search and opens them to previews and agents
     "/mcp",
     "/health",
   ])
-    expect(allows(general[1], allowed), allowed).toBe(true);
+    expect(allows(rules, allowed), allowed).toBe(true);
   for (const blocked of [
     "/pehanu-rimire-humimu-nirama",
     "/pehanu-rimire-humimu-nirama.md",
@@ -352,32 +379,9 @@ test("robots.txt keeps Plops out of search and opens them to previews and agents
     "/og-bbb-ccc-ddd",
     "/assets-bbb-ccc-ddd",
   ])
-    expect(allows(general[1], blocked), blocked).toBe(false);
+    expect(allows(rules, blocked), blocked).toBe(false);
   // The parser of Python reads this rule as `Allow: /`.
-  expect(general[1]).not.toContain("Allow: /?");
-  // Every other group names one crawler (with no duplicates) and allows every
-  // path, so X can read a Plop page and its card image.
-  for (const [, rules] of groups) expect(rules).toEqual(["Allow: /"]);
-  const names = groups.map(([name]) => name);
-  expect(new Set(names).size).toBe(names.length);
-  expect(names).toEqual(
-    expect.arrayContaining([
-      "Twitterbot",
-      "facebookexternalhit",
-      "ChatGPT-User",
-      "Claude-User",
-      "Perplexity-User",
-    ]),
-  );
-  // Search engines and training crawlers have no group, so they read "*".
-  for (const crawler of [
-    "Googlebot",
-    "bingbot",
-    "GPTBot",
-    "ClaudeBot",
-    "PerplexityBot",
-  ])
-    expect(names).not.toContain(crawler);
+  expect(rules).not.toContain("Allow: /?");
 });
 
 test("a request over http moves to the https address", async () => {
@@ -794,7 +798,7 @@ test("the flows in the HTTP guide work as the guide describes them", async () =>
   const [, shape] = guide.match(
     /1\. Send `POST \/v1\/publish` with `([^`]+)`\./,
   )!;
-  const big = new Uint8Array(60000).fill(120);
+  const big = new Uint8Array(70000).fill(120);
   const key = crypto.randomUUID();
   const data = JSON.parse(
     shape
@@ -830,7 +834,7 @@ test("the flows in the HTTP guide work as the guide describes them", async () =>
   ]);
   // The guide: `truncated` refers to the preview text, not to the stored files.
   expect(listed.truncated).toBe(true);
-  expect(listed.untrusted_content.length).toBe(16384);
+  expect(listed.untrusted_content.length).toBe(65536);
   // The guide: a file with bytes that the Plop already stores needs no upload.
   const same = await (
     await SELF.fetch(
@@ -974,6 +978,8 @@ test("legal pages /terms and /privacy render and are linked from the footer and 
   const privacyHtml = await privacy.text();
   expect(privacyHtml).toContain("rate");
   expect(privacyHtml).toContain("waitlist");
+  // robots.txt allows Google-Extended, which also covers training.
+  expect(privacyHtml).toContain("permit training by Google");
 
   // OpenAPI and MCP initialize report the same package version as the server card.
   const openapi = await (await get("/openapi.json")).json();

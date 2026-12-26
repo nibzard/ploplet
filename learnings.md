@@ -596,3 +596,22 @@ The [market note](notes/neutral-sharing-review-2026-12-25.md) has the sources.
 Niko reads `npm run stats` in a terminal on a phone, which shows about 48
 characters in a line. Keep each line at 44 characters or fewer.
 [The test](test/stats.node.test.ts) checks it.
+
+## 2026-12-26 Gemini and robots.txt
+
+- Gemini refused a Plop link because, most likely, `Google-Extended` read
+  the group for `*`. That token is not a crawler and never shows in a log.
+  Check control tokens as well as user agents. See the
+  [social cards note](notes/social-cards.md).
+- `Google-Extended` covers grounding in Gemini and training. Google has no
+  setting for one of them only. The owner allowed it on 2026-12-26.
+- Ploplet is friendly to every AI. `robots.txt` is open by default and names
+  only the crawlers that stay out. A list of permitted names blocks each AI
+  that it does not know. This replaces the design of 2026-12-22.
+- `robots.txt` on the preview origin matters too. The `.json` view sends an
+  AI there for the files.
+- Permission to read is not sufficient. The HTML of a Plop had no content,
+  and the `.md` view was mostly styles. Test what an AI gets from its first
+  request. See [how an AI reads a Plop](notes/agent-reading.md).
+- `HTMLRewriter` throws an error for some broken pages, and it leaves the
+  doctype and stray end tags in the output. Catch the error.

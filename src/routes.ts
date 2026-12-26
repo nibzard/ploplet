@@ -132,7 +132,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
   const localPage = localGet && localDocs;
   if (!localPage && origin === env.PREVIEW_ORIGIN) {
     if ((req.method === "GET" || req.method === "HEAD") && path === "/robots.txt")
-      return new Response("User-agent: *\nDisallow: /\n", {
+      return new Response(robots(), {
         headers: { "Content-Type": "text/plain;charset=utf-8" },
       });
     if (
@@ -169,7 +169,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
     } catch {
       return missing();
     }
-    return asset(env, row, name, req);
+    return unlisted(await asset(env, row, name, req));
   }
   if (!localPage && origin !== env.APP_ORIGIN) return missing();
   if (req.method === "GET" && /^\/ploplet(?:-\d+\.\d+\.\d+)?\.tgz$/.test(path))
@@ -371,7 +371,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
       nav,
       canonical: `${env.APP_ORIGIN}/privacy`,
       style: homeStyle,
-      body: `<section class="wrap block" style="max-width:72ch"><h1>Privacy Policy</h1><p class="lede">Ploplet is built to work with no account and minimal data.</p><h2>Published files</h2><p>Files you publish are stored in Cloudflare R2 and indexed in Cloudflare D1 until the Plop expires or is deleted. Plops are unlisted and excluded from search engines.</p><h2>Rate limiting and usage counts</h2><p>To prevent abuse, our rate-limit table stores a keyed cryptographic hash of your network address for up to one hour (and up to 24 hours for waitlist mail limits). Raw IP addresses are not stored in our database. We record aggregate usage events (publish, update, extend, delete, and browser views) in Cloudflare Analytics Engine for up to three months; view events record nothing about the reader, and events never include links, titles, or file contents. Each Plop also stores its total number of browser views. The total says nothing about the readers, and it is deleted with the Plop.</p><h2>Waitlist emails</h2><p>If you reserve a spot on the waitlist, we send a confirmation email via Resend and store your email address and chosen plan in D1 (and our Resend waitlist segment) only after you click the confirmation link. Reply to any email or contact <a href="mailto:hi@ploplet.xyz">hi@ploplet.xyz</a> to remove your address.</p><h2>Security reports</h2><p>Report security issues to <a href="mailto:security@ploplet.xyz">security@ploplet.xyz</a> or via GitHub security advisories.</p></section>`,
+      body: `<section class="wrap block" style="max-width:72ch"><h1>Privacy Policy</h1><p class="lede">Ploplet is built to work with no account and minimal data.</p><h2>Published files</h2><p>Files you publish are stored in Cloudflare R2 and indexed in Cloudflare D1 until the Plop expires or is deleted. Plops are unlisted and excluded from search engines.</p><h2>AI assistants</h2><p>An AI assistant can read a Plop when a person gives it the link. We ask AI companies not to train models on Plops. Google has one setting for both uses, so to let Gemini read a link we must also permit training by Google. We still ask the Google search crawler not to read Plops.</p><h2>Rate limiting and usage counts</h2><p>To prevent abuse, our rate-limit table stores a keyed cryptographic hash of your network address for up to one hour (and up to 24 hours for waitlist mail limits). Raw IP addresses are not stored in our database. We record aggregate usage events (publish, update, extend, delete, and browser views) in Cloudflare Analytics Engine for up to three months; view events record nothing about the reader, and events never include links, titles, or file contents. Each Plop also stores its total number of browser views. The total says nothing about the readers, and it is deleted with the Plop.</p><h2>Waitlist emails</h2><p>If you reserve a spot on the waitlist, we send a confirmation email via Resend and store your email address and chosen plan in D1 (and our Resend waitlist segment) only after you click the confirmation link. Reply to any email or contact <a href="mailto:hi@ploplet.xyz">hi@ploplet.xyz</a> to remove your address.</p><h2>Security reports</h2><p>Report security issues to <a href="mailto:security@ploplet.xyz">security@ploplet.xyz</a> or via GitHub security advisories.</p></section>`,
     });
   const landingPath = path.replace(/\.md$/, "");
   if (Object.hasOwn(landings, landingPath)) {
@@ -563,7 +563,7 @@ export async function route(req: Request, env: Env): Promise<Response> {
       ],
     });
   }
-  // Search engines do not read Plops. Link previews and AI agents do.
+  // Any AI and any link preview can read a Plop. Search engines cannot.
   // The rules and their reasons are in `robots`.
   if (path === "/robots.txt")
     return new Response(robots(env.APP_ORIGIN), {
@@ -658,13 +658,15 @@ export async function route(req: Request, env: Env): Promise<Response> {
           await env.FILES.delete(cacheKey);
         })();
     if (!png) return missing();
-    return new Response(png, {
-      headers: {
-        "Content-Type": "image/png",
-        "Cache-Control": "private, max-age=300",
-        "X-Content-Type-Options": "nosniff",
-      },
-    });
+    return unlisted(
+      new Response(png, {
+        headers: {
+          "Content-Type": "image/png",
+          "Cache-Control": "private, max-age=300",
+          "X-Content-Type-Options": "nosniff",
+        },
+      }),
+    );
   }
   if (match[3]) {
     if (req.headers.get("Origin") !== origin) return missing();
@@ -682,18 +684,31 @@ export async function route(req: Request, env: Env): Promise<Response> {
     countView(env, row.id);
     await track(env, req, "view", row.id);
   }
-  return view(env, row, format);
+  return unlisted(await view(env, row, format));
 }
 
-// X and other apps make a link preview when a person shares a Plop. AI
-// agents open a link for a person. A crawler reads only the group that
-// names it, so each of these can read every page.
-const crawlers = (
-  "Twitterbot facebookexternalhit LinkedInBot Slackbot-LinkExpanding " +
-  "Slack-ImgProxy Discordbot TelegramBot Pinterestbot BingPreview " +
-  "MicrosoftPreview GoogleMessages ChatGPT-User Claude-User Claude-Agent " +
-  "Perplexity-User MistralAI-User Google-Agent Google-GeminiNotebook " +
-  "Google-Lens meta-externalfetcher DuckAssistBot"
+// A search engine that `robots` does not name can fetch a Plop. This header
+// tells it to keep the Plop out of its results.
+const unlisted = (response: Response) => {
+  response.headers.set("X-Robots-Tag", "noindex");
+  return response;
+};
+
+// Any AI can read a Plop when a person gives it the link, and any app can
+// make a link preview. So the default is open, and an AI needs no entry
+// here. This list names the crawlers that collect pages with no request
+// from a person: search indexes, training sets and archives. A Plop is
+// unlisted, and it is the content of a user.
+//
+// Google-Extended is not in the list. It is one token for two uses at
+// Google: grounding in Gemini and training. Googlebot and GoogleOther are
+// in the list, so Google does not collect Plops for either use.
+const collectors = (
+  "Googlebot GoogleOther bingbot Applebot DuckDuckBot YandexBot Baiduspider " +
+  "PetalBot SeznamBot Qwantbot Amazonbot OAI-SearchBot Claude-SearchBot " +
+  "PerplexityBot MistralAI-Index meta-webindexer GPTBot ClaudeBot " +
+  "MistralAI-Training meta-externalagent Applebot-Extended CCBot Bytespider " +
+  "archive.org_bot"
 ).split(" ");
 const publicPaths = (
   "/$ /?* /SKILL.md /http.md /auth.md /llms.txt /agents.txt /openapi.json " +
@@ -701,41 +716,40 @@ const publicPaths = (
   "/mcp$ /health$ /terms$ /privacy$"
 ).split(" ");
 
-// All other crawlers read the last group: search engines and the
-// crawlers that train models. They read the home page, the agent
-// documents, the images and the API. Viewer links share the root path,
-// so the group lists each allowed path and blocks the rest. The examples
-// are Plops, so they stay out of search too. `/mcp` and `/health` are one
-// address each. A rule without `$` also allows a Plop with that first name.
+// The collectors read the home page, the agent documents, the images and
+// the API. Viewer links share the root path, so the group lists each
+// allowed path and blocks the rest. The examples are Plops, so they stay
+// out of search too. `/mcp` and `/health` are one address each. A rule
+// without `$` also allows a Plop with that first name. The preview origin
+// has only Plop files, so it has no allowed path and no sitemap.
 //
-// One group for each crawler, and the general group last, because a
-// simple parser can use the first group that matches. Do not write
-// `Allow: /?` for the home page with a query. The parser of Python reads
-// it as `Allow: /`, and that opens every Plop.
+// The general group is last, because a simple parser can use the first
+// group that matches. Do not write `Allow: /?` for the home page with a
+// query. The parser of Python reads it as `Allow: /`, and that opens every
+// Plop.
 //
 // Content-Signal says what a crawler may do with the text that it reads.
-// Agents may use all of it as input. The named crawlers can read Plops, so
-// their groups refuse a search index. No group permits training, because
-// a Plop is the content of a user.
-const robots = (origin: string) =>
+// Any AI may use it as input. No signal permits training.
+const robots = (origin?: string) =>
   [
-    ...crawlers.flatMap((crawler) => [
-      `User-agent: ${crawler}`,
-      "Content-Signal: ai-train=no, search=no, ai-input=yes",
-      "Allow: /",
-      "",
-    ]),
-    "User-agent: *",
-    "Content-Signal: ai-train=no, search=yes, ai-input=yes",
-    ...publicPaths.map((p) => `Allow: ${p}`),
-    ...Object.keys(landings).flatMap((path) => [
-      `Allow: ${path}$`,
-      `Allow: ${path}.md$`,
-    ]),
+    ...collectors.map((name) => `User-agent: ${name}`),
+    `Content-Signal: ai-train=no, search=${origin ? "yes" : "no"}, ai-input=yes`,
+    ...(origin
+      ? [
+          ...publicPaths.map((p) => `Allow: ${p}`),
+          ...Object.keys(landings).flatMap((path) => [
+            `Allow: ${path}$`,
+            `Allow: ${path}.md$`,
+          ]),
+        ]
+      : []),
     "Disallow: /",
     "",
-    `Sitemap: ${origin}/sitemap.xml`,
+    "User-agent: *",
+    "Content-Signal: ai-train=no, search=no, ai-input=yes",
+    "Allow: /",
     "",
+    ...(origin ? [`Sitemap: ${origin}/sitemap.xml`, ""] : []),
   ].join("\n");
 
 const sitemap = (origin: string) =>
@@ -859,7 +873,7 @@ GET \`verify_url\` from the \`ready\` response, or the link with \`.json\` added
 
 - \`pending\` is not a success.
 - \`url\` opens a viewer page, not the file. Do not compare it with your file.
-- Do not request the preview host to check a file. It answers only inside the viewer page.
+- To download a file, use its \`url\` from the \`files\` list. The preview host refuses other direct requests.
 - \`truncated\` refers to the preview text, not to the stored files.
 - Limit: ${limits.files} files and ${limits.version_bytes / 1048576} MiB per version (see \`/v1/limits\`).
 - Published pages run in a sandboxed frame with no network requests (\`fetch\`), no external web fonts, and no workers. Inline or bundle all data and assets.

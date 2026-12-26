@@ -27,7 +27,7 @@ Read the [shared account and publication contract](../letware/spec.md) and the [
 * **Iframe sandbox & CSP:** Untrusted HTML renders in `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer">`—**never** `allow-same-origin`. Enforce strict `PREVIEW_CSP_HTML` / `PREVIEW_CSP_STATIC`, `Vary: Accept`, and `Vary: Sec-Fetch-Dest`.
 * **Fail-closed auth & uniform 404:** Always verify ownership/capability before emitting resource state or error details (prevent cross-owner reason leaks).
 * **Safe magic links:** Never consume single-use magic-link tokens on `GET` (mail scanners pre-fetch `GET` links). Render a confirmation form and consume on `POST`.
-* **Trust readiness:** Ship a real `/robots.txt` declining AI training crawlers and finalized (non-placeholder) legal pages before public launch.
+* **Trust readiness:** Ship a real `/robots.txt` that lets any AI read a link that a person shares, and declines crawlers that collect Plops for search or training (exception: `Google-Extended`, because Gemini needs it), and finalized (non-placeholder) legal pages before public launch.
 
 ## 4. Hard-Won Publishing & Dogfooding Invariants (Inherited from AXINBOX)
 

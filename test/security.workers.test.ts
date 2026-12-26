@@ -848,10 +848,14 @@ test("count requires Origin, preview serves robots.txt, HEAD works, and invalid 
   });
   expect(withOrigin.status).toBe(204);
 
-  // L36: preview origin serves Disallow: / on /robots.txt.
+  // L36: the preview origin blocks crawlers that collect pages. An AI that
+  // reads a Plop for a person can also read its files.
   const robots = await SELF.fetch(preview + "/robots.txt");
   expect(robots.status).toBe(200);
-  expect(await robots.text()).toBe("User-agent: *\nDisallow: /\n");
+  const rules = await robots.text();
+  expect(rules).toMatch(/^User-agent: Googlebot\n[^]*\nDisallow: \/\n\n/);
+  expect(rules).toMatch(/\n\nUser-agent: \*\nContent-Signal: .*\nAllow: \/\n$/);
+  expect(rules).not.toContain("Sitemap:");
 
   // L8: HEAD works on app pages and returns empty body.
   const headHome = await SELF.fetch(root + "/", { method: "HEAD" });
@@ -868,6 +872,23 @@ test("count requires Origin, preview serves robots.txt, HEAD works, and invalid 
   const vPlan = await (await post(vidReq)).json();
   await SELF.fetch(vPlan.uploads[0].url, { method: "PUT", body: mp4 });
   const vReady = await (await post(vidReq)).json();
+
+  // robots.txt names only the known search engines. The header keeps a Plop
+  // out of the results of all others.
+  for (const address of [
+    vReady.url,
+    vReady.url + ".md",
+    vReady.url + ".json",
+    vReady.url + "/og.png",
+    preview + "/v/" + slugOf(vReady.url) + "/1/clip.mp4?download=1",
+  ]) {
+    const res = await SELF.fetch(address);
+    await res.arrayBuffer();
+    expect(res.status, address).toBe(200);
+    expect(res.headers.get("X-Robots-Tag"), address).toBe("noindex");
+  }
+  expect(headHome.headers.get("X-Robots-Tag")).toBeNull();
+
   const badRange = await SELF.fetch(
     preview + "/v/" + slugOf(vReady.url) + "/1/clip.mp4",
     { headers: { "Sec-Fetch-Dest": "video", Range: "bytes=999-1000" } },

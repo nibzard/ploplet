@@ -1,6 +1,7 @@
 // ABOUTME: Model of a published Plop for the stateful fuzzer: generators for
 // ABOUTME: valid file maps, and the answers that the Worker must give.
 import { mediaType } from "../src/core/media";
+import { downloadType } from "../src/core/text";
 import { hex, preview, root } from "./harness";
 import * as g from "./gen";
 
@@ -392,7 +393,7 @@ export function expectAsset(file: File | null, m: Mode): Want {
     return refusal;
   }
   if (m.download)
-    return { status: 200, kind: "bytes", type: "application/octet-stream" };
+    return { status: 200, kind: "bytes", type: downloadType(file.path) };
   const types: Record<string, string> = {
     html: "text/html",
     js: "text/javascript",

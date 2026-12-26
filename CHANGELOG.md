@@ -8,6 +8,17 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 
 - Each Plop keeps a total of its browser views. Apply migration `0009_views.sql` before you deploy.
 
+- The page of a Plop holds a list of direct links to the original files, a note for AI agents, and the text of the entry file. An AI that reads only the page now gets the content. The block is in `<noscript>`, so a browser with scripts does not show it.
+- The `.md` view has the same list and note.
+
+### Changed
+
+- The `.md` and `.json` views give the text of an HTML file with no tags, styles or scripts. The limit is 65,536 characters, not 16,384 bytes.
+- A direct download has the media type of the file: `application/pdf` for a PDF, and `text/plain` for HTML and other text. Before, each file was `application/octet-stream`.
+- `robots.txt` lets every AI and every link preview read a Plop, on `ploplet.xyz` and on `preview.ploplet.xyz`. Before, it blocked each one that it did not name, and Gemini refused Plop links. The file now names only the crawlers that stay out: search engines, crawlers that train models, and archives.
+- The open rule includes `Google-Extended`, which Google uses for Gemini and for training. The privacy page says so.
+- Each Plop response has the header `X-Robots-Tag: noindex`.
+
 ## [0.0.9] - 2026-12-24
 
 ### Changed
