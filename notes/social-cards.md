@@ -142,7 +142,6 @@ All sources were read on 2026-12-22.
 
 ## Open questions
 
-- Does Gemini read a Plop after the deployment? Test with a new Plop link, at least 24 hours after the deployment.
 - Google plans to support the token `__usage_ai-training` in early 2027. Must `robots.txt` name it, and does Gemini still read a link then?
 - Does X show a card after the deployment? Test with a new Plop link, at least 24 hours after the deployment.
 - Does X open a link without a scheme as `http://`? No source was found. The redirect makes the question less important.

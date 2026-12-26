@@ -615,3 +615,8 @@ characters in a line. Keep each line at 44 characters or fewer.
   request. See [how an AI reads a Plop](notes/agent-reading.md).
 - `HTMLRewriter` throws an error for some broken pages, and it leaves the
   doctype and stray end tags in the output. Catch the error.
+- Gemini reads Plops since 2026-12-26. It fails at random, so try more than
+  one time, each in a new chat, before you change the code. See the
+  [test](notes/agent-reading.md).
+- `wrangler tail` can stop with no error. Send a request at intervals, and
+  check that the log has it, before you conclude that no visit occurred.

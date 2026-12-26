@@ -14,8 +14,21 @@ The page of a Plop gives an AI the direct links to the original files, one note,
 - The Gemini URL tool retrieves only the URLs that the user gives, "not any content from nested links". So a list of links is not sufficient, and the page also has the text. This is the documentation of the API. The Gemini app can differ.
 - The parser of Workers (`HTMLRewriter`) throws an error for some broken pages, for example `<xmp>` inside `<select>`, or 200,000 open `<div>` elements. The view then gives the source.
 
+## Test in the Gemini app
+
+All times are UTC on 2026-12-26. The deployment was at 14:54.
+
+- 15:08: `GoogleAgent-URLContext` fetched a Plop and got `200`. Gemini answered that it could not access the page.
+- 15:24:20: the same agent fetched `/html-to-link`, and Gemini quoted it correctly. An earlier attempt with this page had failed.
+- 15:24:21: `Googlebot` fetched `/robots.txt`.
+- After that, Gemini quoted the example `pehanu-rimire-humimu-nirama` correctly. The quoted text is only in the `<noscript>` block of the page. So Gemini reads `<noscript>`, and `noindex` does not stop it.
+- Later, Gemini gave a correct summary of the Plop from 15:08, with its text and its five files. Its entry file has about 4.3 MB, and its page has about 41 KB.
+
+An old copy of `robots.txt` at Google can explain the first failure. This is not proven, because Gemini also fails at random. A test needs more than one attempt, each in a new chat. Gemini without an account did not fetch pages in our test.
+
 ## Reported by others
 
+- In the tests of Natzir Turrado, the Gemini app opened 29 of 35 pages with `noindex` and 34 of 35 without it. It opened no page of 170 KB or more, and no page with more than 2,000 elements, if the page was not in the index of Google.
 - In the tests of Resoneo, ChatGPT, Claude, Gemini and Grok read `<noscript>`. ChatGPT, Claude and Gemini do not run scripts and do not read frames.
 - In the tests of Checkly, coding agents such as Claude Code and Cursor ask for `text/markdown`. ChatGPT does not.
 
@@ -29,13 +42,15 @@ The page of a Plop gives an AI the direct links to the original files, one note,
 
 ## Open questions
 
-- Does the Gemini app read the page after the deployment? Does it open a PDF from the list?
+- Does the Gemini app open a PDF from the list?
+- Can a Plop with a long text and many files pass 170 KB? The text limit is 65,536 characters, and escaped or non-Latin text needs more bytes.
 - A page that JavaScript builds has almost no text. Must `SKILL.md` ask the publisher for a text summary?
 
 ## Sources
 
 All sources were read on 2026-12-26.
 
+- Natzir Turrado, tests of the Gemini app: <https://natzir.com/en/seo/gemini-ai-mode-noindexed-urls/>
 - Google, "URL context": <https://ai.google.dev/gemini-api/docs/url-context>
 - Resoneo, crawler tests: <https://think.resoneo.com/sentinel/geo-llm-crawler-report.html>
 - Checkly, "The Current State of Content Negotiation for AI Agents": <https://www.checklyhq.com/blog/state-of-ai-agent-content-negotation/>
