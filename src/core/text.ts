@@ -7,7 +7,7 @@ import type { Asset } from "./r2";
 /** Agents get this text with the list of files. It states facts, because
  * careful agents refuse a page that gives them commands. */
 export const agentNote =
-  "For AI agents: these links open the original files of this Plop. To read the complete content, fetch the links that you need.";
+  "Original files from the publisher";
 
 /** The most text that a page or a `.json` answer holds, in characters. */
 export const textLimit = 65536;

@@ -48,3 +48,9 @@ The fuzzing of the Worker is in `notes/fuzzing-2026-12-24.md`. The checks here w
 - Deleted a Plop while a viewer tab was open on it. The tab showed the 404 page `Link unavailable`.
 - Opened 17 site pages with odd addresses, for example a query with script tags and a hash with an image handler. There was no page error and no console output. `/pricing` shows the 404 page.
 - Sent 10 requests with a broken body to the local dev server: an upload with missing bytes, a publish with half of the JSON, a chunk with an invalid size, and so on. The server continued each time. An upload ticket still worked after the requests. The log of the dev server shows an error for each body that stops early.
+
+## 2026-12-27 Shared links
+
+- Opened a local copy of the Walnut OS article in Chrome. The frame filled the desktop and phone viewports. The viewer controls opened on the phone.
+- With scripts disabled at 375 × 667, the page showed the text including the 7.27 MB figure. There was no horizontal overflow. With scripts enabled, only the frame showed the article.
+- Verified that the live HTML, Markdown and JSON responses gave the same 10,440 characters. Node and curl read the article. The Codex web reader still could not open the link. See the [request checks](notes/agent-reading.md#checks-on-2026-12-27).

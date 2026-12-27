@@ -86,7 +86,11 @@ export async function serve(
     ? file.size > formattedBytes
       ? file.body.pipeThrough(rawDocument(accent))
       : readerPage(await file.text(), ext, accent)
-    : file.body;
+    : html && dest === "iframe"
+      ? file.size > formattedBytes
+        ? file.body.pipeThrough(appendHtmlTheme())
+        : injectHtmlTheme(await file.text())
+      : file.body;
   return new Response(body, {
     headers: {
       "Content-Type": (reader ? "text/html" : type) + ";charset=utf-8",
@@ -131,14 +135,15 @@ export function viewerOnly(open: string, list: string) {
 export function missingFile(path: string, start: string, parent: string) {
   return new Response(
     `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>File not found</title><style>
-html{background:#fff;color:#1c1c1c;font:17px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+:root{color-scheme:light dark}
+html{background:light-dark(#FBF8F2,#0E0D0C);color:light-dark(#1C1C1C,#F4EFE6);font:17px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
 body{margin:0;padding:clamp(24px,6vw,56px)}
 main{max-width:34em}
 h1{font-size:1.45em;font-weight:600;letter-spacing:-.015em;margin:0 0 .6em}
-code{font:.88em ui-monospace,"SF Mono",Menlo,Consolas,monospace;background:#f5f5f4;border-radius:4px;padding:.1em .35em;overflow-wrap:anywhere}
+code{font:.88em ui-monospace,"SF Mono",Menlo,Consolas,monospace;background:light-dark(#EAE3D7,#1D1B19);border-radius:4px;padding:.1em .35em;overflow-wrap:anywhere}
 p{margin:0 0 1em}
-.muted{color:#6e6e6e}
-a{color:#181715;text-underline-offset:3px}
+.muted{color:light-dark(#5F5A52,#A6A097)}
+a{color:light-dark(#181715,#F4EFE6);text-underline-offset:3px}
 </style><body><main><h1>File not found</h1><p><code>${esc(path)}</code> is not part of this publication. The publisher may have left it out.</p><p class="muted"><a href="${esc(start)}">Back to the first page</a></p></main></body></html>`,
     {
       status: 404,
@@ -185,10 +190,43 @@ function rawDocument(accent: string) {
   });
 }
 
+const readerThemeScript = `<script>(()=>{const root=document.documentElement;const apply=d=>{if(!d)return;const t=d.theme==='light'||d.theme==='system'?d.theme:'dark';if(t==='dark')delete root.dataset.theme;else root.dataset.theme=t};addEventListener('message',e=>{if(e.source===parent&&e.data?.type==='letware:theme')apply(e.data)});try{parent.postMessage({type:'letware:theme-request'},'*')}catch{}})();</script>`;
+
+const htmlThemeBridge = `<style id="letware-theme-css">html[data-letware-invert]{filter:invert(.92) hue-rotate(180deg);background:#fff;min-height:100%}html[data-letware-invert] img,html[data-letware-invert] video,html[data-letware-invert] picture,html[data-letware-invert] canvas{filter:invert(1) hue-rotate(180deg)}html[data-letware-invert] picture img{filter:none}</style><script id="letware-theme-js">(()=>{const root=document.documentElement;let nativeScheme=null,last=null;const lum=c=>{if(!c||c==='transparent')return null;let m=c.match(/^rgba?\\((\\d+(?:\\.\\d+)?)[,\\s]+(\\d+(?:\\.\\d+)?)[,\\s]+(\\d+(?:\\.\\d+)?)(?:[,/\\s]+(\\d+(?:\\.\\d+)?))?\\)/);if(m){if(m[4]!==undefined&&+m[4]===0)return null;return(0.2126*+m[1]+0.7152*+m[2]+0.0722*+m[3])/255}m=c.match(/^(?:oklab|oklch)\\((\\d+(?:\\.\\d+)?)(%?)/);if(m)return m[2]?+m[1]/100:+m[1];m=c.match(/^color\\(srgb\\s+(\\d+(?:\\.\\d+)?)\\s+(\\d+(?:\\.\\d+)?)\\s+(\\d+(?:\\.\\d+)?)(?:\\s*\\/\\s*(\\d+(?:\\.\\d+)?))?/);if(m){if(m[4]!==undefined&&+m[4]===0)return null;return 0.2126*+m[1]+0.7152*+m[2]+0.0722*+m[3]}return null};const detectNative=()=>{if(nativeScheme!==null)return nativeScheme;const cs=getComputedStyle(root).colorScheme||'';const meta=document.querySelector('meta[name="color-scheme"]')?.content||'';const both=s=>/\\blight\\b/.test(s)&&/\\bdark\\b/.test(s);nativeScheme=both(cs)||both(meta);return nativeScheme};const apply=d=>{last=d;if(!d)return;const t=d.theme==='light'||d.theme==='system'?d.theme:'dark';const r=d.resolved==='light'?'light':'dark';root.dataset.letwareTheme=r;if(document.readyState==='loading')return;if(detectNative())root.style.colorScheme=t==='system'?'light dark':t;root.removeAttribute('data-letware-invert');if(r==='dark'&&!root.hasAttribute('data-no-invert')){const bg=lum(document.body&&getComputedStyle(document.body).backgroundColor)??lum(getComputedStyle(root).backgroundColor);const darkScheme=/\\bdark\\b/.test(getComputedStyle(root).colorScheme||'');const light=bg===null?!darkScheme:bg>0.5;if(light)root.setAttribute('data-letware-invert','')}dispatchEvent(new CustomEvent('letware:theme',{detail:{theme:t,resolved:r}}))};addEventListener('message',e=>{if(e.source===parent&&e.data?.type==='letware:theme')apply(e.data)});document.addEventListener('DOMContentLoaded',()=>{if(last)apply(last)});try{parent.postMessage({type:'letware:theme-request'},'*')}catch{}})();</script>`;
+
+/** Inserts the viewer theme bridge into an HTML document served to an iframe. */
+export function injectHtmlTheme(html: string) {
+  const headClose = /<\/head>/i.exec(html);
+  if (headClose)
+    return (
+      html.slice(0, headClose.index) +
+      htmlThemeBridge +
+      html.slice(headClose.index)
+    );
+  const bodyClose = /<\/body>/i.exec(html);
+  if (bodyClose)
+    return (
+      html.slice(0, bodyClose.index) +
+      htmlThemeBridge +
+      html.slice(bodyClose.index)
+    );
+  return html + htmlThemeBridge;
+}
+
+function appendHtmlTheme() {
+  const encoder = new TextEncoder();
+  return new TransformStream<Uint8Array, Uint8Array>({
+    flush: (out) => out.enqueue(encoder.encode(htmlThemeBridge)),
+  });
+}
+
 function head(accent: string, title = "Document") {
+  const safeAccent = /^#[\da-f]{6}$/i.test(accent) ? accent : "#181715";
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>
-:root{--ink:#1c1c1c;--muted:#6e6e6e;--line:#e7e7e5;--soft:#f5f5f4;--accent:${/^#[\da-f]{6}$/i.test(accent) ? accent : "#181715"}}
-html{background:#fff;color:var(--ink);font:17px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+:root{color-scheme:dark;--bg:light-dark(#FBF8F2,#0E0D0C);--ink:light-dark(#1C1C1C,#F4EFE6);--muted:light-dark(#5F5A52,#A6A097);--line:light-dark(#DAD2C4,#2A2724);--soft:light-dark(#EAE3D7,#1D1B19);--th:light-dark(#F4F1E9,#161514);--accent:light-dark(${safeAccent},color-mix(in oklab,${safeAccent} 62%,white))}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=system]{color-scheme:light dark}
+html{background:var(--bg);color:var(--ink);font:17px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
 body{margin:0;padding:clamp(24px,5vw,56px) clamp(20px,5vw,48px)}
 article{max-width:42em;margin:auto;overflow-wrap:anywhere}
 h1,h2,h3,h4,h5,h6{font-weight:600;letter-spacing:-.015em;line-height:1.15;margin:1.8em 0 .5em;text-wrap:balance}
@@ -210,15 +248,15 @@ th{font-weight:600;border-bottom:2px solid var(--ink)}
 .tree details>*:not(summary){margin-left:1.4em}
 .tree b{color:var(--accent);font-weight:500}
 summary{cursor:pointer}
-.csv th{padding:0;background:#f4f1e9;position:sticky;top:0}
+.csv th{padding:0;background:var(--th);position:sticky;top:0}
 .csv td{white-space:pre-wrap}
-.csv button{font:inherit;text-align:left;background:none;border:0;cursor:pointer;min-height:44px;min-width:44px;width:100%;padding:.55em .9em}
+.csv button{font:inherit;color:inherit;text-align:left;background:none;border:0;cursor:pointer;min-height:44px;min-width:44px;width:100%;padding:.55em .9em}
 .csv button:after{content:' ↕';color:var(--accent)}
 [aria-sort=ascending] button:after{content:' ↑'}
 [aria-sort=descending] button:after{content:' ↓'}
 .url{color:var(--muted);font-size:.85em}
 u{text-decoration-color:var(--accent);text-underline-offset:3px}
-</style>`;
+</style>${readerThemeScript}`;
 }
 
 // Small linear-time Markdown renderer. Escapes everything and emits only

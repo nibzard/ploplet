@@ -35,15 +35,41 @@ const count = (event) =>
     }),
   );
 
+const themeMsg = () => {
+  const theme = document.documentElement.dataset.theme || "dark";
+  const resolved =
+    theme === "light" ||
+    (theme === "system" && matchMedia("(prefers-color-scheme:light)").matches)
+      ? "light"
+      : "dark";
+  return { type: "letware:theme", theme, resolved };
+};
+const syncFrameTheme = () => {
+  try {
+    $("drop-frame")?.contentWindow?.postMessage(themeMsg(), "*");
+  } catch {
+    // Ignore frames that are not ready yet.
+  }
+};
+addEventListener("letware:theme", syncFrameTheme);
+addEventListener("message", (event) => {
+  if (
+    event.data?.type === "letware:theme-request" &&
+    event.source === $("drop-frame")?.contentWindow
+  )
+    syncFrameTheme();
+});
+$("drop-frame")?.addEventListener("load", syncFrameTheme);
+
 async function show(file) {
   const ext = file.name.match(/\.(md|markdown|csv)$/i)?.[1].toLowerCase();
   if (!ext) return say("This page opens .md and .csv files.");
   if (file.size > viewBytes) return say("This file is larger than 20 MiB.");
   const bytes = await file.arrayBuffer();
   const page = readerPage(decodeText(bytes), ext, accent, cells);
-  // The reader escapes the file, so the only script is the one that sorts.
+  // The reader escapes the file, so the only scripts are theme sync and table sort.
   // The frame has its own origin and no network.
-  $("drop-frame").srcdoc = page.replace(
+  $("drop-frame").srcdoc = page.replaceAll(
     "<script>",
     () => `<script nonce="${nonce}">`,
   );

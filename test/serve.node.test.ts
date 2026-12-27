@@ -1,7 +1,7 @@
 // ABOUTME: Tests the Content-Type answer of a stored file for names that are
 // ABOUTME: also property names of Object.prototype, and for the usual types.
 import { expect, test } from "vitest";
-import { serve } from "../src/core/preview";
+import { injectHtmlTheme, readerPage, serve } from "../src/core/preview";
 
 const text = "body{}";
 // One stored file for each answer, because a body stream is read one time.
@@ -87,7 +87,10 @@ test("a known type keeps its media type on the raw path and in the frame", async
   );
   expect(page.status).toBe(200);
   expect(page.headers.get("Content-Type")).toBe("text/html;charset=utf-8");
-  expect(await page.text()).toBe(text);
+  const pageHtml = await page.text();
+  expect(pageHtml.startsWith(text)).toBe(true);
+  expect(pageHtml).toContain('id="letware-theme-css"');
+  expect(pageHtml).toContain('id="letware-theme-js"');
   const read = await serve(
     stored(),
     "a.txt",
@@ -98,4 +101,23 @@ test("a known type keeps its media type on the raw path and in the frame", async
   // Text that is not HTML shows as the reader page.
   expect(read.headers.get("Content-Type")).toBe("text/html;charset=utf-8");
   expect(await read.text()).toContain("<pre class=\"raw\">body{}</pre>");
+});
+
+test("reader pages and HTML iframe responses include theme synchronization", () => {
+  const mdHtml = readerPage("# Hello", "md", "#C8361B");
+  expect(mdHtml).toContain("color-scheme:dark");
+  expect(mdHtml).toContain("light-dark(");
+  expect(mdHtml).toContain("letware:theme");
+  expect(mdHtml).toContain("letware:theme-request");
+
+  const withHead = injectHtmlTheme("<!doctype html><html><head><title>A</title></head><body><p>Hi</p></body></html>");
+  expect(withHead).toMatch(/<title>A<\/title><style id="letware-theme-css">[\s\S]*<\/script><\/head><body>/);
+
+  const withBodyOnly = injectHtmlTheme("<html><body><p>Hi</p></body></html>");
+  expect(withBodyOnly).toMatch(/<p>Hi<\/p><style id="letware-theme-css">[\s\S]*<\/script><\/body>/);
+
+  const fragment = injectHtmlTheme("<h1>Hi</h1>");
+  expect(fragment.startsWith("<h1>Hi</h1>")).toBe(true);
+  expect(fragment).toContain("data-letware-invert");
+  expect(fragment).toContain("data-no-invert");
 });

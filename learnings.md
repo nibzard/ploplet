@@ -620,3 +620,15 @@ characters in a line. Keep each line at 44 characters or fewer.
   [test](notes/agent-reading.md).
 - `wrangler tail` can stop with no error. Send a request at intervals, and
   check that the log has it, before you conclude that no visit occurred.
+
+## 2026-12-27 Reading a shared link
+
+Check the request, the returned text and the assistant's answer separately.
+Gemini reported a failure even though its fetcher received a 200 response.
+A reader that drops `noscript` lost the text. Keep it in ordinary HTML.
+See the [reader checks](notes/agent-reading.md#checks-on-2026-12-27).
+Cloudflare can block a client before the Worker sees it. Check firewall
+events as well as Worker logs. The [shared link exception](notes/agent-reading.md#cloudflare-exception-on-2026-12-27)
+fixed Python's default reader. The Codex web reader still failed.
+
+In the [consumer app tests](notes/agent-reading.md#consumer-app-tests-on-2026-12-27), Claude and Mistral Vibe fetched the article. Grok also worked in the owner’s test. Check for a fresh request before changing the page in response to an access error.

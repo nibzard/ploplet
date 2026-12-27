@@ -1,3 +1,5 @@
+// ABOUTME: Checks how clients discover Ploplet and its public documents.
+// ABOUTME: Verifies the crawler rules and the links that agents use.
 import sql from "../migrations/0001_publish.sql?raw";
 import links from "../migrations/0002_links.sql?raw";
 import uploads from "../migrations/0003_uploads.sql?raw";
@@ -246,8 +248,6 @@ test("robots.txt opens Plops to every AI and keeps them out of search", async ()
   expect(new Set(names).size).toBe(names.length);
   expect(names).toEqual(
     expect.arrayContaining([
-      "Googlebot",
-      "GoogleOther",
       "bingbot",
       "GPTBot",
       "ClaudeBot",
@@ -257,6 +257,9 @@ test("robots.txt opens Plops to every AI and keeps them out of search", async ()
   // A simple parser looks for the listed name inside the name of the
   // crawler. No listed name may catch one that opens links for a person.
   for (const reader of [
+    "Googlebot",
+    "GoogleOther",
+    "OAI-SearchBot",
     "Google-Extended",
     "Google-Agent",
     "GoogleAgent-URLContext",

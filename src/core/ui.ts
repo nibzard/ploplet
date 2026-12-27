@@ -58,17 +58,24 @@ const themeScript = `{
   const root=document.documentElement;
   const order=['dark','light','system'];
   const names={dark:'Dark',light:'Light',system:'System'};
+  const mq=matchMedia('(prefers-color-scheme:light)');
+  const state=()=>{
+    const theme=root.dataset.theme||'dark';
+    const resolved=theme==='light'||(theme==='system'&&mq.matches)?'light':'dark';
+    return{theme,resolved};
+  };
   const syncColor=()=>{
-    const t=root.dataset.theme||'dark';
-    const light=t==='light'||(t==='system'&&matchMedia('(prefers-color-scheme:light)').matches);
+    const s=state();
     const meta=document.querySelector('meta[name="theme-color"]');
-    if(meta)meta.content=light?'#FBF8F1':'#0E0D0C';
+    if(meta)meta.content=s.resolved==='light'?'#FBF8F1':'#0E0D0C';
+    dispatchEvent(new CustomEvent('letware:theme',{detail:s}));
   };
   try {
     const saved=localStorage.getItem('letware.theme');
     if(saved==='light'||saved==='system')root.dataset.theme=saved;
   } catch {}
   syncColor();
+  mq.addEventListener?.('change',syncColor);
   document.addEventListener('DOMContentLoaded',()=>{
     const picker=document.getElementById('theme');
     if(!picker)return;

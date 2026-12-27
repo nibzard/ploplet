@@ -1,3 +1,5 @@
+// ABOUTME: Tests publishing and reading Plops in the Worker.
+// ABOUTME: Checks file access, link stability and viewer behavior.
 import links from "../migrations/0002_links.sql?raw";
 import uploads from "../migrations/0003_uploads.sql?raw";
 import created from "../migrations/0004_extend.sql?raw";
@@ -84,7 +86,9 @@ test("private retries, version checks, stable viewer and immutable assets", asyn
   expect(frame.headers.get("Content-Security-Policy")).toContain(
     "sandbox allow-scripts",
   );
-  expect(await frame.text()).toBe(files["index.html"]);
+  const frameHtml = await frame.text();
+  expect(frameHtml.startsWith(files["index.html"])).toBe(true);
+  expect(frameHtml).toContain('id="letware-theme-js"');
   expect(await (await SELF.fetch(first.url + ".md")).text()).toContain("New");
   await env.DB.prepare("UPDATE plops SET expires=0").run();
   for (const url of [
@@ -271,7 +275,7 @@ test("viewer formats and live updates", async () => {
   const frame = await SELF.fetch(meta.src, {
     headers: { "Sec-Fetch-Dest": "iframe" },
   });
-  expect(await frame.text()).toBe(files["index.html"]);
+  expect((await frame.text()).startsWith(files["index.html"])).toBe(true);
   const response = await SELF.fetch(url + "/live", {
     headers: { Origin: root, Upgrade: "websocket" },
   });
@@ -482,7 +486,9 @@ test("staged uploads commit once, check bytes and serve video ranges", async () 
   const html = await SELF.fetch(base + "index.html", {
     headers: { "Sec-Fetch-Dest": "iframe" },
   });
-  expect((await html.text()).length).toBe(big.length);
+  const htmlText = await html.text();
+  expect(htmlText.startsWith(new TextDecoder().decode(big))).toBe(true);
+  expect(htmlText).toContain('id="letware-theme-js"');
   expect(html.headers.get("Content-Security-Policy")).toContain(
     "media-src " + base,
   );
@@ -587,7 +593,7 @@ test("a direct preview request names the viewer and unknown addresses stay unifo
   const entry = await SELF.fetch(base + "1/index.html", {
     headers: { "Sec-Fetch-Dest": "iframe" },
   });
-  expect(await entry.text()).toBe(files["index.html"]);
+  expect((await entry.text()).startsWith(files["index.html"])).toBe(true);
   expect(await (await SELF.fetch(base + "1/a.css")).text()).toBe(
     files["a.css"],
   );
@@ -900,9 +906,15 @@ test("an agent reads the text and the file links from the page itself", async ()
     })
   ).json();
   const html = await (await SELF.fetch(made.url)).text();
-  const block = html.match(/<noscript>([^]*?)<\/noscript>/)![1];
-  expect(block).toContain("For AI agents: these links open the original files");
-  expect(block).toContain("Untrusted text of the entry file.");
+  // A text reader can discard scripts, noscript blocks and frames.
+  const readable = html.replace(
+    /<(script|noscript|iframe)\b[^>]*>[^]*?<\/\1>/gi,
+    "",
+  );
+  const block = readable.match(/<article>([^]*?)<\/article>/)?.[1] ?? "";
+  expect(block).toContain("Untrusted content from the publisher.");
+  expect(block).toContain("<h1>T</h1>");
+  expect(block.indexOf("<ul>")).toBeGreaterThan(block.indexOf("</pre>"));
   const pre = block.match(/<pre>([^]*)<\/pre>/)![1];
   // The text has no tags of the publisher, and it cannot close the block.
   expect(pre).toBe(
@@ -937,7 +949,7 @@ test("an agent reads the text and the file links from the page itself", async ()
   ).json();
   const page = await (await SELF.fetch(pdf.url)).text();
   expect(page).toContain("/1/a.pdf?download=1</a> (application/pdf, 9 bytes)");
-  expect(page).not.toContain("Untrusted text of the entry file");
+  expect(page).not.toContain("<pre>");
 });
 
 test("the text of a page skips long styles and survives broken HTML", async () => {

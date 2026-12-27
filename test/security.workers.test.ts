@@ -1,3 +1,5 @@
+// ABOUTME: Tests access controls and isolation in the Ploplet Worker.
+// ABOUTME: Checks how the Worker handles invalid requests and stored files.
 import sql from "../migrations/0001_publish.sql?raw";
 import links from "../migrations/0002_links.sql?raw";
 import uploads from "../migrations/0003_uploads.sql?raw";
@@ -853,7 +855,9 @@ test("count requires Origin, preview serves robots.txt, HEAD works, and invalid 
   const robots = await SELF.fetch(preview + "/robots.txt");
   expect(robots.status).toBe(200);
   const rules = await robots.text();
-  expect(rules).toMatch(/^User-agent: Googlebot\n[^]*\nDisallow: \/\n\n/);
+  for (const reader of ["Googlebot", "GoogleOther", "OAI-SearchBot"])
+    expect(rules.includes(`User-agent: ${reader}`), reader).toBe(false);
+  expect(rules).toMatch(/User-agent: GPTBot\n[^]*\nDisallow: \/\n\n/);
   expect(rules).toMatch(/\n\nUser-agent: \*\nContent-Signal: .*\nAllow: \/\n$/);
   expect(rules).not.toContain("Sitemap:");
 
@@ -873,8 +877,7 @@ test("count requires Origin, preview serves robots.txt, HEAD works, and invalid 
   await SELF.fetch(vPlan.uploads[0].url, { method: "PUT", body: mp4 });
   const vReady = await (await post(vidReq)).json();
 
-  // robots.txt names only the known search engines. The header keeps a Plop
-  // out of the results of all others.
+  // Ask crawlers to exclude every view of a Plop from their search results.
   for (const address of [
     vReady.url,
     vReady.url + ".md",
