@@ -632,3 +632,7 @@ events as well as Worker logs. The [shared link exception](notes/agent-reading.m
 fixed Python's default reader. The Codex web reader still failed.
 
 In the [consumer app tests](notes/agent-reading.md#consumer-app-tests-on-2026-12-27), Claude and Mistral Vibe fetched the article. Grok also worked in the owner’s test. Check for a fresh request before changing the page in response to an access error.
+
+Test a reader that runs scripts as well as one that does not. Do not let the
+viewer script remove the article: a rendered page then has no text. Mistral
+Vibe [had to read the raw HTML](notes/agent-reading.md#how-mistral-vibe-read-the-article-on-2026-12-27) to find it.

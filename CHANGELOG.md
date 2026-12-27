@@ -8,7 +8,7 @@ This file lists the notable changes to the `ploplet` command line and the hosted
 
 - Each Plop keeps a total of its browser views. Apply migration `0009_views.sql` before you deploy.
 
-- A Plop page includes the title, entry text and file links in an HTML article. Readers can skip scripts and frames. Browsers with scripts show the interactive preview.
+- A Plop page includes the title, entry text and file links in an HTML article. Readers can skip scripts and frames. Browsers with scripts show the interactive preview in front of the article, so a reader that runs scripts also gets the text.
 - The `.md` view includes direct links to the original files.
 
 ### Changed

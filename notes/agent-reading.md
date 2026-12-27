@@ -35,7 +35,7 @@ An old copy of `robots.txt` at Google can explain the first failure. This is not
 ## Design
 
 - [text.ts](../src/core/text.ts) reads the entry file and removes the tags, styles and scripts. The limit is 65,536 characters. It reads at most 1 MiB of an HTML file.
-- [viewer.ts](../src/handlers/viewer.ts) puts the title, text and file links in an `<article>`. It escapes publisher text and labels it as untrusted. The script removes the article when it shows the interactive preview.
+- [viewer.ts](../src/handlers/viewer.ts) puts the title, text and file links in an `<article>`. It escapes publisher text and labels it as untrusted. The script makes the article `inert` and keeps it behind the interactive preview, so a reader that runs scripts also gets the text. Focus and screen readers skip it. A new version removes it, because its text is then old.
 - The list shows the encoded address and not the raw file name. A publisher picks the name, and must not be able to write instructions into the list.
 - The note states a fact. Careful agents refuse a page that gives them commands. See the entry of 2026-12-18 in [learnings.md](../learnings.md).
 - HTML downloads as `text/plain`, so no browser runs it from that address.
@@ -75,10 +75,27 @@ From 19:58 to 20:02 UTC, no request identified itself as an OpenAI or Google cli
 
 The owner also reported that Grok read the article. The request analytics available at 20:02 UTC showed no request labeled Grok or xAI. The result comes from the app test.
 
+### How Mistral Vibe read the article on 2026-12-27
+
+The owner supplied the transcript. The answer of 7.27 MB for each active microVM is correct, and all other memory figures match the article. The first fetch did not give Vibe the text. It described "a file-share landing page with minimal content".
+
+Cloudflare recorded these requests (UTC):
+
+- 20:00:19 to 20:00:30: `MistralAI-User` got the page four times with status 200. It also requested `/live`. Only the viewer script opens that address, so this reader runs scripts.
+- 20:00:20 and 20:00:30: its requests for the preview file returned 404. The preview origin returns the file only with `Sec-Fetch-Dest: iframe`. The logs do not show the headers of the reader.
+- 20:00:30: it got the `.json` view with status 200. That view contains the answer, but Vibe continued to search. The reason is unknown.
+- 20:00:31 and 20:00:33: `/raw` and `.txt` returned 404.
+- 20:00:51 and 20:00:54: a `curl` client got the page twice. This fits the transcript, where Vibe reads the raw HTML and then "the rest". The client did not identify itself as Mistral.
+
+At that time, the viewer script removed the `<article>`. In Chrome with scripts, `document.body.innerText` on the live page was only `Ploplet`. A reader that runs scripts and does not read the frame thus lost the text. A reader that does not run scripts got it. The script now keeps the article. In a local test in Chrome, `innerText` holds the entry text. The [viewer test](../test/viewer.node.test.ts) covers this.
+
+Vibe also described the prompt behind **Remix with agent** as an attempt to steer agents. That prompt is in the `data-copy` attribute of the button in the raw HTML.
+
 ## Open questions
 
 - Will ChatGPT and Gemini consistently summarize a pasted link in a fresh chat? A successful download alone cannot confirm this.
 
+- Does Vibe answer after its first fetch when the live page keeps the article?
 - Does the Gemini app open a PDF from the list?
 - Can a Plop with a long text and many files pass 170 KB? The text limit is 65,536 characters, and escaped or non-Latin text needs more bytes.
 - A page that JavaScript builds has almost no text. Must `SKILL.md` ask the publisher for a text summary?

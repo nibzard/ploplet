@@ -22,6 +22,8 @@ body{margin:0;font:14px/1.4 var(--sans);color:var(--ink)}
 article{max-width:72ch;margin:auto;padding:20px;overflow-wrap:anywhere}
 article pre{white-space:pre-wrap;font:inherit}
 article a{display:inline;padding:0;text-decoration:underline}
+/* The frame covers the inert text. The text must not make the page scroll. */
+article[inert]{position:fixed;inset:0;overflow:hidden}
 iframe{position:fixed;inset:0;display:block;width:100%;height:100%;border:0;background:var(--bg)}
 #dock{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));display:grid;justify-items:end;gap:10px}
 button,a,select{color:inherit;font:inherit;cursor:pointer;background:none;text-decoration:none;border:0;min-height:44px;display:flex;align-items:center;gap:12px;padding:0 12px;border-radius:12px}
@@ -61,7 +63,7 @@ select{max-width:100%;background:var(--soft)}
 #theme svg{width:18px;height:18px}
 @media(max-width:520px){#dock{right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom))}#toggle .wordmark{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-@media print{#dock,#status{display:none}}
+@media print{#dock,#status,article[inert]{display:none}}
 `;
 const icon = (d: string) =>
   `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -109,7 +111,8 @@ export function viewer(
     )
     .join("");
   // Readers can skip noscript blocks and frames. Give them ordinary HTML.
-  // The viewer script removes this article to show the interactive preview.
+  // Some readers run scripts, so the viewer script keeps this article in the
+  // page, behind the interactive preview.
   const article = `<article><p>Untrusted content from the publisher${read?.truncated ? " (truncated)" : ""}.</p><h1>${escape(title)}</h1>${
     read ? `<pre>${escape(read.text)}</pre>` : ""
   }<p>${agentNote}</p><ul>${list
@@ -130,7 +133,10 @@ export function viewer(
     connect: env.APP_ORIGIN.replace(/^http/, "ws"),
     // Without scripts, show the text when available. Media keeps its frame.
     standaloneStyle:
-      style + (read ? "article+iframe{display:none}" : "article{display:none}"),
+      style +
+      (read
+        ? "article:not([inert])+iframe{display:none}"
+        : "article:not([inert]){display:none}"),
     headers: env.WEBMCP_TOKEN ? { "Origin-Trial": env.WEBMCP_TOKEN } : {},
     body: `${article}${frame(escape(src))}
  <aside id="dock" hidden aria-label="Preview controls">
@@ -158,7 +164,7 @@ export function viewer(
  </aside><div role="status" id="status"></div>`,
     script: `${webTools}
  const $=s=>document.querySelector(s);
- $('article')?.remove();
+ $('article').inert=true;
  const dock=$('#dock'),panel=$('#panel'),toggle=$('#toggle'),files=$('#files'),full=$('#full'),dot=$('#dot');
  const themeMsg=()=>{
    const theme=document.documentElement.dataset.theme||'dark';
@@ -289,6 +295,8 @@ export function viewer(
      const nextDigests=Object.fromEntries(data.files.map(f=>[f.path,f.digest]));
      const nextDigest=nextDigests[selected]||'';
      const applyMeta=(hadFocus)=>{
+       // The article has the text of the version that the page loaded with.
+       $('article')?.remove();
        entry=data.entry;base=prefix;current=data.version;digests=nextDigests;shownDigest=nextDigest;
        files.replaceChildren(...data.files.map(f=>new Option(f.path,f.path,false,f.path===selected)));
        files.hidden=data.files.length<2;
